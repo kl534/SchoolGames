@@ -818,7 +818,12 @@ function run(session: GameSession): void {
     phase = 'intro';
     introAt = gameTime;
     goTo('intro', 0);
-    hud.showBanner(`Hole ${index + 1}`, `Par ${hole.par} · ${holeYards(hole)} yd`, 'info', 'aim');
+    hud.showBanner(
+      `Hole ${index + 1}`,
+      `Par ${hole.par} · ${holeYards(hole)} yd · ${hole.shape}`,
+      'info',
+      'aim',
+    );
     const lines = [holeIntro(index)];
     if (index === HOLES.length - 1) lines.push(LAST_HOLE_SPEECH);
     sayLines(lines, thisTurn, () => undefined);
