@@ -2,7 +2,15 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { InstancedMesh, Matrix4, Mesh, Vector3, type BufferGeometry, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
-import { centreX, GREEN_R, HOLES, inEllipse, type Hole } from '../src/games/fore/course';
+import {
+  grown,
+  HOLES,
+  inShape,
+  lineFrame,
+  offLine,
+  pathLength,
+  type Hole,
+} from '../src/games/fore/course';
 import { FALLBACK_LOOK, groundTextures, type Look } from '../src/games/fore/ground';
 import { GFX_SETTINGS, type Gfx } from '../src/games/fore/quality';
 import { groundY } from '../src/games/fore/terrain';
@@ -25,7 +33,7 @@ const look = (gfx: Gfx): Look => ({
   shadows: gfx !== 'low',
 });
 
-const off = (h: Hole, p: { x: number; z: number }) => Math.abs(p.x - centreX(h, p.z));
+const off = (h: Hole, p: { x: number; z: number }) => offLine(h, p.x, p.z);
 
 describe('scenery placement', () => {
   it('keeps trees off the line, hazards, the green and the gameplay trees', () => {
@@ -34,10 +42,9 @@ describe('scenery placement', () => {
       for (const t of s.trees) {
         expect(off(h, t)).toBeGreaterThanOrEqual(LINE_CLEAR);
         for (const hz of h.hazards) {
-          const inflated = { ...hz.at, rx: hz.at.rx + 4, rz: hz.at.rz + 4 };
-          expect(inEllipse(inflated, t.x, t.z)).toBe(false);
+          expect(inShape(grown(hz.at, 4), t.x, t.z)).toBe(false);
         }
-        expect(Math.hypot(t.x - h.pin.x, t.z - h.pin.z)).toBeGreaterThanOrEqual(GREEN_R + 10);
+        expect(inShape(grown(h.green, 10 - 1e-6), t.x, t.z)).toBe(false);
         for (const tr of h.trees) {
           expect(Math.hypot(t.x - tr.x, t.z - tr.z)).toBeGreaterThanOrEqual(tr.r + t.r + 1);
         }
@@ -77,7 +84,7 @@ describe('woods line', () => {
       const woods = placeScenery(h).woods;
       expect(woods.length).toBeGreaterThan(100);
       for (const t of woods) {
-        const beyond = t.z >= h.length + 90;
+        const beyond = lineFrame(h, t.x, t.z).s >= pathLength(h) + 90;
         expect(beyond || off(h, t) >= WOODS_FROM - 8).toBe(true);
         expect(beyond || off(h, t) <= WOODS_TO).toBe(true);
       }
@@ -171,6 +178,21 @@ function stats(root: Object3D) {
 }
 
 describe('hole build', () => {
+  it('builds a raised tee box with sloped sides, standing on the ground', () => {
+    const raised = { ...HOLES[2], tee: { w: 8, d: 12, back: 8, height: 0.3 } };
+    const hole = buildHole(raised);
+    let top = -Infinity;
+    hole.object.traverse((o) => {
+      const m = o as Mesh;
+      if (m.isMesh && m.geometry.getAttribute('position').count === 20) {
+        const y = m.geometry.getAttribute('position');
+        for (let i = 0; i < y.count; i++) top = Math.max(top, y.getY(i));
+      }
+    });
+    expect(top).toBeCloseTo(0.38, 6);
+    hole.dispose();
+  });
+
   it('stays under 250 meshes and 300k triangles', () => {
     for (const h of HOLES) {
       const hole = buildHole(h);

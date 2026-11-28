@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { centreX, type Hole } from './course';
+import { mapFrame } from './hud';
 import type { Plan, XZ } from './shot';
 
 export interface Vec {
@@ -279,5 +280,27 @@ export function introView(
     fov: 55,
     shift: centreShift(height, band),
     shiftX: centreShiftX(width, band),
+  };
+}
+
+/**
+ * The whole hole from straight above (a dev check): over the middle of the map's strip at half the
+ * hole's length, screen-up is +z and screen-left is +x, as from behind the tee, high enough that
+ * the hole and 60 yd fit the height and the map's width fits the width.
+ */
+export function overView(hole: Hole, width: number, height: number): CamView {
+  const fov = 50;
+  const { cx, half } = mapFrame(hole);
+  const tan = Math.tan((fov * Math.PI) / 360);
+  const aspect = width / Math.max(height, 1);
+  const up = Math.max((hole.length + 60) / (2 * tan), (2 * half) / (2 * tan * aspect));
+  const mid = hole.length / 2;
+  // A hair behind the middle, so "up" on the screen is +z (looking straight down has no up).
+  return {
+    pos: { x: cx, y: up, z: mid - 0.05 },
+    look: { x: cx, y: 0, z: mid },
+    fov,
+    shift: 0,
+    shiftX: 0,
   };
 }

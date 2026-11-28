@@ -223,7 +223,7 @@ export interface Hills {
 /** Three low-poly ridges 250 to 420 yd away: both sides and beyond the green, with pines on top. */
 export function buildHills(h: Hole, look: Look = FALLBACK_LOOK): Hills {
   const object = new Group();
-  const rand = seededRandom(Math.round(h.length * 17 + h.bend * 311 + 7));
+  const rand = seededRandom(Math.round(h.length * 17 + h.pin.x * 311 + 7));
   const mid = h.length / 2 + 100;
   const ridges: Ridge[] = [
     {

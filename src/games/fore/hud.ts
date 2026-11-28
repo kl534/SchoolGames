@@ -1,6 +1,13 @@
 import { fillAnswers, lockAnswers, markAnswers } from '../../shared/answers';
 import { onPress } from '../../shared/input';
-import { centreX, FAIRWAY_HALF, GREEN_R, surfaceAt, type Hole, type Surface } from './course';
+import {
+  fairwayOutlines,
+  pathOf,
+  shapeOutline,
+  surfaceAt,
+  type Hole,
+  type Surface,
+} from './course';
 import { isPutt, reachFor, TURN_MAX, type Lie, type Plan, type Result, type XZ } from './shot';
 import { ringColour } from './guide';
 import { toParLabel, toParTone } from './rules';
@@ -113,7 +120,22 @@ export interface Hud {
   dispose(): void;
 }
 
-const MAP_HALF = 60;
+/** The strip of the world a map shows across the hole: the middle x and half the width, yards. */
+export interface MapFrame {
+  cx: number;
+  half: number;
+}
+
+/** The map frame of a hole: the middle of its centre line's x range, 40 yd of room each side. */
+export function mapFrame(hole: Hole): MapFrame {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const p of pathOf(hole)) {
+    min = Math.min(min, p.x);
+    max = Math.max(max, p.x);
+  }
+  return { cx: (min + max) / 2, half: Math.max(60, (max - min) / 2 + 40) };
+}
 
 /** The part of the hole the big map shows, yards down the hole. */
 export function bigMapSpan(hole: Hole, ballZ: number): { z0: number; z1: number } {
@@ -121,8 +143,9 @@ export function bigMapSpan(hole: Hole, ballZ: number): { z0: number; z1: number 
 }
 
 /** The matrix that draws world (x, z) on the big map: up the page, or (landscape) left to right. */
-function bigMapMatrix(landscape: boolean, z0: number, z1: number): string {
-  return landscape ? `matrix(0 -1 1 0 ${-z0} ${MAP_HALF})` : `matrix(-1 0 0 -1 ${MAP_HALF} ${z1})`;
+function bigMapMatrix(landscape: boolean, z0: number, z1: number, frame: MapFrame): string {
+  const edge = frame.cx + frame.half;
+  return landscape ? `matrix(0 -1 1 0 ${-z0} ${edge})` : `matrix(-1 0 0 -1 ${edge} ${z1})`;
 }
 
 /**
@@ -135,13 +158,15 @@ export function bigMapWorld(
   box: { w: number; h: number },
   px: number,
   py: number,
+  frame: MapFrame,
 ): XZ {
-  const vw = landscape ? span.z1 - span.z0 : MAP_HALF * 2;
-  const vh = landscape ? MAP_HALF * 2 : span.z1 - span.z0;
+  const vw = landscape ? span.z1 - span.z0 : frame.half * 2;
+  const vh = landscape ? frame.half * 2 : span.z1 - span.z0;
+  const edge = frame.cx + frame.half;
   const scale = Math.min(box.w / vw, box.h / vh);
   const ux = (px - (box.w - vw * scale) / 2) / scale;
   const uy = (py - (box.h - vh * scale) / 2) / scale;
-  return landscape ? { x: MAP_HALF - uy, z: ux + span.z0 } : { x: MAP_HALF - ux, z: span.z1 - uy };
+  return landscape ? { x: edge - uy, z: ux + span.z0 } : { x: edge - ux, z: span.z1 - uy };
 }
 
 /** The corner map's world spot for a point (px, py) of its picture. */
@@ -151,8 +176,9 @@ export function cornerMapWorld(
   px: number,
   py: number,
 ): XZ {
+  const { cx, half } = mapFrame(hole);
   return {
-    x: MAP_HALF - (px / Math.max(box.w, 1)) * 2 * MAP_HALF,
+    x: cx + half - (px / Math.max(box.w, 1)) * 2 * half,
     z: hole.length * (1 - py / Math.max(box.h, 1)),
   };
 }
@@ -196,37 +222,23 @@ export function createHud(): Hud {
   /** Draws the hole's ground and hazards into `g` (world units: x across, z down the hole). */
   const drawGround = (g: Element, h: Hole, x0: number, x1: number, z0: number, z1: number) => {
     svg('rect', { x: x0, y: z0, width: x1 - x0, height: z1 - z0, fill: '#4d8a3a' }, g);
-    const left: string[] = [];
-    const right: string[] = [];
-    for (let z = Math.max(z0, 0); z <= Math.min(z1, h.length); z += 10) {
-      left.push(`${centreX(h, z) - FAIRWAY_HALF},${z}`);
-      right.unshift(`${centreX(h, z) + FAIRWAY_HALF},${z}`);
-    }
-    svg('polygon', { points: [...left, ...right].join(' '), fill: '#78c45a' }, g);
-    svg('ellipse', { cx: h.pin.x, cy: h.pin.z, rx: GREEN_R, ry: GREEN_R, fill: '#a8e88a' }, g);
-    for (const hz of h.hazards) {
-      svg(
-        'ellipse',
-        {
-          cx: hz.at.x,
-          cy: hz.at.z,
-          rx: hz.at.rx,
-          ry: hz.at.rz,
-          fill: hz.kind === 'sand' ? '#e8cf8f' : '#3f8fe0',
-        },
-        g,
-      );
-    }
+    const polygon = (points: { x: number; z: number }[], fill: string) =>
+      svg('polygon', { points: points.map((p) => `${p.x},${p.z}`).join(' '), fill }, g);
+    for (const outline of fairwayOutlines(h)) polygon(outline, '#78c45a');
+    polygon(shapeOutline(h.green), '#a8e88a');
+    for (const hz of h.hazards)
+      polygon(shapeOutline(hz.at), hz.kind === 'sand' ? '#e8cf8f' : '#3f8fe0');
   };
 
   const buildMap = (h: Hole) => {
     mapHole = h;
     mapSvg.replaceChildren();
-    mapSvg.setAttribute('viewBox', `${-MAP_HALF} 0 ${MAP_HALF * 2} ${h.length}`);
+    const { cx, half } = mapFrame(h);
+    mapSvg.setAttribute('viewBox', `${-(cx + half)} 0 ${half * 2} ${h.length}`);
     // Up the page is down the hole (flip z); screen-right is -x, as in the 3D view (flip x).
     const g = svg('g', { transform: `translate(0 ${h.length}) scale(-1 -1)` }, mapSvg);
     mapLayer = g;
-    drawGround(g, h, -MAP_HALF, MAP_HALF, 0, h.length);
+    drawGround(g, h, cx - half, cx + half, 0, h.length);
     aimLine = svg(
       'line',
       {
@@ -369,6 +381,7 @@ export function createHud(): Hud {
   bigDone.type = 'button';
   bigDone.textContent = 'Done';
   let bigSpan = { z0: 0, z1: 100 };
+  let bigFrame: MapFrame = { cx: 0, half: 60 };
   let bigLandscape = false;
   const closeBig = () => {
     big.hidden = true;
@@ -382,6 +395,7 @@ export function createHud(): Hud {
       { w: box.width, h: box.height },
       e.clientX - box.left,
       e.clientY - box.top,
+      bigFrame,
     );
   };
   let bigFinger: number | null = null;
@@ -412,20 +426,25 @@ export function createHud(): Hud {
     bigLandscape = landscape();
     bigSpan = bigMapSpan(h, ball.z);
     const { z0, z1 } = bigSpan;
+    bigFrame = mapFrame(h);
+    const { cx, half } = bigFrame;
     bigSvg.replaceChildren();
     bigSvg.setAttribute(
       'viewBox',
-      bigLandscape ? `0 0 ${z1 - z0} ${MAP_HALF * 2}` : `0 0 ${MAP_HALF * 2} ${z1 - z0}`,
+      bigLandscape ? `0 0 ${z1 - z0} ${half * 2}` : `0 0 ${half * 2} ${z1 - z0}`,
     );
     // Nothing is drawn outside the part of the hole the map shows.
     const clip = svg('clipPath', { id: 'fg-bigmap-clip', clipPathUnits: 'userSpaceOnUse' }, bigSvg);
     const g = svg(
       'g',
-      { transform: bigMapMatrix(bigLandscape, z0, z1), 'clip-path': 'url(#fg-bigmap-clip)' },
+      {
+        transform: bigMapMatrix(bigLandscape, z0, z1, bigFrame),
+        'clip-path': 'url(#fg-bigmap-clip)',
+      },
       bigSvg,
     );
-    svg('rect', { x: -MAP_HALF, y: z0, width: MAP_HALF * 2, height: z1 - z0 }, clip);
-    drawGround(g, h, -MAP_HALF, MAP_HALF, z0, z1);
+    svg('rect', { x: cx - half, y: z0, width: half * 2, height: z1 - z0 }, clip);
+    drawGround(g, h, cx - half, cx + half, z0, z1);
     for (const tr of h.trees) svg('circle', { cx: tr.x, cy: tr.z, r: tr.r, fill: '#1f5a2a' }, g);
     svg('circle', { cx: h.pin.x, cy: h.pin.z, r: 1.6, fill: '#ff3d3d' }, g);
     // How far this lie reaches, and the half turn either side of the pin.
@@ -566,7 +585,7 @@ export function createHud(): Hud {
       if (mapHole !== h) buildMap(h);
       if (!mapLayer || !ballDot || !aimLine || !ringShape) return;
       const box = map.getBoundingClientRect();
-      const sx = (box.width || 84) / (MAP_HALF * 2);
+      const sx = (box.width || 84) / (mapFrame(h).half * 2);
       const sy = (box.height || 150) / h.length;
       ballDot.setAttribute('cx', String(ball.x));
       ballDot.setAttribute('cy', String(ball.z));

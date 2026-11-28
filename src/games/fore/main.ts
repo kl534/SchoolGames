@@ -36,7 +36,7 @@ import { createBackButton, createMuteButton, createPauseOverlay, menuUrl } from 
 import { hideFactMap, showFactMap } from '../../shared/maps';
 import { BALL_R, createBall, flightPoint, flightSeconds } from './ball';
 import { createTravel, type Travel } from './travel';
-import { HOLES, surfaceAt, type Hole } from './course';
+import { HOLES, holeYards, surfaceAt, type Hole } from './course';
 import {
   devBigMap,
   devCam,
@@ -46,6 +46,7 @@ import {
   devHoleState,
   devHolesOk,
   devIntroAt,
+  devOverview,
   devPlace,
   devQuality,
   devShadows,
@@ -118,6 +119,7 @@ import {
   followView,
   introView,
   landView,
+  overView,
   placeView,
   type CamView,
   type Vec,
@@ -618,6 +620,7 @@ function run(session: GameSession): void {
     if (dev && kind !== 'intro') return devCamView(dev);
     switch (kind) {
       case 'intro':
+        if (devOverview()) return overView(hole, viewW, viewH);
         return introView(
           hole,
           viewW,
@@ -815,12 +818,14 @@ function run(session: GameSession): void {
     phase = 'intro';
     introAt = gameTime;
     goTo('intro', 0);
-    hud.showBanner(`Hole ${index + 1}`, `Par ${hole.par} · ${hole.length} yd`, 'info', 'aim');
+    hud.showBanner(`Hole ${index + 1}`, `Par ${hole.par} · ${holeYards(hole)} yd`, 'info', 'aim');
     const lines = [holeIntro(index)];
     if (index === HOLES.length - 1) lines.push(LAST_HOLE_SPEECH);
     sayLines(lines, thisTurn, () => undefined);
     after(INTRO_FOR, () => {
-      if (turn === thisTurn && phase === 'intro' && devIntroAt() === null) beginAim(0.9);
+      if (turn === thisTurn && phase === 'intro' && devIntroAt() === null && !devOverview()) {
+        beginAim(0.9);
+      }
     });
   };
 
@@ -1349,7 +1354,12 @@ function run(session: GameSession): void {
 
   const skip = () => {
     if (tapFlow.armed) return;
-    if (phase === 'intro' && gameTime - introAt >= SKIP_INTRO_AFTER && devIntroAt() === null) {
+    if (
+      phase === 'intro' &&
+      gameTime - introAt >= SKIP_INTRO_AFTER &&
+      devIntroAt() === null &&
+      !devOverview()
+    ) {
       // Cut the flyover and the hole's introduction short and line up the shot.
       speechToken++;
       stopSpeaking();
