@@ -7,6 +7,7 @@ import {
   HOLES,
   inShape,
   lineFrame,
+  linePoint,
   offLine,
   pathLength,
   type Hole,
@@ -24,7 +25,7 @@ import {
   WOODS_FROM,
   WOODS_TO,
 } from '../src/games/fore/scenery';
-import { finishShot, planShot, resolveShot, TREE_HEIGHT } from '../src/games/fore/shot';
+import { finishShot, planShot, TREE_HEIGHT } from '../src/games/fore/shot';
 import { treeBounds, treeScale } from '../src/games/fore/trees';
 
 const look = (gfx: Gfx): Look => ({
@@ -109,33 +110,9 @@ describe('clubhouse clearance', () => {
 });
 
 describe('gameplay trees', () => {
-  it('keep their positions, radii and height', () => {
+  it('keep their height and radii (where they stand is checked with the layouts)', () => {
     expect(TREE_HEIGHT).toBe(12);
-    const round = (n: number) => Math.round(n * 1000) / 1000;
-    const seen = HOLES.map((h) => h.trees.map((t) => [round(t.x), t.z, t.r]));
-    const at = (bend: number, length: number, z: number, o: number) =>
-      round(bend * Math.sin((Math.PI * z) / length) + o);
-    expect(seen[2]).toEqual([
-      [at(14, 360, 150, -28), 150, 4],
-      [at(14, 360, 215, -34), 215, 4.5],
-      [at(14, 360, 290, 30), 290, 4],
-    ]);
-    expect(seen[5]).toEqual([
-      [-30, 60, 4],
-      [32, 100, 4.5],
-      [-27, 122, 4],
-    ]);
-    expect(seen[6]).toEqual([
-      [at(-16, 380, 120, 30), 120, 4.5],
-      [at(-16, 380, 200, -32), 200, 4],
-      [at(-16, 380, 310, 28), 310, 4],
-    ]);
-    expect(seen[8]).toEqual([
-      [-28, 90, 4],
-      [30, 170, 4.5],
-      [-30, 250, 4],
-    ]);
-    for (const i of [0, 1, 3, 4, 7]) expect(seen[i]).toEqual([]);
+    for (const h of HOLES) for (const t of h.trees) expect([4, 4.5]).toContain(t.r);
   });
 
   it('are drawn exactly as tall as TREE_HEIGHT with the crown radius asked for', () => {
@@ -147,19 +124,18 @@ describe('gameplay trees', () => {
     }
   });
 
-  it('leave the straight tee shots alone', () => {
-    const results = HOLES.map((h) =>
-      // A driver off the tee at 4 degrees left, straight and 3 degrees right on screen.
-      [4, 0, -3].map((deg) => {
-        const want = {
-          x: 240 * Math.sin(-deg * (Math.PI / 180)),
-          z: 240 * Math.cos(-deg * (Math.PI / 180)),
-        };
+  it('leave a perfect drive down the line alone, and 3 degrees either side', () => {
+    const results = HOLES.map((h) => {
+      const to = linePoint(h, 240);
+      const aim = Math.atan2(to.x, to.z);
+      return [0, 3, -3].map((deg) => {
+        const a = aim + deg * (Math.PI / 180);
+        const want = { x: 240 * Math.sin(a), z: 240 * Math.cos(a) };
         const plan = planShot(h, { x: 0, z: 0 }, 'tee', want);
-        const result = finishShot(h, plan, resolveShot(plan, true, 0.5, 6, 1, 0.5));
+        const result = finishShot(h, plan, { quality: 'perfect', land: plan.landing });
         return result.kind === 'rest' && result.tree !== undefined ? result.tree : null;
-      }),
-    );
+      });
+    });
     expect(results.flat().every((r) => r === null)).toBe(true);
   });
 });

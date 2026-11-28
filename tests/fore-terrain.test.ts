@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { centreX, HOLES, linePoint, shapeQ, surfaceAt, type Shape } from '../src/games/fore/course';
+import {
+  CROWN_SLOPE,
+  centreX,
+  GREEN_DOME,
+  GREEN_RISE,
+  HOLES,
+  lineFrame,
+  linePoint,
+  shapePoint,
+  shapeQ,
+  surfaceAt,
+  type Hole,
+  type Shape,
+} from '../src/games/fore/course';
 import {
   BUNKER_DEPTH,
   FLAT_HALF,
@@ -15,6 +28,25 @@ import { runs } from './helpers/full';
 
 const near = (e: Shape, x: number, z: number, margin: number) => outsideBy(e, x, z) < margin;
 
+/** Within 2 yd of the tee box (its slope included). */
+const nearTee = (h: Hole, x: number, z: number) => {
+  const f = lineFrame(h, x, z);
+  return (
+    f.s > -h.tee.back - 2 && f.s < h.tee.d - h.tee.back + 2 && Math.abs(f.off) < h.tee.w / 2 + 2
+  );
+};
+
+/** The point `yd` yards outside the shape's edge along the ray from its middle. */
+const outBy = (sh: Shape, yd: number): Shape => {
+  const e = shapePoint(sh, 0);
+  const d = Math.hypot(e.x - sh.x, e.z - sh.z);
+  return {
+    ...sh,
+    x: sh.x + ((e.x - sh.x) * (d + yd)) / d,
+    z: sh.z + ((e.z - sh.z) * (d + yd)) / d,
+  };
+};
+
 describe('groundY', () => {
   it('is flat wherever the ball can lie outside the hazards', () => {
     const rand = seededRandom(41);
@@ -26,6 +58,7 @@ describe('groundY', () => {
           (rand() * 2 - 1) * FLAT_HALF,
         );
         if (h.hazards.some((hz) => near(hz.at, x, z, SHORE + 0.01))) continue;
+        if (nearTee(h, x, z) || near(h.green, x, z, CROWN_SLOPE + 0.01)) continue;
         expect(groundY(h, x, z), `${x.toFixed(1)}, ${z.toFixed(1)}`).toBe(0);
         expect(surfaceAt(h, x, z)).not.toBe('water');
       }
@@ -60,7 +93,8 @@ describe('groundY', () => {
       for (const hz of h.hazards) {
         if (hz.kind !== 'sand') continue;
         expect(groundY(h, hz.at.x, hz.at.z)).toBeCloseTo(-BUNKER_DEPTH, 6);
-        expect(groundY(h, hz.at.x + hz.at.rx, hz.at.z)).toBeCloseTo(0, 6);
+        const rim = shapePoint(hz.at, 0);
+        expect(groundY(h, rim.x, rim.z)).toBeCloseTo(0, 6);
       }
     }
   });
@@ -69,15 +103,17 @@ describe('groundY', () => {
     for (const h of HOLES) {
       for (const hz of h.hazards) {
         if (hz.kind !== 'water') continue;
-        const { x, z, rx } = hz.at;
+        const { x, z } = hz.at;
         expect(groundY(h, x, z)).toBeCloseTo(-POND_DEPTH, 6);
-        expect(groundY(h, x + rx, z)).toBeCloseTo(-POND_DEPTH, 6);
-        expect(groundY(h, x + rx + SHORE, z)).toBeCloseTo(0, 6);
+        const edge = shapePoint(hz.at, 0);
+        expect(groundY(h, edge.x, edge.z)).toBeCloseTo(-POND_DEPTH, 6);
+        const bank = outBy(hz.at, SHORE);
+        expect(groundY(h, bank.x, bank.z)).toBeCloseTo(0, 6);
       }
     }
   });
 
-  it('is continuous: a yard step changes the height by under 0.25', () => {
+  it('is continuous: a yard step changes the height by at most a pond depth (the end of a long lake has a steep bank)', () => {
     const rand = seededRandom(43);
     HOLES.forEach((h) => {
       for (let i = 0; i < runs(2000, 200); i++) {
@@ -85,7 +121,7 @@ describe('groundY', () => {
         const x = centreX(h, z) + (rand() * 2 - 1) * 250;
         const a = rand() * Math.PI * 2;
         const dy = groundY(h, x + Math.cos(a), z + Math.sin(a)) - groundY(h, x, z);
-        expect(Math.abs(dy)).toBeLessThan(0.25);
+        expect(Math.abs(dy)).toBeLessThanOrEqual(POND_DEPTH + 1e-9);
       }
     });
   });
@@ -98,7 +134,11 @@ describe('groundY', () => {
 });
 
 describe('the tee box', () => {
-  const raised = { ...HOLES[0], tee: { w: 8, d: 12, back: 8, height: 0.3 } };
+  const raised = {
+    ...HOLES[0],
+    line: [...HOLES[0].line],
+    tee: { w: 8, d: 12, back: 8, height: 0.3 },
+  };
 
   it('is flat on top, falls over 1.5 yd and is level 2 yd outside', () => {
     expect(groundY(raised, 0, 0)).toBeCloseTo(0.3, 9);
@@ -110,6 +150,27 @@ describe('the tee box', () => {
   });
 
   it('is level on a hole with no raise', () => {
-    expect(groundY(HOLES[0], 0, 0)).toBe(0);
+    expect(groundY({ ...raised, tee: { ...raised.tee, height: 0 } }, 0, 0)).toBe(0);
+  });
+
+  it('is 0.3 high on every hole and level 2 yd outside', () => {
+    for (const h of HOLES) {
+      expect(groundY(h, 0, 0)).toBeCloseTo(0.3, 9);
+      expect(groundY(h, 0, -8 - 2)).toBe(0);
+      expect(groundY(h, 6, 0)).toBe(0);
+    }
+  });
+});
+
+describe('the green crown', () => {
+  it('stands GREEN_RISE + GREEN_DOME at the middle and is level CROWN_SLOPE yd outside', () => {
+    for (const h of HOLES) {
+      expect(groundY(h, h.green.x, h.green.z)).toBeCloseTo(GREEN_RISE + GREEN_DOME, 9);
+      const out = outBy(h.green, CROWN_SLOPE + 0.1);
+      if (h.hazards.some((hz) => near(hz.at, out.x, out.z, SHORE + 0.5))) continue;
+      expect(groundY(h, out.x, out.z)).toBe(0);
+      const edge = shapePoint(h.green, 0);
+      expect(groundY(h, edge.x, edge.z)).toBeCloseTo(GREEN_RISE, 9);
+    }
   });
 });
