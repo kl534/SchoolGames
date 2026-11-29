@@ -29,6 +29,7 @@ import { TREE_HEIGHT } from './shot';
 import {
   APRON,
   fairwayHalf,
+  FIRST_CUT,
   FRINGE,
   linePoint,
   lineFrame,
@@ -44,9 +45,11 @@ import {
   FALLBACK_LOOK,
   hazardCuts,
   litTree,
+  cutRibbons,
   fairwayRibbon,
   profileRing,
   shapeDisc,
+  shapeRing,
   roughGeometry,
   SAND_TILE,
   sandMaterial,
@@ -384,6 +387,7 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
   // The fairway: a ribbon along the centre line; where it ends the rough begins. A second part
   // (past a crossing hazard) is its own ribbon.
   const tile = turfTile(look, 'fairway');
+  const cutTile = turfTile(look, 'cut');
   for (const fw of [h.fairway, h.fairway2]) {
     if (!fw) continue;
     const fairway = own(
@@ -399,6 +403,19 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
       true,
     );
     fairway.position.y = 0.04;
+    // The first cut along both edges, a hair below the fairway.
+    own(
+      new Mesh(
+        cutRibbons(
+          h,
+          fw,
+          ...(look.assets.grass ? ([cutTile, cutTile] as const) : ([12, 8] as const)),
+          0.02,
+        ),
+        turf('cut', 0.5),
+      ),
+      true,
+    ).name = 'cut';
   }
 
   // The green: crosshatch-mown, with a fringe and an apron of short grass round it.
@@ -408,6 +425,11 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
     true,
   );
   apron.name = 'apron';
+  // The first cut round the apron, a hair below it.
+  own(
+    new Mesh(shapeRing(h, h.green, APRON, APRON + FIRST_CUT, 0.02, 56, cutTile), turf('cut', 0.5)),
+    true,
+  ).name = 'cut';
   const fringe = own(
     new Mesh(shapeDisc(h, h.green, FRINGE, 0.06, 56, fringeTile), turf('fringe', 1.5)),
     true,

@@ -4,16 +4,21 @@ import { describe, expect, it } from 'vitest';
 import { overView } from '../src/games/fore/views';
 import { seededRandom } from '../src/shared/random';
 import { runs } from './helpers/full';
+import { circle, LAKE, STRAIGHT } from './helpers/fore-straight';
 import { validateManifest } from '../src/shared/manifest';
 import {
   centreX,
   fairwayHalf,
   fairwayOutlines,
+  APRON,
   grown,
   HOLES,
+  holeYards,
   inShape,
+  inTeeBox,
   lineFrame,
   linePoint,
+  offLine,
   pathLength,
   pathOf,
   PATH_STEP,
@@ -84,16 +89,6 @@ import { VOICE_LINES } from '../src/games/fore/voice';
 const dir = resolve(import.meta.dirname, '../src/games/fore');
 const RAD = Math.PI / 180;
 
-/** A round hazard for a test hole. */
-const circle = (x: number, z: number, rx: number, rz: number): Shape => ({
-  x,
-  z,
-  rx,
-  rz,
-  angle: 0,
-  wobble: [0, 0, 0, 0, 0, 0],
-});
-
 describe('manifest', () => {
   it('is valid, matches its folder and is scored in points', () => {
     const manifest = JSON.parse(readFileSync(resolve(dir, 'game.json'), 'utf8'));
@@ -103,31 +98,15 @@ describe('manifest', () => {
   });
 });
 
-describe('the nine holes', () => {
-  it('make par 36 and have the pin on the line at the end', () => {
-    expect(HOLES).toHaveLength(9);
-    expect(HOLES.reduce((s, h) => s + h.par, 0)).toBe(36);
-    for (const h of HOLES) {
-      expect(h.pin).toEqual({ x: 0, z: h.length });
-      expect(centreX(h, h.length)).toBeCloseTo(0, 9);
-    }
-  });
-});
-
 describe('the centre line', () => {
-  const sine = (h: Hole, z: number) => {
-    const bend = [0, 0, 14, -12, 0, 0, -16, 10, 0][HOLES.indexOf(h)];
-    return bend * Math.sin((Math.PI * z) / h.length);
-  };
-
-  it('starts at the tee, ends at the pin and steps PATH_STEP yd', () => {
+  it('starts at the tee, ends at the green centre and steps PATH_STEP yd', () => {
     for (const h of HOLES) {
       const p = pathOf(h);
       expect(p[0].x).toBeCloseTo(0, 9);
       expect(p[0].z).toBeCloseTo(0, 9);
       expect(p[0].s).toBe(0);
-      expect(p[p.length - 1].x).toBeCloseTo(h.pin.x, 9);
-      expect(p[p.length - 1].z).toBeCloseTo(h.pin.z, 9);
+      expect(p[p.length - 1].x).toBeCloseTo(h.green.x, 9);
+      expect(p[p.length - 1].z).toBeCloseTo(h.green.z, 9);
       for (let i = 1; i < p.length - 1; i++) {
         expect(Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z)).toBeCloseTo(PATH_STEP, 2);
       }
@@ -152,14 +131,6 @@ describe('the centre line', () => {
     expect(pathOf({ ...HOLES[2], trees: [] })).toBe(pathOf(HOLES[2]));
   });
 
-  it('keeps today sine within 0.3 yd (the nine holes of the first model)', () => {
-    for (const h of HOLES) {
-      for (let z = 0; z <= h.length; z += 7) {
-        expect(Math.abs(centreX(h, z) - sine(h, z))).toBeLessThan(0.3);
-      }
-    }
-  });
-
   it('lineFrame and linePoint are each other inverse', () => {
     const rand = seededRandom(7);
     for (const h of HOLES) {
@@ -176,7 +147,7 @@ describe('the centre line', () => {
   });
 
   it('extends straight before the tee and past the pin', () => {
-    const h = HOLES[0];
+    const h = STRAIGHT;
     expect(lineFrame(h, 0, -10).s).toBeCloseTo(-10, 6);
     expect(lineFrame(h, 3, h.length + 10).s).toBeCloseTo(pathLength(h) + 10, 6);
     expect(lineFrame(h, 3, h.length + 10).off).toBeCloseTo(3, 6);
@@ -184,8 +155,8 @@ describe('the centre line', () => {
   });
 
   it('puts +x on the positive side of the line', () => {
-    expect(lineFrame(HOLES[0], 9, 100).off).toBeCloseTo(9, 6);
-    expect(lineFrame(HOLES[0], -9, 100).off).toBeCloseTo(-9, 6);
+    expect(lineFrame(STRAIGHT, 9, 100).off).toBeCloseTo(9, 6);
+    expect(lineFrame(STRAIGHT, -9, 100).off).toBeCloseTo(-9, 6);
   });
 });
 
@@ -227,15 +198,15 @@ describe('fairwayOutlines and overView', () => {
   it('outlines the fairway: its edges are half a width off the line', () => {
     for (const h of HOLES) {
       const outlines = fairwayOutlines(h);
-      expect(outlines).toHaveLength(1);
+      expect(outlines).toHaveLength(h.fairway2 ? 2 : 1);
       for (const p of outlines[0]) {
         const f = lineFrame(h, p.x, p.z);
-        expect(Math.abs(f.off)).toBeLessThanOrEqual(18 + 1e-6);
+        expect(Math.abs(f.off)).toBeLessThanOrEqual(19 + 1e-6);
         expect(f.s).toBeGreaterThanOrEqual(-1e-6);
         expect(f.s).toBeLessThanOrEqual(pathLength(h) + 1e-6);
       }
     }
-    expect(fairwayOutlines({ ...HOLES[0], fairway: null })).toEqual([]);
+    expect(fairwayOutlines({ ...STRAIGHT, fairway: null })).toEqual([]);
   });
 
   it('looks straight down from above the middle of the hole', () => {
@@ -253,41 +224,49 @@ describe('fairwayOutlines and overView', () => {
 
 describe('surfaceAt', () => {
   const bent = HOLES[2];
-  const first = HOLES[0];
+  const first = STRAIGHT;
 
   it('the tee box is fairway and anything behind it is rough', () => {
     expect(surfaceAt(first, 0, 0)).toBe('fairway');
     expect(surfaceAt(first, 0, -1)).toBe('fairway');
     expect(surfaceAt(first, 0, -6)).toBe('rough');
     expect(surfaceAt(first, 3.9, 4)).toBe('fairway');
-    expect(surfaceAt(bent, 0, -6)).toBe('rough');
+    for (const h of HOLES) {
+      expect(surfaceAt(h, 0, 0)).toBe('fairway');
+      expect(surfaceAt(h, 0, -7.9)).toBe('fairway');
+      expect(surfaceAt(h, 0, -9)).toBe('rough');
+      expect(surfaceAt(h, 4.1, 0)).toBe('rough');
+    }
   });
 
   it('follows the bent centre line', () => {
-    for (const s of [20, 100, 180, 260, 330]) {
-      const half = fairwayHalf(bent, s);
-      expect(half).toBe(18);
-      const at = (off: number) => linePoint(bent, s, off);
-      for (const [off, want] of [
-        [0, 'fairway'],
-        [half - 0.1, 'fairway'],
-        [-(half - 0.1), 'fairway'],
-        [half + 0.5, 'rough'],
-        [-(half + 0.5), 'rough'],
-      ] as const) {
-        const p = at(off);
-        if (surfaceAt(bent, p.x, p.z) === 'sand') continue;
-        expect(surfaceAt(bent, p.x, p.z), `s ${s} off ${off}`).toBe(want);
+    for (const h of HOLES) {
+      const fw = h.fairway!;
+      for (const s of [fw.start + 12, (fw.start + fw.end) / 2, 230, fw.end - 12]) {
+        if (fairwayHalf(h, s) === 0) continue;
+        const half = fairwayHalf(h, s);
+        expect(half).toBeGreaterThan(0);
+        for (const [off, want] of [
+          [0, 'fairway'],
+          [half - 0.1, 'fairway'],
+          [-(half - 0.1), 'fairway'],
+          [half + 0.5, 'rough'],
+          [-(half + 0.5), 'rough'],
+        ] as const) {
+          const p = linePoint(h, s, off);
+          const got = surfaceAt(h, p.x, p.z);
+          if (got === 'sand' || got === 'water' || got === 'green') continue;
+          expect(got, `hole ${HOLES.indexOf(h) + 1} s ${s} off ${off}`).toBe(want);
+        }
       }
     }
-    // Straight down the middle of a bent hole at 180 yd is off the line.
-    expect(centreX(bent, 180)).toBeCloseTo(14, 0);
-    expect(surfaceAt(bent, 0, 180)).toBe('fairway');
-    expect(surfaceAt(bent, -5, 180)).toBe('rough');
+    // Straight down the middle of a dogleg at 330 yd is off the line.
+    expect(centreX(bent, 330)).toBeGreaterThan(30);
+    expect(surfaceAt(bent, 0, 330)).toBe('rough');
   });
 
   it('the fairway ends in rounded caps', () => {
-    const h = HOLES[0];
+    const h = STRAIGHT;
     expect(fairwayHalf(h, 0)).toBe(0);
     expect(fairwayHalf(h, 10)).toBe(18);
     expect(fairwayHalf(h, 5)).toBeCloseTo(18 * Math.sqrt(1 - 0.25), 9);
@@ -298,11 +277,13 @@ describe('surfaceAt', () => {
 
   it('is green around the pin', () => {
     for (const h of HOLES) {
-      expect(surfaceAt(h, 0, h.length + 3)).toBe('green');
-      expect(surfaceAt(h, 16 - 0.1, h.length)).toBe('green');
-      expect(surfaceAt(h, 16 + 4, h.length + 4)).toBe('rough');
+      expect(surfaceAt(h, h.green.x, h.green.z)).toBe('green');
       expect(inShape(h.green, h.pin.x, h.pin.z)).toBe(true);
+      expect(surfaceAt(h, h.pin.x, h.pin.z)).toBe('green');
     }
+    expect(surfaceAt(STRAIGHT, 0, STRAIGHT.length + 3)).toBe('green');
+    expect(surfaceAt(STRAIGHT, 16 - 0.1, STRAIGHT.length)).toBe('green');
+    expect(surfaceAt(STRAIGHT, 16 + 4, STRAIGHT.length + 4)).toBe('rough');
   });
 
   it('is sand and water at the hazard centres, and water beats the green', () => {
@@ -311,8 +292,8 @@ describe('surfaceAt', () => {
         expect(surfaceAt(h, hz.at.x, hz.at.z)).toBe(hz.kind);
       }
     }
-    // Hole 6's pond reaches into the front of the green.
-    expect(surfaceAt(HOLES[5], 0, 145)).toBe('water');
+    const wet: Hole = { ...STRAIGHT, hazards: [{ kind: 'water', at: circle(0, 325, 20, 20) }] };
+    expect(surfaceAt(wet, 0, 330)).toBe('water');
   });
 });
 
@@ -358,7 +339,7 @@ describe('clubFor', () => {
 });
 
 describe('clampTarget', () => {
-  const h = HOLES[0];
+  const h = STRAIGHT;
   const from = { x: 0, z: 100 };
   const bearing = (p: XZ) => Math.atan2(p.x - from.x, p.z - from.z);
   const dist = (p: XZ) => Math.hypot(p.x - from.x, p.z - from.z);
@@ -415,7 +396,7 @@ describe('ringRadius', () => {
 });
 
 describe('planShot', () => {
-  const h = HOLES[0];
+  const h = STRAIGHT;
   const from = { x: 0, z: 0 };
 
   it('lands on the clamped spot, with its distance as the carry and the ring size', () => {
@@ -450,7 +431,7 @@ describe('planShot', () => {
 });
 
 describe('resolveShot', () => {
-  const h = HOLES[0];
+  const h = STRAIGHT;
   const plan = planShot(h, { x: 0, z: 0 }, 'tee', { x: 0, z: 150 });
   const off = (o: Outcome) => Math.hypot(o.land.x - plan.landing.x, o.land.z - plan.landing.z);
 
@@ -575,7 +556,7 @@ describe('resolveShot', () => {
 });
 
 describe('a duff rests where it lands', () => {
-  const flat = HOLES[0];
+  const flat = STRAIGHT;
   it('does not roll on', () => {
     const plan = planShot(flat, { x: 0, z: 100 }, 'fairway', { x: 0, z: 200 });
     const land = { x: 0, z: 107 };
@@ -604,7 +585,7 @@ describe('a duff rests where it lands', () => {
 });
 
 describe('rollFrom and finishShot', () => {
-  const flat = HOLES[0];
+  const flat = STRAIGHT;
   const drive = (h: Hole, want: XZ, from: XZ = { x: 0, z: 0 }, lie: 'tee' | 'fairway' = 'tee') => {
     const plan = planShot(h, from, lie, want);
     return { plan, outcome: { quality: 'perfect' as const, land: plan.landing } };
@@ -691,7 +672,7 @@ describe('rollFrom and finishShot', () => {
   });
 
   it('water drops dry, back towards where the shot was played from', () => {
-    const w = HOLES[4];
+    const w = LAKE;
     const p = planShot(w, { x: 0, z: 0 }, 'tee', { x: -14, z: 200 });
     const r = finishShot(w, p, { quality: 'perfect', land: { x: -14, z: 200 } });
     expect(r.kind).toBe('water');
@@ -755,7 +736,7 @@ describe('rollFrom and finishShot', () => {
 
 describe('suggestTarget', () => {
   it('is the pin on the green', () => {
-    const h = HOLES[1];
+    const h = STRAIGHT;
     const at = { x: 3, z: h.length - 12 };
     const t = suggestTarget(h, at, 'green');
     expect(t.x).toBeCloseTo(h.pin.x, 9);
@@ -766,7 +747,9 @@ describe('suggestTarget', () => {
     HOLES.forEach((h) => {
       const from = { x: 0, z: 0 };
       const t = suggestTarget(h, from, 'tee');
-      expect(clampTarget(h, from, 'tee', t)).toEqual(t);
+      const kept = clampTarget(h, from, 'tee', t);
+      expect(kept.x).toBeCloseTo(t.x, 9);
+      expect(kept.z).toBeCloseTo(t.z, 9);
       const plan = planShot(h, from, 'tee', t);
       expect(plan.carry).toBeLessThanOrEqual(240 + 1e-9);
       expect(plan.carry).toBeGreaterThanOrEqual(MIN_SHOT - 1e-9);
@@ -783,7 +766,7 @@ describe('suggestTarget', () => {
 });
 
 describe('afterShot, holeScore and holeOver', () => {
-  const h = HOLES[0];
+  const h = STRAIGHT;
   const rest = (x: number, z: number, surface: 'fairway' | 'rough' = 'fairway') =>
     ({ kind: 'rest', land: { x, z }, at: { x, z }, surface }) as const;
 
@@ -794,7 +777,7 @@ describe('afterShot, holeScore and holeOver', () => {
   });
 
   it('water adds a penalty and a drop, with the lie of the drop', () => {
-    const w = HOLES[4];
+    const w = LAKE;
     const s = afterShot(startHole(w), w, {
       kind: 'water',
       land: { x: -14, z: 200 },
@@ -1079,22 +1062,22 @@ describe('calls after a shot', () => {
 // ---------- Trees and the caddie ----------
 
 describe('trees', () => {
-  it('stand only on holes 3, 6, 7 and 9, two or three each, well off the centre line', () => {
+  it('stand only on holes 3, 6, 7, 8 and 9, 22 to 50 yd off the line, in the rough and clear of hazards', () => {
     HOLES.forEach((h, i) => {
-      if ([2, 5, 6, 8].includes(i)) expect(h.trees.length).toBeGreaterThanOrEqual(2);
+      if ([2, 5, 6, 7, 8].includes(i)) expect(h.trees.length).toBeGreaterThanOrEqual(2);
       else expect(h.trees).toEqual([]);
-      expect(h.trees.length).toBeLessThanOrEqual(3);
       for (const t of h.trees) {
-        expect(Math.abs(t.x - centreX(h, t.z)) - t.r).toBeGreaterThanOrEqual(22 - t.r);
-        expect(Math.abs(t.x - centreX(h, t.z))).toBeGreaterThanOrEqual(22);
+        const off = offLine(h, t.x, t.z);
+        expect(off, `hole ${i + 1} tree at ${t.x}, ${t.z}`).toBeGreaterThanOrEqual(22);
+        expect(off).toBeLessThanOrEqual(50);
         expect(surfaceAt(h, t.x, t.z)).toBe('rough');
-        expect(h.hazards.every((hz) => surfaceAt(h, t.x, t.z) !== hz.kind)).toBe(true);
+        expect(h.hazards.every((hz) => !inShape(hz.at, t.x, t.z))).toBe(true);
       }
     });
   });
 
   const h: Hole = {
-    ...HOLES[0],
+    ...STRAIGHT,
     trees: [{ x: 30, z: 100, r: 4 }],
   };
   const shot = (from: XZ, want: XZ, end?: XZ) => {
@@ -1107,7 +1090,7 @@ describe('trees', () => {
 
   it('a low ball through a tree drops in the rough at the first point inside it', () => {
     // A driver off the tee is still low 10 yd out.
-    const near: Hole = { ...HOLES[0], trees: [{ x: 30, z: 10, r: 4 }] };
+    const near: Hole = { ...STRAIGHT, trees: [{ x: 30, z: 10, r: 4 }] };
     const plan = planShot(near, { x: 30, z: 0 }, 'tee', { x: 30, z: 240 });
     const outcome = { quality: 'perfect' as const, land: plan.landing };
     expect(pathAt(plan, outcome, 10 / 240).h).toBeLessThan(TREE_HEIGHT);
@@ -1134,7 +1117,7 @@ describe('trees', () => {
   });
 
   it('a putt never hits a tree, and a ball standing in a tree can play on', () => {
-    const near: Hole = { ...HOLES[0], trees: [{ x: 0, z: h.length - 5, r: 4 }] };
+    const near: Hole = { ...STRAIGHT, trees: [{ x: 0, z: h.length - 5, r: 4 }] };
     const putt = planShot(near, { x: 0, z: near.length - 12 }, 'green', near.pin);
     expect(treeHit(near, putt, { quality: 'perfect', land: near.pin })).toBeNull();
     const inTree = planShot(h, { x: 30, z: 100 }, 'rough', { x: 30, z: 180 });
@@ -1233,7 +1216,7 @@ describe('the big map', () => {
   });
 
   it('a point right of centre is world -x, and world to map to world is the identity', () => {
-    expect(cornerMapWorld(HOLES[0], { w: 84, h: 150 }, 63, 75).x).toBeLessThan(0);
+    expect(cornerMapWorld(STRAIGHT, { w: 84, h: 150 }, 63, 75).x).toBeLessThan(0);
     const scale = Math.min(300 / 120, 600 / 250);
     const left = (300 - 120 * scale) / 2;
     expect(bigMapWorld(false, span, box, left + 90 * scale, 100, FRAME).x).toBeLessThan(0);
@@ -1245,19 +1228,19 @@ describe('the big map', () => {
     expect(back.x).toBeCloseTo(world.x, 6);
     expect(back.z).toBeCloseTo(world.z, 6);
     const cx = ((60 - world.x) / 120) * 84;
-    const cy = (1 - world.z / HOLES[0].length) * 150;
-    const c = cornerMapWorld(HOLES[0], { w: 84, h: 150 }, cx, cy);
+    const cy = (1 - world.z / STRAIGHT.length) * 150;
+    const c = cornerMapWorld(STRAIGHT, { w: 84, h: 150 }, cx, cy);
     expect(c.x).toBeCloseTo(world.x, 6);
     expect(c.z).toBeCloseTo(world.z, 6);
   });
 
   it('shows 20 yd behind the ball to 280 yd ahead, or 30 yd past the pin', () => {
-    expect(bigMapSpan(HOLES[0], 0)).toEqual({ z0: -20, z1: 280 });
-    expect(bigMapSpan(HOLES[0], 200)).toEqual({ z0: 180, z1: 370 });
+    expect(bigMapSpan(STRAIGHT, 0)).toEqual({ z0: -20, z1: 280 });
+    expect(bigMapSpan(STRAIGHT, 200)).toEqual({ z0: 180, z1: 370 });
   });
 
   it('the frame is 120 yd across on a straight hole and follows a bent one', () => {
-    expect(mapFrame(HOLES[0])).toEqual({ cx: 0, half: 60 });
+    expect(mapFrame(STRAIGHT)).toEqual({ cx: 0, half: 60 });
     for (const h of HOLES) {
       const { cx, half } = mapFrame(h);
       expect(half).toBeGreaterThanOrEqual(60);
@@ -1277,7 +1260,7 @@ describe('the big map', () => {
   });
 
   it('the corner map is 120 yd across and the hole long', () => {
-    const p = cornerMapWorld(HOLES[0], { w: 84, h: 150 }, 42, 75);
+    const p = cornerMapWorld(STRAIGHT, { w: 84, h: 150 }, 42, 75);
     expect(p.x).toBeCloseTo(0, 9);
     expect(p.z).toBeCloseTo(170, 9);
   });
@@ -1290,5 +1273,189 @@ describe('devCard', () => {
       expect(totalVsPar(devCard(pars, total), pars)).toBe(total);
     }
     expect(devCard([], 3)).toEqual([]);
+  });
+});
+
+// ---------- The nine layouts ----------
+
+const heading = (a: XZ, b: XZ) => Math.atan2(b.x - a.x, b.z - a.z) / RAD;
+/** The turn at each interior control point, degrees, + towards +x (left on screen). */
+const corners = (h: Hole) =>
+  h.line.slice(1, -1).map((p, i) => heading(p, h.line[i + 2]) - heading(h.line[i], p));
+
+const areaOf = (sh: Shape) => {
+  let n = 0;
+  for (let x = sh.x - sh.rx * 1.5; x <= sh.x + sh.rx * 1.5; x += 0.5) {
+    for (let z = sh.z - sh.rz * 1.5; z <= sh.z + sh.rz * 1.5; z += 0.5) if (inShape(sh, x, z)) n++;
+  }
+  return n * 0.25;
+};
+
+describe('the nine layouts', () => {
+  const holes = HOLES.map((h, i) => [i + 1, h] as const);
+
+  it('keep the pars and the lengths', () => {
+    expect(HOLES.map((h) => h.par)).toEqual([4, 3, 4, 5, 4, 3, 4, 5, 4]);
+    expect(HOLES.reduce((n, h) => n + h.par, 0)).toBe(36);
+    for (const [n, h] of holes) {
+      const range = { 3: [140, 190], 4: [330, 420], 5: [470, 520] }[h.par];
+      expect(holeYards(h), `hole ${n}`).toBeGreaterThanOrEqual(range[0]);
+      expect(holeYards(h), `hole ${n}`).toBeLessThanOrEqual(range[1]);
+    }
+  });
+
+  it('say their shape', () => {
+    expect(HOLES.map((h) => h.shape)).toEqual([
+      'Straight',
+      'Over the bunker',
+      'Dogleg left',
+      'Over the creek',
+      'Lake on the right',
+      'Over the water',
+      'Dogleg right',
+      'Double dogleg',
+      'Bunkers both sides',
+    ]);
+  });
+
+  it('bend the right way, and only where they should', () => {
+    for (const [n, h] of holes) {
+      for (const p of pathOf(h))
+        expect(Math.abs(p.heading / RAD), `hole ${n}`).toBeLessThanOrEqual(45);
+      const c = corners(h);
+      if (n === 3) {
+        expect(c).toHaveLength(1);
+        expect(c[0]).toBeGreaterThanOrEqual(25);
+        expect(c[0]).toBeLessThanOrEqual(40);
+      } else if (n === 7) {
+        expect(c).toHaveLength(1);
+        expect(c[0]).toBeLessThanOrEqual(-25);
+        expect(c[0]).toBeGreaterThanOrEqual(-40);
+      } else if (n === 8) {
+        expect(c).toHaveLength(2);
+        expect(c[0]).toBeGreaterThanOrEqual(15);
+        expect(c[0]).toBeLessThanOrEqual(35);
+        expect(c[1]).toBeLessThanOrEqual(-15);
+        expect(c[1]).toBeGreaterThanOrEqual(-35);
+      } else for (const t of c) expect(Math.abs(t), `hole ${n}`).toBeLessThanOrEqual(12);
+    }
+    // The dogleg on hole 3 bends to +x (left on screen), hole 7 to -x.
+    expect(pathOf(HOLES[2])[pathOf(HOLES[2]).length - 1].x).toBeGreaterThan(40);
+    expect(pathOf(HOLES[6])[pathOf(HOLES[6]).length - 1].x).toBeLessThan(-40);
+  });
+
+  it('have greens of 450 to 800 sq yd with the pin well inside, and tame wobbles', () => {
+    for (const [n, h] of holes) {
+      for (const sh of [h.green, ...h.hazards.map((hz) => hz.at)]) {
+        const w = sh.wobble;
+        expect(Math.abs(w[0]) + Math.abs(w[2]) + Math.abs(w[4])).toBeLessThanOrEqual(0.35);
+      }
+      const area = areaOf(h.green);
+      expect(area, `hole ${n}`).toBeGreaterThanOrEqual(450);
+      expect(area, `hole ${n}`).toBeLessThanOrEqual(800);
+      expect(inShape(grown(h.green, -4), h.pin.x, h.pin.z), `hole ${n} pin`).toBe(true);
+    }
+  });
+
+  it('keep bunkers off the putting surface, water off the apron and hazards off the tee', () => {
+    for (const [n, h] of holes) {
+      for (const hz of h.hazards) {
+        const outline = shapeOutline(hz.at, 48);
+        const apron = grown(h.green, hz.kind === 'sand' ? APRON : 6);
+        for (const p of outline) {
+          expect(inShape(apron, p.x, p.z), `hole ${n} ${hz.kind} near the green`).toBe(false);
+          expect(offLine(h, p.x, p.z), `hole ${n} ${hz.kind} off the line`).toBeLessThanOrEqual(58);
+          expect(Math.hypot(p.x, p.z), `hole ${n} ${hz.kind} near the tee`).toBeGreaterThanOrEqual(
+            12,
+          );
+          expect(inTeeBox(h, p.x, p.z)).toBe(false);
+        }
+        expect(inTeeBox(h, hz.at.x, hz.at.z)).toBe(false);
+      }
+    }
+  });
+
+  it('have fairways 14 to 22 yd half wide that start 40 to 80 yd out, and strips at the greens', () => {
+    for (const [n, h] of holes) {
+      const fws = [h.fairway!, ...(h.fairway2 ? [h.fairway2] : [])];
+      if (h.par === 3) {
+        // An approach strip that ends at the green's front edge.
+        const front = lineFrame(h, h.green.x, h.green.z).s - h.green.rz;
+        expect(Math.abs(fws[0].end - front), `hole ${n}`).toBeLessThanOrEqual(6);
+        continue;
+      }
+      expect(fws[0].start).toBeGreaterThanOrEqual(40);
+      expect(fws[0].start).toBeLessThanOrEqual(80);
+      for (const fw of fws) {
+        for (const [, half] of fw.half) {
+          expect(half, `hole ${n}`).toBeGreaterThanOrEqual(14);
+          expect(half).toBeLessThanOrEqual(22);
+        }
+      }
+    }
+    expect(HOLES[3].fairway2).not.toBeNull();
+    expect(HOLES.filter((h) => h.fairway2).length).toBe(1);
+  });
+
+  it('keep the lake clear of the fairway and the pond clear of the tee and the green', () => {
+    const lake = HOLES[4].hazards[0].at;
+    const fw = HOLES[4].fairway!;
+    for (const p of shapeOutline(lake, 96)) {
+      const f = lineFrame(HOLES[4], p.x, p.z);
+      if (f.s < fw.start || f.s > fw.end) continue;
+      expect(f.off).toBeLessThan(0);
+      expect(-f.off - fairwayHalf(HOLES[4], f.s)).toBeGreaterThanOrEqual(6);
+    }
+    const pond = HOLES[5].hazards[0].at;
+    const green = HOLES[5].green;
+    for (const p of shapeOutline(pond, 96)) {
+      expect(Math.hypot(p.x, p.z)).toBeGreaterThanOrEqual(25);
+      expect(p.z).toBeLessThanOrEqual(green.z - green.rz - 10);
+    }
+  });
+
+  it('have the bunkers and water they should', () => {
+    for (const [n, h] of holes) {
+      const sand = h.hazards.filter((hz) => hz.kind === 'sand').length;
+      const wet = h.hazards.filter((hz) => hz.kind === 'water').length;
+      expect(sand, `hole ${n}`).toBeGreaterThanOrEqual(n === 1 ? 3 : n === 6 ? 1 : 2);
+      expect(wet > 0, `hole ${n}`).toBe([4, 5, 6, 8].includes(n));
+    }
+  });
+
+  it('put a clump of trees inside each dogleg that stops a low drive at the corner', () => {
+    for (const n of [3, 7, 8]) {
+      const h = HOLES[n - 1];
+      expect(h.trees.length).toBe(4);
+      // Aimed at the corner's far side: the pin on 3 and 7, the second control point on 8.
+      const to = h.line[2];
+      const aim = Math.atan2(to.x, to.z);
+      for (const d of [0, 2, -2, 4, -4]) {
+        const a = aim + d * RAD;
+        const want = { x: Math.sin(a) * 240, z: Math.cos(a) * 240 };
+        const plan = planShot(h, { x: 0, z: 0 }, 'tee', want);
+        const r = finishShot(h, plan, { quality: 'perfect', land: plan.landing });
+        expect(r.kind === 'rest' && r.tree, `hole ${n} at ${d} degrees`).toBeDefined();
+        expect(r.kind === 'rest' && r.tree !== undefined).toBe(true);
+      }
+    }
+  });
+
+  it('let a perfect drive down the line, or 3 degrees either side, fly clear of every tree', () => {
+    for (const [n, h] of holes) {
+      const to = linePoint(h, 240);
+      const aim = Math.atan2(to.x, to.z);
+      for (const d of [0, 3, -3]) {
+        const a = aim + d * RAD;
+        const plan = planShot(h, { x: 0, z: 0 }, 'tee', {
+          x: Math.sin(a) * 240,
+          z: Math.cos(a) * 240,
+        });
+        expect(
+          treeHit(h, plan, { quality: 'perfect', land: plan.landing }),
+          `hole ${n} ${d}`,
+        ).toBeNull();
+      }
+    }
   });
 });

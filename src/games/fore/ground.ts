@@ -25,9 +25,12 @@ import {
 import type { CSM } from 'three/addons/csm/CSM.js';
 import * as CSMShaderModule from 'three/addons/csm/CSMShader.js';
 import { seededRandom } from '../../shared/random';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { NO_ASSETS, type ForeAssets } from './assets';
 import {
+  fairwayHalf,
   fairwaySamples,
+  FIRST_CUT,
   grown,
   linePoint,
   pathOf,
@@ -243,6 +246,69 @@ export function fairwayRibbon(
 }
 
 /**
+ * The first cut along one fairway part: a strip FIRST_CUT yd wide outside each edge, running on
+ * round the caps (the part grown by FIRST_CUT at both ends). Both sides are one geometry.
+ */
+export function cutRibbons(
+  h: Hole,
+  fw: Fairway,
+  tileU?: number,
+  tileV?: number,
+  lift = 0,
+): BufferGeometry {
+  const wide: Fairway = {
+    start: fw.start - FIRST_CUT,
+    end: fw.end + FIRST_CUT,
+    half: fw.half.map(([s, v]) => [s, v + FIRST_CUT] as const),
+  };
+  const samples = fairwaySamples(wide);
+  const inner = (s: number) => fairwayHalf(h, s, fw);
+  const outer = (s: number) => fairwayHalf(h, s, wide);
+  return mergeGeometries([
+    ribbon(h, (s) => [inner(s), outer(s)], samples, tileU, tileV, lift),
+    ribbon(h, (s) => [-outer(s), -inner(s)], samples, tileU, tileV, lift),
+  ])!;
+}
+
+/**
+ * A flat ring round a shape from `inner` to `outer` yards outside its edge, every vertex on the
+ * ground plus `lift`. UVs are world position over `tile`.
+ */
+export function shapeRing(
+  h: Hole,
+  sh: Shape,
+  inner: number,
+  outer: number,
+  lift: number,
+  segments = 56,
+  tile = 3,
+): BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const index: number[] = [];
+  for (const grow of [inner, (inner + outer) / 2, outer]) {
+    for (let i = 0; i < segments; i++) {
+      const p = shapePoint(sh, (i / segments) * Math.PI * 2, grow);
+      positions.push(p.x, groundY(h, p.x, p.z) + lift, p.z);
+      uvs.push(p.x / tile, p.z / tile);
+    }
+  }
+  for (let r = 0; r < 2; r++) {
+    const a = r * segments;
+    const b = a + segments;
+    for (let i = 0; i < segments; i++) {
+      const j = (i + 1) % segments;
+      index.push(a + i, b + i, a + j, a + j, b + i, b + j);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  g.setIndex(index);
+  return faceUp(g);
+}
+
+/**
  * A flat disc over a shape grown by `grow` yards: the middle and rings at 0.25, 0.5, 0.75 and 1
  * of the way out, `segments` around, every vertex on the ground plus `lift`. UVs are world
  * position over `tile` (0: leave 0 to 1 across).
@@ -428,7 +494,7 @@ export function unlitMaterial(csm: CSM | null, m: Material): void {
   csm?.shaders.delete(m);
 }
 
-export type TurfKind = 'rough' | 'fairway' | 'fringe' | 'green' | 'tee';
+export type TurfKind = 'rough' | 'fairway' | 'fringe' | 'green' | 'tee' | 'cut';
 
 interface TurfSpec {
   colour: number;
@@ -443,8 +509,17 @@ const TURF: Record<TurfKind, TurfSpec> = {
   fringe: { colour: 0x628c4a, roughness: 0.85, normal: 0.5, tile: 2.5 },
   green: { colour: 0x71a259, roughness: 0.7, normal: 0.3, tile: 1.2 },
   tee: { colour: 0x628a4a, roughness: 0.85, normal: 0.5, tile: 2.5 },
+  // The first cut: a darker, shorter rough round the fairways and aprons.
+  cut: { colour: 0x587a45, roughness: 0.95, normal: 1.3, tile: 3 },
 };
-const KIND_INDEX: Record<TurfKind, number> = { rough: 0, fairway: 1, fringe: 2, green: 3, tee: 4 };
+const KIND_INDEX: Record<TurfKind, number> = {
+  rough: 0,
+  fairway: 1,
+  fringe: 2,
+  green: 3,
+  tee: 4,
+  cut: 5,
+};
 /** The grass picture is evened to 0.92 of white, so the turf is brightened back. */
 const TURF_GAIN = 1.0;
 
@@ -565,7 +640,8 @@ export function turfMaterial(
   material.customProgramCacheKey = () => `turf-${kind}-${grass ? 'photo' : 'plain'}`;
   if (grass) {
     // The rough varies more (+-12% in patches 20 to 40 yd), the mown turf less.
-    const rough = kind === 'rough';
+    // The first cut has the rough's macro noise and no stripes.
+    const rough = kind === 'rough' || kind === 'cut';
     material.defines = {
       TURF_KIND: KIND_INDEX[kind],
       TURF_MACRO: rough ? '0.32' : '0.12',
@@ -608,8 +684,11 @@ export const SAND_TILE = 2;
 
 // ---------- Rough, dishes and banks ----------
 
+/** Yards from the centre line (and past the tee and green) that the rough has 4 yd cells. */
+const NEAR = 92;
+
 /**
- * The rough: one grid under everything out to the foot of the hills, 4 yd cells within 130 yd of
+ * The rough: one grid under everything out to the foot of the hills, 4 yd cells within NEAR yd of
  * the line and 12 yd beyond, heights from the mounds, smooth normals, UV in tiles of `tile` yards.
  * The grid is cut away where a bunker or pond goes (vertices snap to the cut's edge, whole
  * triangles inside drop out), so the dish and the bank can sit below grade.
@@ -623,12 +702,12 @@ export function roughGeometry(h: Hole, tile: number): BufferGeometry {
     out.push(to);
     return out;
   };
-  // The 4 yd cells cover everything within 148 yd of the line (its bounding box, grown by that).
+  // The 4 yd cells cover everything within NEAR yd of the line (its bounding box, grown by that).
   const path = pathOf(h);
-  const nearX0 = Math.floor((Math.min(...path.map((p) => p.x)) - 148) / 4) * 4;
-  const nearX1 = Math.ceil((Math.max(...path.map((p) => p.x)) + 148) / 4) * 4;
+  const nearX0 = Math.floor((Math.min(...path.map((p) => p.x)) - NEAR) / 4) * 4;
+  const nearX1 = Math.ceil((Math.max(...path.map((p) => p.x)) + NEAR) / 4) * 4;
   const xs = axis(Math.min(-500, nearX0 - 12), Math.max(500, nearX1 + 12), nearX0, nearX1);
-  const zs = axis(-300, h.length + 500, -130, h.length + 130);
+  const zs = axis(-300, h.length + 500, -NEAR + 10, h.length + NEAR - 10);
   const cuts = hazardCuts(h);
   const nx = xs.length;
   const positions = new Float32Array(nx * zs.length * 3);

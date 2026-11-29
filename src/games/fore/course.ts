@@ -62,7 +62,7 @@ export interface Hole {
   green: Shape;
   pin: XZ;
   tee: TeeBox;
-  /** A second fairway part past a crossing hazard; null on every hole for now. */
+  /** A second fairway part past a crossing hazard (hole 4); null elsewhere. */
   fairway2: Fairway | null;
   hazards: readonly Hazard[];
   /** Trees in the rough, 22 yd or more off the centre line; the ball can hit them in flight. */
@@ -80,13 +80,11 @@ export const ROUGH_HALF = 60;
 export const APRON = 5;
 export const FRINGE = 2;
 export const FIRST_CUT = 2;
-/** How high the middle of a green stands, yards (looks only; 0 until the layouts come). */
-export const GREEN_RISE = 0;
-export const GREEN_DOME = 0;
+/** How high the middle of a green stands, yards (looks only). */
+export const GREEN_RISE = 0.25;
+export const GREEN_DOME = 0.05;
 /** Yards outside the green's edge over which the crown falls to 0. */
 export const CROWN_SLOPE = 4;
-
-const NO_WOBBLE: Wobble = [0, 0, 0, 0, 0, 0];
 
 // ---------------------------------------------------------------------------------------------
 // The centre line
@@ -449,98 +447,305 @@ export function fairwayOutlines(h: Hole): XZ[][] {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The nine holes (today's look: a sine bend, a round green on the line)
+// The nine holes
 // ---------------------------------------------------------------------------------------------
 
-/** A tree as [z down the hole, yards off the centre line, radius]. */
-type TreeSpec = [number, number, number];
+/** Wobble presets: greens and hazards are told apart by these. */
+export const OVAL: Wobble = [0, 0, 0, 0, 0, 0];
+/** Fat end towards local +z. */
+export const PEAR: Wobble = [0.16, Math.PI / 2, 0, 0, 0, 0];
+export const KIDNEY: Wobble = [0.1, 0, -0.18, 0, 0, 0];
+export const BLOB: Wobble = [0.06, 0.7, 0.1, 1.9, 0.07, 0.4];
+export const BLOB2: Wobble = [0.08, 2.4, 0.12, 0.3, 0.05, 1.1];
 
-const bendAt = (bend: number, length: number, z: number) => bend * Math.sin((Math.PI * z) / length);
+const rad = (deg: number) => (deg * Math.PI) / 180;
 
-const sand = (x: number, z: number, rx: number, rz: number): Hazard => ({
-  kind: 'sand',
-  at: { x, z, rx, rz, angle: 0, wobble: NO_WOBBLE },
-});
-const water = (x: number, z: number, rx: number, rz: number): Hazard => ({
-  kind: 'water',
-  at: { x, z, rx, rz, angle: 0, wobble: NO_WOBBLE },
-});
+/** Where a hazard or tree goes: a spot, or arc length along the line and yards to the +x side. */
+type Place = XZ | { s: number; off: number };
+type HazardSpec = [
+  kind: 'sand' | 'water',
+  at: Place,
+  rx: number,
+  rz: number,
+  angleDeg: number,
+  wobble?: Wobble,
+];
 
-const hole = (
-  par: 3 | 4 | 5,
-  length: number,
-  bend: number,
-  hazards: Hazard[],
-  trees: TreeSpec[] = [],
-): Hole => {
-  const line: XZ[] = [];
-  for (let z = 0; z < length - 1e-9; z += 30) line.push({ x: bendAt(bend, length, z), z });
-  line.push({ x: 0, z: length });
+/** Trees in a clump on the inside of a corner. */
+const CLUMP_DEGREES = [-3, -1, 1, 3];
+const CLUMP_YARDS = 230;
+
+const placeAt = (h: Hole, p: Place): XZ => ('s' in p ? linePoint(h, p.s, p.off) : p);
+
+interface LayoutSpec {
+  par: 3 | 4 | 5;
+  shape: string;
+  line: XZ[];
+  fairway: Fairway;
+  fairway2?: Fairway;
+  green: { rx: number; rz: number; angleDeg: number; wobble: Wobble };
+  pin: XZ;
+  hazards: HazardSpec[];
+  /** Trees as [s, off, r] along the line. */
+  trees?: [number, number, number][];
+  /** A clump of four on the inside of the corner towards this control point of the line. */
+  clumpTo?: number;
+}
+
+/**
+ * A hazard that overlaps the green's apron (sand) or 6 yd of its surroundings (water) is pushed
+ * straight away from the green's middle until it just clears: greenside bunkers hug the apron.
+ */
+function hugGreen(green: Shape, kind: 'sand' | 'water', at: Shape): Shape {
+  const keep = grown(green, kind === 'sand' ? APRON + 0.3 : 6.3);
+  const clear = (sh: Shape) => shapeOutline(sh, 48).every((q) => !inShape(keep, q.x, q.z));
+  let dx = at.x - green.x;
+  let dz = at.z - green.z;
+  const len = Math.hypot(dx, dz) || 1;
+  dx /= len;
+  dz /= len;
+  let sh = at;
+  for (let i = 0; i < 100 && !clear(sh); i++)
+    sh = { ...sh, x: sh.x + dx * 0.25, z: sh.z + dz * 0.25 };
+  return sh;
+}
+
+const layout = (spec: LayoutSpec): Hole => {
+  const end = spec.line[spec.line.length - 1];
+  const base: Hole = {
+    par: spec.par,
+    length: end.z,
+    shape: spec.shape,
+    line: spec.line,
+    fairway: spec.fairway,
+    fairway2: spec.fairway2 ?? null,
+    green: { x: end.x, z: end.z, ...spec.green, angle: rad(spec.green.angleDeg) },
+    pin: spec.pin,
+    tee: { w: 8, d: 12, back: 8, height: 0.3 },
+    hazards: [],
+    trees: [],
+  };
+  const trees = (spec.trees ?? []).map(([s, off, r]) => ({ ...linePoint(base, s, off), r }));
+  if (spec.clumpTo !== undefined) {
+    const to = spec.line[spec.clumpTo];
+    const aim = Math.atan2(to.x, to.z);
+    CLUMP_DEGREES.forEach((d, i) => {
+      const a = aim + rad(d);
+      const r = CLUMP_YARDS + (i % 2 === 0 ? -2 : 2);
+      trees.push({ x: Math.sin(a) * r, z: Math.cos(a) * r, r: 4.5 });
+    });
+  }
   return {
-    par,
-    length,
-    shape: '',
-    line,
-    fairway: { start: 0, end: length, half: [[0, 18]] },
-    green: { x: 0, z: length, rx: 16, rz: 16, angle: 0, wobble: NO_WOBBLE },
-    pin: { x: 0, z: length },
-    tee: { w: 8, d: 10, back: 5, height: 0 },
-    fairway2: null,
-    hazards,
-    trees: trees.map(([z, off, r]) => ({ x: bendAt(bend, length, z) + off, z, r })),
+    ...base,
+    hazards: spec.hazards.map(([kind, at, rx, rz, angleDeg, wobble = BLOB]): Hazard => {
+      const p = placeAt(base, at);
+      const shape: Shape = { x: p.x, z: p.z, rx, rz, angle: rad(angleDeg), wobble };
+      return { kind, at: hugGreen(base.green, kind, shape) };
+    }),
+    trees,
   };
 };
 
+const WIDE = (start: number, end: number): Fairway => ({
+  start,
+  end,
+  half: [
+    [start, 19],
+    [230, 16],
+    [end, 17],
+  ],
+});
+
 export const HOLES: readonly Hole[] = [
-  hole(4, 340, 0, []),
-  hole(3, 140, 0, [sand(-10, 128, 9, 7)]),
-  hole(
-    4,
-    360,
-    14,
-    [sand(20, 230, 10, 14)],
-    [
-      [150, -28, 4],
-      [215, -34, 4.5],
-      [290, 30, 4],
+  layout({
+    par: 4,
+    shape: 'Straight',
+    line: [
+      { x: 0, z: 0 },
+      { x: 0, z: 358 },
     ],
-  ),
-  hole(5, 470, -12, [water(12, 340, 16, 12)]),
-  hole(4, 330, 0, [water(-14, 200, 10, 30)]),
-  hole(
-    3,
-    165,
-    0,
-    [water(0, 140, 22, 10)],
-    [
-      [60, -30, 4],
-      [100, 32, 4.5],
-      [122, -27, 4],
+    fairway: WIDE(45, 342),
+    green: { rx: 12, rz: 16, angleDeg: 0, wobble: OVAL },
+    pin: { x: 3, z: 362 },
+    hazards: [
+      ['sand', { s: 228, off: -27 }, 9, 5, 15, BLOB],
+      ['sand', { x: 17, z: 340 }, 7, 4, -35, BLOB2],
+      ['sand', { x: -20, z: 362 }, 4, 9, 0, BLOB],
     ],
-  ),
-  hole(
-    4,
-    380,
-    -16,
-    [sand(-24, 250, 8, 16), sand(8, 352, 9, 8)],
-    [
-      [120, 30, 4.5],
-      [200, -32, 4],
-      [310, 28, 4],
+  }),
+  layout({
+    par: 3,
+    shape: 'Over the bunker',
+    line: [
+      { x: 0, z: 0 },
+      { x: 5, z: 152 },
     ],
-  ),
-  hole(5, 490, 10, [sand(14, 250, 10, 14), water(-6, 400, 14, 10)]),
-  hole(
-    4,
-    350,
-    0,
-    [sand(0, 320, 12, 8)],
-    [
+    fairway: { start: 105, end: 140, half: [[105, 12]] },
+    green: { rx: 11, rz: 14, angleDeg: 10, wobble: PEAR },
+    pin: { x: 3, z: 156 },
+    hazards: [
+      ['sand', { x: 4, z: 133 }, 11, 4, 5, BLOB],
+      ['sand', { x: -8, z: 172 }, 6, 4, 0, BLOB2],
+    ],
+  }),
+  layout({
+    par: 4,
+    shape: 'Dogleg left',
+    line: [
+      { x: 0, z: 0 },
+      { x: -8, z: 240 },
+      { x: 55, z: 382 },
+    ],
+    fairway: WIDE(55, 368),
+    green: { rx: 12, rz: 17, angleDeg: -25, wobble: KIDNEY },
+    pin: { x: 53, z: 386 },
+    hazards: [
+      ['sand', { s: 250, off: -25 }, 10, 6, 0, BLOB],
+      ['sand', { x: 40, z: 368 }, 4, 8, -25, BLOB2],
+      ['sand', { x: 69, z: 397 }, 5, 4, 0, BLOB],
+    ],
+    clumpTo: 2,
+  }),
+  layout({
+    par: 5,
+    shape: 'Over the creek',
+    line: [
+      { x: 0, z: 0 },
+      { x: 2, z: 262 },
+      { x: -28, z: 500 },
+    ],
+    fairway: {
+      start: 40,
+      end: 288,
+      half: [
+        [40, 19],
+        [230, 16],
+        [288, 17],
+      ],
+    },
+    fairway2: {
+      start: 322,
+      end: 486,
+      half: [
+        [322, 18],
+        [486, 17],
+      ],
+    },
+    green: { rx: 13, rz: 18, angleDeg: 8, wobble: OVAL },
+    pin: { x: -25, z: 505 },
+    hazards: [
+      ['water', { s: 305, off: 0 }, 48, 7, -6, BLOB2],
+      ['sand', { s: 235, off: 26 }, 9, 5, 10, BLOB],
+      ['sand', { x: -10, z: 497 }, 4, 9, 0, BLOB2],
+      ['sand', { x: -46, z: 503 }, 4, 8, 0, BLOB],
+    ],
+  }),
+  layout({
+    par: 4,
+    shape: 'Lake on the right',
+    line: [
+      { x: 0, z: 0 },
+      { x: 4, z: 365 },
+    ],
+    fairway: WIDE(50, 350),
+    green: { rx: 13, rz: 15, angleDeg: 15, wobble: KIDNEY },
+    pin: { x: 7, z: 369 },
+    hazards: [
+      ['water', { x: -37, z: 235 }, 15, 75, 0, BLOB],
+      ['sand', { x: 22, z: 360 }, 4, 9, 0, BLOB2],
+      ['sand', { x: 2, z: 384 }, 8, 3, 0, BLOB],
+    ],
+  }),
+  layout({
+    par: 3,
+    shape: 'Over the water',
+    line: [
+      { x: 0, z: 0 },
+      { x: 0, z: 172 },
+    ],
+    fairway: { start: 150, end: 157, half: [[150, 10]] },
+    green: { rx: 12, rz: 14, angleDeg: 0, wobble: OVAL },
+    pin: { x: -3, z: 174 },
+    hazards: [
+      ['water', { x: 0, z: 122 }, 26, 20, 0, BLOB],
+      ['sand', { x: 14, z: 189 }, 6, 4, 0, BLOB2],
+    ],
+    trees: [
+      [60, 30, 4],
+      [100, -32, 4.5],
+    ],
+  }),
+  layout({
+    par: 4,
+    shape: 'Dogleg right',
+    line: [
+      { x: 0, z: 0 },
+      { x: 12, z: 245 },
+      { x: -48, z: 392 },
+    ],
+    fairway: WIDE(55, 378),
+    green: { rx: 12, rz: 16, angleDeg: 20, wobble: PEAR },
+    pin: { x: -46, z: 397 },
+    hazards: [
+      ['sand', { s: 255, off: 25 }, 10, 6, 0, BLOB],
+      ['sand', { x: -63, z: 380 }, 7, 4, 30, BLOB2],
+      ['sand', { x: -33, z: 398 }, 4, 8, 0, BLOB],
+    ],
+    clumpTo: 2,
+  }),
+  layout({
+    par: 5,
+    shape: 'Double dogleg',
+    line: [
+      { x: 0, z: 0 },
+      { x: -23, z: 235 },
+      { x: 32, z: 400 },
+      { x: 8, z: 508 },
+    ],
+    fairway: WIDE(45, 494),
+    green: { rx: 13, rz: 17, angleDeg: -10, wobble: OVAL },
+    pin: { x: 10, z: 509 },
+    hazards: [
+      ['sand', { s: 245, off: -26 }, 10, 6, 0, BLOB],
+      ['sand', { s: 395, off: -14 }, 7, 4, 0, BLOB2],
+      ['sand', { s: 395, off: 14 }, 7, 4, 0, BLOB],
+      ['sand', { x: -8, z: 511 }, 4, 8, 0, BLOB2],
+      ['water', { x: 26, z: 488 }, 11, 8, 0, BLOB2],
+    ],
+    clumpTo: 2,
+  }),
+  layout({
+    par: 4,
+    shape: 'Bunkers both sides',
+    line: [
+      { x: 0, z: 0 },
+      { x: -8, z: 222 },
+      { x: 0, z: 402 },
+    ],
+    fairway: {
+      start: 50,
+      end: 388,
+      half: [
+        [50, 19],
+        [235, 15],
+        [388, 17],
+      ],
+    },
+    green: { rx: 13, rz: 17, angleDeg: 0, wobble: KIDNEY },
+    pin: { x: -4, z: 405 },
+    hazards: [
+      ['sand', { s: 235, off: 23 }, 9, 5, 0, BLOB],
+      ['sand', { s: 235, off: -23 }, 9, 5, 0, BLOB2],
+      ['sand', { x: 16, z: 385 }, 6, 4, 0, BLOB2],
+      ['sand', { x: -16, z: 386 }, 6, 4, 0, BLOB],
+      ['sand', { x: 0, z: 424 }, 6, 4, 0, BLOB2],
+    ],
+    trees: [
       [90, -28, 4],
       [170, 30, 4.5],
-      [250, -30, 4],
+      [290, -30, 4],
     ],
-  ),
+  }),
 ];
 
 /** What a ball lying at (x, z) is on. Water wins over sand, sand over the green. */

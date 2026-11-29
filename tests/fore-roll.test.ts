@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BALL_R, flightPoint, flightSeconds } from '../src/games/fore/ball';
-import { HOLES } from '../src/games/fore/course';
+import { HOLES, type Hole } from '../src/games/fore/course';
 import {
   finishShot,
   planShot,
@@ -12,9 +12,10 @@ import {
   type XZ,
 } from '../src/games/fore/shot';
 import { createTravel } from '../src/games/fore/travel';
+import { circle, LAKE, STRAIGHT } from './helpers/fore-straight';
 import { runs } from './helpers/full';
 
-const hole = HOLES[0];
+const hole = STRAIGHT;
 const dist = (a: XZ, b: XZ) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** A perfect shot from `from` to the spot `want`, finished the way the game finishes it. */
@@ -63,11 +64,11 @@ describe('the ball travelling to where it rests', () => {
   });
 
   it('does not run on in sand, and a splash is just the flight', () => {
-    const sand = HOLES[1];
+    const sand: Hole = { ...hole, hazards: [{ kind: 'sand', at: circle(-10, 128, 9, 7) }] };
     const inSand = shot({ x: -10, z: 128 }, { x: 0, z: 0 }, 'tee', sand);
     expect(inSand.result).toMatchObject({ kind: 'rest', surface: 'sand' });
     expect(inSand.travel.roll).toBeCloseTo(0, 6);
-    const pond = HOLES[4];
+    const pond = LAKE;
     const wet = shot({ x: -14, z: 200 }, { x: 0, z: 0 }, 'tee', pond);
     expect(wet.result.kind).toBe('water');
     expect(wet.travel.roll).toBe(0);
