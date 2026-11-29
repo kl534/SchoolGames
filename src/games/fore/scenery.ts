@@ -5,14 +5,20 @@
  */
 import { seededRandom, type Random } from '../../shared/random';
 import {
+  APRON,
   grown,
   HOLES,
+  inFairway,
   inShape,
   lineFrame,
   linePoint,
+  noise1,
   offLine,
   pathLength,
+  shapeOutline,
+  type Hazard,
   type Hole,
+  type XZ,
 } from './course';
 
 export type Species = 'pine' | 'oak' | 'birch';
@@ -58,9 +64,6 @@ export const LINE_CLEAR = 62;
 export const LOW_MIN_OFF = 22;
 /** The rough ends here for low things. */
 const LOW_MAX_OFF = 58;
-/** The cart path runs this far off the centre line and is this wide. */
-export const PATH_OFF = 26;
-export const PATH_WIDTH = 1.4;
 export const MAX_TREES = 250;
 /** The woods line stands this far off the centre line, yards. */
 export const WOODS_FROM = 100;
@@ -186,40 +189,301 @@ export function sceneryWoods(h: Hole): SceneryTree[] {
   return woods;
 }
 
-/** The path's centre points in runs, with the runs broken where it would cross a hazard or tree. */
-export function cartPath(h: Hole, side: -1 | 1): { x: number; z: number }[][] {
-  const runs: { x: number; z: number }[][] = [];
-  let run: { x: number; z: number }[] = [];
-  const flush = () => {
-    if (run.length > 1) runs.push(run);
-    run = [];
+export interface PathRun {
+  /** Centre points, about PATH_STEP_YD apart; consecutive runs share their joining point. */
+  points: XZ[];
+  /** True for a footbridge span over water. */
+  bridge: boolean;
+}
+/** Concrete width (a real 8 ft path) and the worn grass each side of it, yards. */
+export const PATH_WIDTH = 2.4;
+export const PATH_EDGE = 0.35;
+/** Sample spacing along the route. */
+export const PATH_STEP_YD = 2;
+/** The base route is never nearer the line than this, and wanders round PATH_CRUISE by PATH_WANDER. */
+export const PATH_MIN_OFF = 22;
+export const PATH_CRUISE = 31;
+export const PATH_WANDER = 9;
+/** Yards per noise lattice step: long, easy curves. */
+export const PATH_WAVE = 110;
+/** A pushed path is never further out than this (trees start at LINE_CLEAR). */
+export const PATH_MAX_OFF = 58;
+/** Yards kept from sand, water and the green's apron edge, off a gameplay tree's r, off a fairway. */
+export const PATH_CLEAR = 2.5;
+export const PATH_TREE_CLEAR = 2.5;
+export const PATH_FAIRWAY_CLEAR = 3;
+/** Yards out per yard along when easing into a swing-out. */
+export const PATH_RAMP = 0.3;
+/** Yards a bridge reaches onto dry land at each end. */
+export const BRIDGE_OVERHANG = 2;
+
+/** The path's side for a hole: the same value `placeScenery` gets (first draw of its seed). */
+export function groveSideOf(h: Hole): -1 | 1 {
+  return groveDraw(h) < 0.5 ? -1 : 1;
+}
+
+const groveSeed = (h: Hole) => Math.round(h.length * 31 + h.pin.x * 977 + 12345);
+const groveDraw = (h: Hole) => seededRandom(groveSeed(h))();
+
+const smooth = (t: number) => {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+};
+
+interface Sample {
+  c: XZ;
+  u: XZ;
+  /** Base offset magnitude (side samples only). */
+  off: number;
+  tail: boolean;
+}
+
+/**
+ * How far a swing-out falls away `dist` yards from where it is needed: a round shoulder (so the
+ * path has no corner at the top) turning into the PATH_RAMP slope.
+ */
+const RAMP_ROUND = 50;
+function rampDrop(dist: number): number {
+  const knee = RAMP_ROUND * PATH_RAMP;
+  return dist <= knee
+    ? (dist * dist) / (2 * RAMP_ROUND)
+    : (knee * knee) / (2 * RAMP_ROUND) + PATH_RAMP * (dist - knee);
+}
+
+/** The path for a hole on a side: pure, deterministic. */
+export function cartPath(h: Hole, side: -1 | 1): PathRun[] {
+  const half = PATH_WIDTH / 2;
+  const waters = h.hazards.filter((hz) => hz.kind === 'water');
+  const seed = Math.round(h.length * 7 + h.pin.x * 101) + 77;
+  const SG = lineFrame(h, h.green.x, h.green.z).s;
+  const gMax = Math.max(h.green.rx, h.green.rz);
+  const TEE_OFF = h.tee.w / 2 + 4.5;
+  const GREEN_OFF = gMax + PATH_CLEAR + APRON + 3;
+  const S0 = 2;
+
+  // 1. The side section.
+  const samples: Sample[] = [];
+  // The point `off` yards to the path's side at arc length s, and the unit direction outwards.
+  // The normal comes from the line's chord over 8 yd, not from `linePoint`'s own (a far-out
+  // offset curve of that one is jagged: its heading steps at every 2 yd sample, times the offset).
+  const frame = (s: number, off: number): { c: XZ; u: XZ } => {
+    const foot = linePoint(h, s, 0);
+    const a = linePoint(h, s - 4, 0);
+    const b = linePoint(h, s + 4, 0);
+    const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const u = { x: (side * (b.z - a.z)) / len, z: (-side * (b.x - a.x)) / len };
+    return { c: { x: foot.x + u.x * off, z: foot.z + u.z * off }, u };
   };
-  for (let s = 0; s <= pathLength(h); s += 5) {
-    const p = linePoint(h, s, side * PATH_OFF);
-    const blocked =
-      h.hazards.some((hz) => inShape(grown(hz.at, 1.5), p.x, p.z)) ||
-      h.trees.some((tr) => Math.hypot(p.x - tr.x, p.z - tr.z) < tr.r + 2.5);
-    if (blocked) flush();
-    else run.push(p);
+  // The last side sample is exactly at SG, where the tail begins.
+  const sideSteps = Math.max(1, Math.ceil((SG - S0) / PATH_STEP_YD));
+  for (let k = 0; k <= sideSteps; k++) {
+    const s = S0 + ((SG - S0) * k) / sideSteps;
+    const wander = PATH_CRUISE + PATH_WANDER * noise1(s / PATH_WAVE, seed);
+    const toTee = smooth((s - S0) / 50);
+    const toGreen = smooth((s - (SG - 60)) / 60);
+    let off = wander;
+    off = TEE_OFF + (off - TEE_OFF) * toTee;
+    off = off + (GREEN_OFF - off) * toGreen;
+    if (s - S0 >= 50) off = Math.max(PATH_MIN_OFF, Math.min(PATH_MAX_OFF, off));
+    else off = Math.min(PATH_MAX_OFF, off);
+    samples.push({ ...frame(s, off), off, tail: false });
   }
-  flush();
+  // 2. The tail: a quarter ellipse round behind the green.
+  const A = GREEN_OFF;
+  const B = gMax + APRON + PATH_CLEAR + 6;
+  const o = frame(SG, 0).c;
+  const steps = Math.max(2, Math.ceil(((Math.PI / 2) * ((A + B) / 2)) / PATH_STEP_YD));
+  for (let k = 1; k <= steps; k++) {
+    const t = ((Math.PI / 2) * k) / steps;
+    const c = frame(SG + B * Math.sin(t), A * Math.cos(t)).c;
+    const len = Math.hypot(c.x - o.x, c.z - o.z) || 1;
+    samples.push({ c, u: { x: (c.x - o.x) / len, z: (c.z - o.z) / len }, off: 0, tail: true });
+  }
+
+  // 3. What each sample needs, and 4. which are bridges.
+  // Water that reaches past the path's furthest swing on its side (the creek on hole 4) cannot be
+  // walked round. It is stretched out past the play area, the path keeps only a small gap from it
+  // and every sample whose base point falls in it is a bridge sample.
+  const creekGap = half + 1.2;
+  const isCreek = (w: Hazard): boolean => {
+    const reach = shapeOutline(w.at, 48).map((p) => side * lineFrame(h, p.x, p.z).off);
+    return Math.max(...reach) + creekGap > PATH_MAX_OFF;
+  };
+  const creeks = h.hazards
+    .filter((hz) => hz.kind === 'water' && isCreek(hz))
+    .map((hz) => grown({ ...hz.at, rx: hz.at.rx + 80 }, creekGap));
+  const blockers = h.hazards.map((hz) => grown(hz.at, PATH_CLEAR + half));
+  const clearAt = (x: number, z: number): boolean => {
+    for (const b of blockers) if (inShape(b, x, z)) return false;
+    for (const b of creeks) if (inShape(b, x, z)) return false;
+    if (inShape(grown(h.green, APRON + PATH_CLEAR), x, z)) return false;
+    for (const tr of h.trees) {
+      if (Math.hypot(x - tr.x, z - tr.z) <= tr.r + PATH_TREE_CLEAR + half) return false;
+    }
+    const near = PATH_FAIRWAY_CLEAR + half;
+    if (inFairway(h, x, z)) return false;
+    const f = lineFrame(h, x, z);
+    const towards = f.off === 0 ? 0 : -Math.sign(f.off) * near;
+    const q = linePoint(h, f.s, f.off + towards);
+    return !inFairway(h, q.x, q.z);
+  };
+  const n = samples.length;
+  const need = new Array<number>(n).fill(0);
+  const bridge = new Array<boolean>(n).fill(false);
+  samples.forEach((sm, i) => {
+    if (!sm.tail && creeks.some((b) => inShape(b, sm.c.x, sm.c.z))) {
+      bridge[i] = true;
+      return;
+    }
+    const maxD = sm.tail ? 20 : Math.max(0, PATH_MAX_OFF - sm.off);
+    let found = -1;
+    for (let d = 0; d <= maxD + 1e-9; d += 0.5) {
+      if (clearAt(sm.c.x + sm.u.x * d, sm.c.z + sm.u.z * d)) {
+        found = d;
+        break;
+      }
+    }
+    // Nothing clear: (a pond right across the route is not expected) take the furthest swing.
+    need[i] = found >= 0 ? found : maxD;
+  });
+
+  // 5. Ease in and out, then smooth without ever dropping below the need. The tail's base is its
+  // across radius, which keeps it joined to the side section.
+  // A ramp can lift a sample into a hazard further out (the end of a long pond), so any point
+  // that ends up blocked raises its need to the next clear distance and the route is eased again.
+  const base = samples.map((sm) => (sm.tail ? A : sm.off));
+  const maxOf = (i: number) => (samples[i].tail ? 20 : Math.max(0, PATH_MAX_OFF - samples[i].off));
+  const at = (i: number, dist: number): XZ => ({
+    x: samples[i].c.x + samples[i].u.x * dist,
+    z: samples[i].c.z + samples[i].u.z * dist,
+  });
+  let d: number[] = [];
+  for (let round = 0; round < 40; round++) {
+    // The swing-outs start early and end late...
+    const ramped = need.map((_, i) => {
+      let m = need[i];
+      for (let j = 0; j < n; j++)
+        m = Math.max(m, need[j] - rampDrop(Math.abs(i - j) * PATH_STEP_YD));
+      return m;
+    });
+    // ...then smoothed as the push `d`, never below what is needed.
+    d = ramped.slice();
+    for (let pass = 0; pass < 60; pass++) {
+      const next = d.slice();
+      for (let i = 1; i < n - 1; i++) {
+        next[i] = Math.max(ramped[i], (d[i - 1] + 2 * d[i] + d[i + 1]) / 4);
+      }
+      d = next;
+    }
+    let raised = false;
+    for (let i = 0; i < n; i++) {
+      if (bridge[i]) continue;
+      const p = at(i, d[i]);
+      if (clearAt(p.x, p.z)) continue;
+      let up = d[i];
+      while (up < maxOf(i) && !clearAt(at(i, up).x, at(i, up).z)) up += 0.5;
+      need[i] = Math.max(need[i], Math.min(up, maxOf(i)));
+      raised = true;
+    }
+    if (!raised) break;
+  }
+  const pts = samples.map((_, i) => at(i, d[i]));
+
+  // 6. Runs of bridge and not-bridge, bridges reaching onto dry land.
+  const wet = (p: XZ) => waters.some((w) => inShape(w.at, p.x, p.z));
+  const span: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    if (!bridge[i]) continue;
+    let j = i;
+    while (j + 1 < n && bridge[j + 1]) j++;
+    let a = i;
+    let b = j;
+    const reach = Math.ceil(BRIDGE_OVERHANG / PATH_STEP_YD);
+    // Out to the first dry point, then the overhang beyond it.
+    while (a > 0 && wet(pts[a])) a--;
+    while (b < n - 1 && wet(pts[b])) b++;
+    a = Math.max(0, a - (reach - 1));
+    b = Math.min(n - 1, b + (reach - 1));
+    const last = span[span.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else span.push([a, b]);
+    i = j;
+  }
+  const runs: PathRun[] = [];
+  const add = (from: number, to: number, isBridge: boolean) => {
+    if (to - from + 1 >= 2) runs.push({ points: pts.slice(from, to + 1), bridge: isBridge });
+  };
+  let from = 0;
+  for (const [a, b] of span) {
+    add(from, a, false);
+    add(a, b, true);
+    from = b;
+  }
+  add(from, n - 1, false);
   return runs;
 }
 
+const pathCache = new WeakMap<Hole, PathRun[]>();
+/** `cartPath(h, groveSideOf(h))`, cached per hole. */
+export function cartPathOf(h: Hole): PathRun[] {
+  let runs = pathCache.get(h);
+  if (!runs) {
+    runs = cartPath(h, groveSideOf(h));
+    pathCache.set(h, runs);
+  }
+  return runs;
+}
+
+interface Seg {
+  ax: number;
+  az: number;
+  dx: number;
+  dz: number;
+  len2: number;
+}
+const segCache = new WeakMap<Hole, Seg[]>();
+
+/** True if (x, z) is within PATH_WIDTH / 2 + PATH_EDGE + room of the path (bridges included). */
+export function nearCartPath(h: Hole, x: number, z: number, room: number): boolean {
+  let segs = segCache.get(h);
+  if (!segs) {
+    segs = [];
+    for (const run of cartPathOf(h)) {
+      for (let i = 1; i < run.points.length; i++) {
+        const a = run.points[i - 1];
+        const b = run.points[i];
+        segs.push({
+          ax: a.x,
+          az: a.z,
+          dx: b.x - a.x,
+          dz: b.z - a.z,
+          len2: (b.x - a.x) ** 2 + (b.z - a.z) ** 2,
+        });
+      }
+    }
+    segCache.set(h, segs);
+  }
+  const r = PATH_WIDTH / 2 + PATH_EDGE + room;
+  const r2 = r * r;
+  for (const sg of segs) {
+    const px = x - sg.ax;
+    const pz = z - sg.az;
+    if (Math.abs(px) > r + Math.abs(sg.dx) || Math.abs(pz) > r + Math.abs(sg.dz)) continue;
+    const t = sg.len2 > 0 ? Math.max(0, Math.min(1, (px * sg.dx + pz * sg.dz) / sg.len2)) : 0;
+    const ex = px - sg.dx * t;
+    const ez = pz - sg.dz * t;
+    if (ex * ex + ez * ez <= r2) return true;
+  }
+  return false;
+}
+
 export function placeScenery(h: Hole): Scenery {
-  const rand = seededRandom(Math.round(h.length * 31 + h.pin.x * 977 + 12345));
+  const rand = seededRandom(groveSeed(h));
   const groveSide: -1 | 1 = rand() < 0.5 ? -1 : 1;
   const trees = sceneryTrees(rand, h, groveSide);
   const woods = sceneryWoods(h);
 
-  const onPath = (x: number, z: number) => {
-    const f = lineFrame(h, x, z);
-    return (
-      f.s >= -3 &&
-      f.s <= pathLength(h) + 3 &&
-      Math.abs(f.off - groveSide * PATH_OFF) < PATH_WIDTH / 2 + 2
-    );
-  };
+  const onPath = (x: number, z: number) => nearCartPath(h, x, z, 2);
   // A low thing is not on a hazard (with 2 yd room), a gameplay tree, the path or the green.
   const clear = (x: number, z: number, r: number) =>
     !h.hazards.some((hz) => inShape(grown(hz.at, 2 + r), x, z)) &&

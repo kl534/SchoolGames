@@ -17,8 +17,8 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seededRandom } from '../../shared/random';
-import { grown, inShape, linePoint, lineFrame, pathLength, surfaceAt, type Hole } from './course';
-import { clubhouseSite, CLUBHOUSE_CLEAR, PATH_OFF } from './scenery';
+import { grown, inShape, linePoint, pathLength, surfaceAt, type Hole } from './course';
+import { clubhouseSite, CLUBHOUSE_CLEAR, nearCartPath } from './scenery';
 import { groundY } from './terrain';
 
 /** Blades grow within this many yards of the ball. */
@@ -67,9 +67,7 @@ export function bladeSpots(
     if (busy(h, x, z, 2)) continue;
     if (Math.abs(x) < 5 && z > -6 && z < 6) continue;
     if (inShape(grown(h.green, 6), x, z)) continue;
-    const f = lineFrame(h, x, z);
-    if (f.s >= -3 && f.s <= pathLength(h) + 3 && Math.abs(Math.abs(f.off) - PATH_OFF) < 1.4)
-      continue;
+    if (nearCartPath(h, x, z, 0.5)) continue;
     spots.push({ x, z, yaw, height, mix });
   }
   return spots;
