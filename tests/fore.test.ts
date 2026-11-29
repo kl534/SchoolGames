@@ -2,19 +2,28 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { overView } from '../src/games/fore/views';
+import { fairwayRibbon } from '../src/games/fore/ground';
 import { seededRandom } from '../src/shared/random';
 import { runs } from './helpers/full';
 import { circle, LAKE, STRAIGHT } from './helpers/fore-straight';
 import { validateManifest } from '../src/shared/manifest';
 import {
+  BULGE_MAX,
+  CAP_SKEW_MIN,
   centreX,
-  fairwayHalf,
+  DRIFT_MAX,
+  fairwayCaps,
+  fairwayEdges,
   fairwayOutlines,
   APRON,
   grown,
   HOLES,
   holeYards,
+  inFairway,
   inShape,
+  KEEP_GAP,
+  MIN_WIDTH,
+  noise1,
   inTeeBox,
   lineFrame,
   linePoint,
@@ -195,13 +204,13 @@ describe('shapes', () => {
 });
 
 describe('fairwayOutlines and overView', () => {
-  it('outlines the fairway: its edges are half a width off the line', () => {
+  it('outlines the fairway: its edges stay inside the rough wall', () => {
     for (const h of HOLES) {
       const outlines = fairwayOutlines(h);
       expect(outlines).toHaveLength(h.fairway2 ? 2 : 1);
       for (const p of outlines[0]) {
         const f = lineFrame(h, p.x, p.z);
-        expect(Math.abs(f.off)).toBeLessThanOrEqual(19 + 1e-6);
+        expect(Math.abs(f.off)).toBeLessThanOrEqual(30);
         expect(f.s).toBeGreaterThanOrEqual(-1e-6);
         expect(f.s).toBeLessThanOrEqual(pathLength(h) + 1e-6);
       }
@@ -242,16 +251,15 @@ describe('surfaceAt', () => {
   it('follows the bent centre line', () => {
     for (const h of HOLES) {
       const fw = h.fairway!;
-      for (const s of [fw.start + 12, (fw.start + fw.end) / 2, 230, fw.end - 12]) {
-        if (fairwayHalf(h, s) === 0) continue;
-        const half = fairwayHalf(h, s);
-        expect(half).toBeGreaterThan(0);
+      for (const s of [fw.start + 30, (fw.start + fw.end) / 2, 230, fw.end - 30]) {
+        const e = fairwayEdges(h, s);
+        if (!e) continue;
         for (const [off, want] of [
-          [0, 'fairway'],
-          [half - 0.1, 'fairway'],
-          [-(half - 0.1), 'fairway'],
-          [half + 0.5, 'rough'],
-          [-(half + 0.5), 'rough'],
+          [(e[0] + e[1]) / 2, 'fairway'],
+          [e[1] - 0.1, 'fairway'],
+          [e[0] + 0.1, 'fairway'],
+          [e[1] + 0.5, 'rough'],
+          [e[0] - 0.5, 'rough'],
         ] as const) {
           const p = linePoint(h, s, off);
           const got = surfaceAt(h, p.x, p.z);
@@ -265,14 +273,12 @@ describe('surfaceAt', () => {
     expect(surfaceAt(bent, 0, 330)).toBe('rough');
   });
 
-  it('the fairway ends in rounded caps', () => {
+  it('the fairway has no edges outside its part', () => {
     const h = STRAIGHT;
-    expect(fairwayHalf(h, 0)).toBe(0);
-    expect(fairwayHalf(h, 10)).toBe(18);
-    expect(fairwayHalf(h, 5)).toBeCloseTo(18 * Math.sqrt(1 - 0.25), 9);
-    expect(fairwayHalf(h, 3)).toBeCloseTo(18 * Math.sqrt(1 - 0.49), 9);
-    expect(fairwayHalf(h, -1)).toBe(0);
-    expect(fairwayHalf(h, h.length + 1)).toBe(0);
+    expect(fairwayEdges(h, -1)).toBeNull();
+    expect(fairwayEdges(h, h.length + 1)).toBeNull();
+    expect(fairwayEdges({ ...h, fairway: null }, 100)).toBeNull();
+    expect(fairwayEdges(h, 0)![1]).toBeCloseTo(fairwayEdges(h, 0)![0], 6);
   });
 
   it('is green around the pin', () => {
@@ -1379,9 +1385,9 @@ describe('the nine layouts', () => {
     for (const [n, h] of holes) {
       const fws = [h.fairway!, ...(h.fairway2 ? [h.fairway2] : [])];
       if (h.par === 3) {
-        // An approach strip that ends at the green's front edge.
-        const front = lineFrame(h, h.green.x, h.green.z).s - h.green.rz;
-        expect(Math.abs(fws[0].end - front), `hole ${n}`).toBeLessThanOrEqual(6);
+        // An approach strip that runs on to the green's middle (the green layers hide the end).
+        const middle = lineFrame(h, h.green.x, h.green.z).s;
+        expect(Math.abs(fws[0].end - middle), `hole ${n}`).toBeLessThanOrEqual(1);
         continue;
       }
       expect(fws[0].start).toBeGreaterThanOrEqual(40);
@@ -1404,7 +1410,7 @@ describe('the nine layouts', () => {
       const f = lineFrame(HOLES[4], p.x, p.z);
       if (f.s < fw.start || f.s > fw.end) continue;
       expect(f.off).toBeLessThan(0);
-      expect(-f.off - fairwayHalf(HOLES[4], f.s)).toBeGreaterThanOrEqual(6);
+      expect(-f.off + fairwayEdges(HOLES[4], f.s)![0]).toBeGreaterThanOrEqual(6);
     }
     const pond = HOLES[5].hazards[0].at;
     const green = HOLES[5].green;
@@ -1456,6 +1462,184 @@ describe('the nine layouts', () => {
           `hole ${n} ${d}`,
         ).toBeNull();
       }
+    }
+  });
+});
+
+describe('natural fairways', () => {
+  const parts = (h: Hole) => [h.fairway, h.fairway2].filter((f): f is NonNullable<typeof f> => !!f);
+  const all = HOLES.flatMap((h, i) => parts(h).map((fw) => ({ h, fw, n: i + 1 })));
+  /** The fairway's base half width at s: the knots, smoothstepped. */
+  const base = (fw: (typeof all)[number]['fw'], s: number) => {
+    const k = fw.half;
+    if (s <= k[0][0]) return k[0][1];
+    for (let i = 1; i < k.length; i++) {
+      if (s <= k[i][0]) {
+        const t = (s - k[i - 1][0]) / (k[i][0] - k[i - 1][0]);
+        return k[i - 1][1] + (k[i][1] - k[i - 1][1]) * t * t * (3 - 2 * t);
+      }
+    }
+    return k[k.length - 1][1];
+  };
+  /** Yards from each end that count as the caps. */
+  const capOf = (h: Hole, fw: (typeof all)[number]['fw']) => {
+    const c = fairwayCaps(h, fw);
+    return { a: Math.max(...c.start), b: Math.max(...c.end) };
+  };
+  const inCaps = (h: Hole, fw: (typeof all)[number]['fw'], s: number) => {
+    const c = capOf(h, fw);
+    return s < fw.start + c.a + 1 || s > fw.end - c.b - 1;
+  };
+  const insideAny = (h: Hole, p: { x: number; z: number }) => inFairway(h, p.x, p.z);
+
+  it('is seeded noise in -1 to 1', () => {
+    expect(noise1(3.3, 7)).toBe(noise1(3.3, 7));
+    expect(noise1(3.3, 7)).not.toBe(noise1(3.3, 8));
+    for (let t = -50; t < 50; t += 0.37) expect(Math.abs(noise1(t, 12))).toBeLessThanOrEqual(1);
+  });
+
+  it('is the same on two calls and for a spread hole', () => {
+    for (const { h, fw } of all) {
+      const copy = { ...h };
+      for (let s = fw.start; s <= fw.end; s += 7.3) {
+        expect(fairwayEdges(h, s, fw)).toEqual(fairwayEdges(h, s, fw));
+        expect(fairwayEdges(copy, s, fw)).toEqual(fairwayEdges(h, s, fw));
+      }
+    }
+  });
+
+  it('changes smoothly: 0.8 yd a yard outside the caps, 3 inside', () => {
+    for (const { h, fw, n } of all) {
+      for (let s = fw.start; s + 1 <= fw.end; s += 1) {
+        const a = fairwayEdges(h, s, fw)!;
+        const b = fairwayEdges(h, s + 1, fw)!;
+        // The last two yards of a tongue are the steep tip of its quarter ellipse.
+        if (s < fw.start + 2 || s + 1 > fw.end - 2) continue;
+        const limit = inCaps(h, fw, s) || inCaps(h, fw, s + 1) ? 3 : 0.8;
+        for (const k of [0, 1])
+          expect(Math.abs(a[k] - b[k]), `hole ${n} s ${s}`).toBeLessThanOrEqual(limit);
+      }
+    }
+  });
+
+  it('is not a rectangle: the edges wander and do not move as one', () => {
+    for (const { h, fw, n } of all) {
+      if (fw.end - fw.start <= 120) continue;
+      const c = capOf(h, fw);
+      const dev: number[][] = [[], []];
+      const sum: number[] = [];
+      for (let s = fw.start + c.a + 1; s < fw.end - c.b - 1; s += 1) {
+        const e = fairwayEdges(h, s, fw)!;
+        dev[0].push(e[1] - base(fw, s));
+        dev[1].push(e[0] + base(fw, s));
+        sum.push(Math.abs(e[0] + e[1]));
+      }
+      const sd = (v: number[]) => {
+        const m = v.reduce((x, y) => x + y, 0) / v.length;
+        return Math.sqrt(v.reduce((x, y) => x + (y - m) ** 2, 0) / v.length);
+      };
+      expect(sd(dev[0]), `hole ${n} left`).toBeGreaterThanOrEqual(1);
+      expect(sd(dev[1]), `hole ${n} right`).toBeGreaterThanOrEqual(1);
+      expect(sum.reduce((x, y) => x + y, 0) / sum.length, `hole ${n}`).toBeGreaterThanOrEqual(0.5);
+    }
+  });
+
+  it('stays in bounds: drift and bulge max, a wide enough fairway, inside the rough wall', () => {
+    for (const { h, fw, n } of all) {
+      for (let s = fw.start; s <= fw.end; s += 1) {
+        const [r, l] = fairwayEdges(h, s, fw)!;
+        expect(Math.abs((l + r) / 2), `hole ${n} s ${s}`).toBeLessThanOrEqual(
+          DRIFT_MAX + BULGE_MAX,
+        );
+        const b = base(fw, s);
+        expect(l).toBeLessThanOrEqual(b + BULGE_MAX + DRIFT_MAX + 1e-9);
+        expect(r).toBeGreaterThanOrEqual(-(b + BULGE_MAX + DRIFT_MAX) - 1e-9);
+        expect(Math.abs(l)).toBeLessThanOrEqual(30);
+        expect(Math.abs(r)).toBeLessThanOrEqual(30);
+        if (inCaps(h, fw, s)) continue;
+        // Away from a keep-out (within 15 yd of a hazard or tree) the width holds.
+        const near = [...h.hazards.map((x) => x.at), ...h.trees].some((k) => {
+          const f = lineFrame(h, k.x, k.z);
+          return Math.abs(f.s - s) < 40 && Math.abs(f.off) < 40;
+        });
+        if (!near) expect(l - r, `hole ${n} s ${s}`).toBeGreaterThanOrEqual(MIN_WIDTH - 1e-9);
+      }
+    }
+  });
+
+  it('curves in round bunkers, water and tree crowns', () => {
+    for (const { h, fw, n } of all) {
+      const out = (sh: Shape, grow: number) => shapeOutline(sh, 96, grow);
+      const circle = (t: { x: number; z: number; r: number }, grow: number) =>
+        Array.from({ length: 96 }, (_, i) => ({
+          x: t.x + (t.r + grow) * Math.cos((i / 96) * Math.PI * 2),
+          z: t.z + (t.r + grow) * Math.sin((i / 96) * Math.PI * 2),
+        }));
+      const things = [
+        ...h.hazards.map((hz) => ({ at: hz.at, pts: out(hz.at, KEEP_GAP[hz.kind] - 0.1) })),
+        ...h.trees.map((t) => ({ at: t, pts: circle(t, KEEP_GAP.tree - 0.1) })),
+      ];
+      for (const t of things) {
+        const c = lineFrame(h, t.at.x, t.at.z);
+        const e = fairwayEdges(h, c.s, fw);
+        if (e && c.off >= e[0] && c.off <= e[1]) continue;
+        // A hazard in the last tongue (greenside) sat inside the fairway before the tongue shrank.
+        if (c.s > fw.end - capOf(h, fw).b - 1 && c.s <= fw.end && Math.abs(c.off) < 30) continue;
+        for (const p of t.pts) {
+          const f = lineFrame(h, p.x, p.z);
+          const e2 = fairwayEdges(h, f.s, fw);
+          if (!e2) continue;
+          expect(f.off >= e2[0] && f.off <= e2[1], `hole ${n} at ${t.at.x},${t.at.z}`).toBe(false);
+        }
+      }
+    }
+    expect(insideAny(HOLES[8], { x: -8, z: 222 })).toBe(true);
+  });
+
+  it('has ragged ends: the two sides end at different lengths', () => {
+    for (const { h, fw, n } of all) {
+      const c = fairwayCaps(h, fw);
+      expect(Math.abs(c.start[0] - c.start[1]), `hole ${n} start`).toBeGreaterThanOrEqual(
+        CAP_SKEW_MIN - 1e-9,
+      );
+      expect(Math.abs(c.end[0] - c.end[1]), `hole ${n} end`).toBeGreaterThanOrEqual(
+        CAP_SKEW_MIN - 1e-9,
+      );
+    }
+  });
+
+  it('runs on into the green apron', () => {
+    for (const [i, h] of HOLES.entries()) {
+      const fw = h.fairway2 ?? h.fairway!;
+      const apron = grown(h.green, APRON);
+      let hit = false;
+      for (let s = fw.start; s <= fw.end && !hit; s += 1) {
+        const e = fairwayEdges(h, s, fw)!;
+        for (const off of [e[0], (e[0] + e[1]) / 2, e[1]]) {
+          const p = linePoint(h, s, off);
+          if (inShape(apron, p.x, p.z)) hit = true;
+        }
+      }
+      expect(hit, `hole ${i + 1}`).toBe(true);
+    }
+  });
+
+  it('stripes the ribbon along the route: mow is the vertex arc length', () => {
+    for (const h of [HOLES[2], HOLES[6]]) {
+      const fw = h.fairway!;
+      const g = fairwayRibbon(h, fw);
+      const mow = g.getAttribute('mow');
+      const pos = g.getAttribute('position');
+      expect(mow).toBeDefined();
+      expect(mow.count).toBe(pos.count);
+      let checked = 0;
+      for (let i = 0; i < pos.count; i++) {
+        const s = lineFrame(h, pos.getX(i), pos.getZ(i)).s;
+        if (s < fw.start + 30 || s > fw.end - 30) continue;
+        expect(Math.abs(mow.getX(i) - s)).toBeLessThan(0.01);
+        checked++;
+      }
+      expect(checked).toBeGreaterThan(100);
     }
   });
 });

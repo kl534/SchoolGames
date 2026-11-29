@@ -28,7 +28,7 @@ import { seededRandom } from '../../shared/random';
 import { TREE_HEIGHT } from './shot';
 import {
   APRON,
-  fairwayHalf,
+  fairwayEdges,
   FIRST_CUT,
   FRINGE,
   linePoint,
@@ -378,8 +378,8 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
   };
   /** A turf layer: the kind's grass lifted `level` over the one below. */
   const cuts = hazardCuts(h);
-  const turf = (kind: TurfKind, level: number, open = true) =>
-    lift(turfMaterial(look, kind, open ? cuts : []), level);
+  const turf = (kind: TurfKind, level: number, open = true, mow = false) =>
+    lift(turfMaterial(look, kind, open ? cuts : [], mow), level);
 
   // The rough: one grid under everything, out to the foot of the hills, rolling into mounds.
   own(new Mesh(roughGeometry(h, turfTile(look, 'rough')), turfMaterial(look, 'rough')), true);
@@ -392,13 +392,8 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
     if (!fw) continue;
     const fairway = own(
       new Mesh(
-        fairwayRibbon(
-          h,
-          fw,
-          (s) => fairwayHalf(h, s, fw),
-          ...(look.assets.grass ? ([tile, tile] as const) : ([12, 8] as const)),
-        ),
-        turf('fairway', 1),
+        fairwayRibbon(h, fw, ...(look.assets.grass ? ([tile, tile] as const) : ([12, 8] as const))),
+        turf('fairway', 1, true, true),
       ),
       true,
     );
@@ -615,12 +610,14 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
   const pinS = lineFrame(h, h.pin.x, h.pin.z).s;
   for (const [yd, color] of MARKERS) {
     const s = pinS - yd;
-    const half = fairwayHalf(h, s);
-    if (s < 30 || half <= 0) continue;
-    const c = linePoint(h, s);
-    const at = lineFrame(h, c.x, c.z);
+    const edges = fairwayEdges(h, s);
+    if (s < 30 || !edges) continue;
+    const [right, left] = edges;
+    const route = linePoint(h, s);
+    const at = lineFrame(h, route.x, route.z);
+    const c = linePoint(h, s, (left + right) / 2);
     const stripe = own(
-      flat(new PlaneGeometry(half * 2, 0.7), cutOut(paint(color, 2.5, 0.6), cuts), 0.07),
+      flat(new PlaneGeometry(left - right, 0.7), cutOut(paint(color, 2.5, 0.6), cuts), 0.07),
       true,
     );
     stripe.rotation.order = 'YXZ';
@@ -634,7 +631,7 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
         ),
       );
       post.castShadow = shadows;
-      const p = linePoint(h, s, side * (half + 0.6));
+      const p = linePoint(h, s, side < 0 ? right - 0.6 : left + 0.6);
       post.position.set(p.x, groundY(h, p.x, p.z) + 0.8, p.z);
     }
   }

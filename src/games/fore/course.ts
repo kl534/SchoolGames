@@ -73,8 +73,6 @@ export interface Hole {
 export const CORNER_ROUND = 50;
 /** Spacing of the samples of the centre line, yards. */
 export const PATH_STEP = 2;
-/** The last yards at each end of a fairway narrow as a quarter ellipse. */
-export const FAIRWAY_CAP = 10;
 /** Beyond this offset from the line is the rough boundary wall (a ball is clamped to it). */
 export const ROUGH_HALF = 60;
 export const APRON = 5;
@@ -338,30 +336,268 @@ export function pathLength(h: Hole): number {
 // Fairways, shapes, tee box
 // ---------------------------------------------------------------------------------------------
 
-/** Fairway half width at arc length s: 0 outside [start, end] or with no fairway. */
-export function fairwayHalf(h: Hole, s: number, fw: Fairway | null = h.fairway): number {
-  if (!fw || s < fw.start || s > fw.end) return 0;
+// ---------------------------------------------------------------------------------------------
+// Natural fairway edges
+// ---------------------------------------------------------------------------------------------
+
+/** Yards the fairway's middle may sit off the route, and the wavelength of that drift. */
+export const DRIFT_MAX = 6;
+export const DRIFT_WAVE = 150;
+/** Yards an edge moves in or out of its base, as two octaves [wavelength yd, weight]. */
+export const BULGE_MAX = 4;
+export const BULGE_WAVES: readonly (readonly [number, number])[] = [
+  [60, 0.7],
+  [25, 0.3],
+];
+/** Yards kept between an edge and a hazard's outline or a tree's crown. */
+export const KEEP_GAP = { sand: 2, water: 6, tree: 3 } as const;
+/** Yards along `s` each side over which the curve in round a keep-out eases back. */
+export const KEEP_EASE = 12;
+/** Never narrower than this outside the end caps, yards. */
+export const MIN_WIDTH = 24;
+/** Range of each side's cap length at the start and at the end, yards. */
+export const CAP_START = [8, 22] as const;
+export const CAP_END = [14, 28] as const;
+/** The two sides' cap lengths at one end differ by at least this, yards. */
+export const CAP_SKEW_MIN = 5;
+/** The most an edge may fall away round a keep-out, yards per yard along the route. */
+const SLEW = 0.6;
+/** Yards before the last part's end over which the drift eases to 0. */
+export const END_TAPER = 40;
+
+const NOISE_GAIN = 1.6;
+
+/** Seeded 1D value noise in [-1, 1]: hashed lattice, smoothstep between. */
+export function noise1(t: number, seed: number): number {
+  const lat = (i: number) => {
+    let x = Math.imul(i | 0, 374761393) ^ Math.imul(seed | 0, 668265263);
+    x = Math.imul(x ^ (x >>> 15), 2246822519);
+    x = Math.imul(x ^ (x >>> 13), 3266489917);
+    x ^= x >>> 16;
+    return ((x >>> 0) / 4294967296) * 2 - 1;
+  };
+  const i = Math.floor(t);
+  const f = t - i;
+  const k = f * f * (3 - 2 * f);
+  // Value noise rarely nears its ends; stretch it so the edges use their whole range.
+  return Math.max(-1, Math.min(1, (lat(i) + (lat(i + 1) - lat(i)) * k) * NOISE_GAIN));
+}
+
+const smooth = (x: number) => {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+};
+
+interface EdgeTable {
+  start: number;
+  end: number;
+  step: number;
+  left: Float64Array;
+  right: Float64Array;
+  /** Cap lengths [capL, capR] at the start and at the end. */
+  caps: { start: [number, number]; end: [number, number] };
+}
+const edgeCache = new WeakMap<Fairway, EdgeTable>();
+
+/** Half-width knots interpolated with a smoothstep between knots. */
+function baseHalf(fw: Fairway, s: number): number {
   const k = fw.half;
-  let half = k[k.length - 1][1];
-  if (s <= k[0][0]) half = k[0][1];
-  else {
-    for (let i = 1; i < k.length; i++) {
-      if (s <= k[i][0]) {
-        const t = (s - k[i - 1][0]) / (k[i][0] - k[i - 1][0]);
-        half = k[i - 1][1] + (k[i][1] - k[i - 1][1]) * t;
-        break;
+  if (s <= k[0][0]) return k[0][1];
+  for (let i = 1; i < k.length; i++) {
+    if (s <= k[i][0]) {
+      const t = smooth((s - k[i - 1][0]) / (k[i][0] - k[i - 1][0]));
+      return k[i - 1][1] + (k[i][1] - k[i - 1][1]) * t;
+    }
+  }
+  return k[k.length - 1][1];
+}
+
+function holeSeed(h: Hole, fw: Fairway): { index: number; part: number } {
+  let index = HOLES.findIndex((x) => x.fairway === fw || x.fairway2 === fw);
+  if (index < 0) index = HOLES.indexOf(h);
+  if (index < 0) index = Math.round(h.length);
+  return { index, part: h.fairway === fw ? 0 : 1 };
+}
+
+/** One keep-out: the outline of a hazard or a tree's crown, and the gap it needs. */
+function keepOuts(h: Hole): { at: XZ; pts: XZ[]; gap: number }[] {
+  const out: { at: XZ; pts: XZ[]; gap: number }[] = [];
+  for (const hz of h.hazards) {
+    out.push({ at: hz.at, pts: shapeOutline(hz.at, 48), gap: KEEP_GAP[hz.kind] });
+  }
+  for (const t of h.trees) {
+    const pts = Array.from({ length: 48 }, (_, i) => ({
+      x: t.x + t.r * Math.cos((i / 48) * Math.PI * 2),
+      z: t.z + t.r * Math.sin((i / 48) * Math.PI * 2),
+    }));
+    out.push({ at: t, pts, gap: KEEP_GAP.tree });
+  }
+  return out;
+}
+
+function buildEdges(h: Hole, fw: Fairway): EdgeTable {
+  const { index, part } = holeSeed(h, fw);
+  const seed = (side: number) => 1000 * index + 100 * part + 10 * side;
+  const last = fw === (h.fairway2 ?? h.fairway);
+  const len = Math.max(fw.end - fw.start, 1e-6);
+  const n = Math.max(1, Math.ceil(len));
+  const step = len / n;
+  const at = (i: number) => fw.start + i * step;
+  const left = new Float64Array(n + 1);
+  const right = new Float64Array(n + 1);
+  const bulge = (s: number, sd: number) =>
+    BULGE_MAX *
+    BULGE_WAVES.reduce((sum, [wave, w], k) => sum + w * noise1(s / wave, sd + 5 * k), 0);
+  for (let i = 0; i <= n; i++) {
+    const s = at(i);
+    const taper = last ? smooth((fw.end - s) / END_TAPER) : 1;
+    const drift = DRIFT_MAX * noise1(s / DRIFT_WAVE, seed(0)) * taper;
+    const base = baseHalf(fw, s);
+    left[i] = drift + base + bulge(s, seed(1));
+    right[i] = drift - base - bulge(s, seed(2));
+  }
+  // Keep-outs: curve in round every hazard and tree whose centre is outside the fairway.
+  const limL = new Float64Array(n + 1).fill(Infinity);
+  const limR = new Float64Array(n + 1).fill(-Infinity);
+  for (const k of keepOuts(h)) {
+    const c = lineFrame(h, k.at.x, k.at.z);
+    if (c.s >= fw.start && c.s <= fw.end) {
+      const f = Math.min(n, Math.max(0, Math.round((c.s - fw.start) / step)));
+      if (c.off >= right[f] && c.off <= left[f]) continue;
+    }
+    for (const p of k.pts) {
+      const q = lineFrame(h, p.x, p.z);
+      if (q.s < fw.start - KEEP_EASE || q.s > fw.end + KEEP_EASE) continue;
+      const lo = Math.max(0, Math.ceil((q.s - KEEP_EASE - fw.start) / step));
+      const hi = Math.min(n, Math.floor((q.s + KEEP_EASE - fw.start) / step));
+      for (let i = lo; i <= hi; i++) {
+        const d = Math.abs(q.s - at(i));
+        // A little over the cosine so the edge is all the way in at the point itself.
+        const w = Math.min(1, 1.15 * (0.5 + 0.5 * Math.cos((Math.PI * d) / KEEP_EASE)));
+        if (q.off > 0) {
+          const v = left[i] + (q.off - k.gap - left[i]) * w;
+          if (v < left[i]) {
+            left[i] = v;
+            limL[i] = Math.min(limL[i], v);
+          }
+        } else if (q.off < 0) {
+          const v = right[i] + (q.off + k.gap - right[i]) * w;
+          if (v > right[i]) {
+            right[i] = v;
+            limR[i] = Math.max(limR[i], v);
+          }
+        }
       }
     }
   }
-  const cap = Math.min(FAIRWAY_CAP, (fw.end - fw.start) / 2);
-  if (s < fw.start + cap) {
-    const u = (fw.start + cap - s) / cap;
-    half *= Math.sqrt(Math.max(0, 1 - u * u));
-  } else if (s > fw.end - cap) {
-    const u = (s - (fw.end - cap)) / cap;
-    half *= Math.sqrt(Math.max(0, 1 - u * u));
+  const l0 = Float64Array.from(left);
+  const r0 = Float64Array.from(right);
+  // Round a keep-out the edge may only fall away at SLEW yd a yard (pulling in never crosses one).
+  const slew = () => {
+    for (let i = 1; i <= n; i++) {
+      left[i] = Math.min(left[i], left[i - 1] + SLEW * step);
+      right[i] = Math.max(right[i], right[i - 1] - SLEW * step);
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      left[i] = Math.min(left[i], left[i + 1] + SLEW * step);
+      right[i] = Math.max(right[i], right[i + 1] - SLEW * step);
+    }
+  };
+  slew();
+  for (let i = 0; i <= n; i++) {
+    if (left[i] < l0[i]) limL[i] = Math.min(limL[i], left[i]);
+    if (right[i] > r0[i]) limR[i] = Math.max(limR[i], right[i]);
   }
-  return half;
+  // Never narrower than MIN_WIDTH, but never back over a keep-out.
+  for (let i = 0; i <= n; i++) {
+    const need = MIN_WIDTH - (left[i] - right[i]);
+    if (need <= 0) continue;
+    // How far each side may move out before it would pass its keep-out bound.
+    const rl = limL[i] === Infinity ? Infinity : Math.max(0, limL[i] - left[i]);
+    const rr = limR[i] === -Infinity ? Infinity : Math.max(0, right[i] - limR[i]);
+    const gl = Math.min(need / 2, rl);
+    const gr = Math.min(need / 2, rr);
+    // What one side cannot give the other may.
+    const moreL = Math.min(need - gl - gr, rl - gl);
+    const moreR = Math.min(need - gl - gr - moreL, rr - gr);
+    left[i] += gl + moreL;
+    right[i] -= gr + moreR;
+  }
+  slew();
+  // Ragged ends: each side has its own cap length, and they differ by CAP_SKEW_MIN or more.
+  const pick = (range: readonly [number, number], k: number) =>
+    range[0] + ((noise1(0, seed(3) + k) + 1) / 2) * (range[1] - range[0]);
+  const capPair = (range: readonly [number, number], k: number): [number, number] => {
+    let a = Math.min(pick(range, k), len);
+    let b = Math.min(pick(range, k + 1), len);
+    if (Math.abs(a - b) < CAP_SKEW_MIN) {
+      if (a >= b) {
+        a = Math.min(len, b + CAP_SKEW_MIN);
+        if (a - b < CAP_SKEW_MIN) b = a - CAP_SKEW_MIN;
+      } else {
+        b = Math.min(len, a + CAP_SKEW_MIN);
+        if (b - a < CAP_SKEW_MIN) a = b - CAP_SKEW_MIN;
+      }
+    }
+    return [Math.max(0, a), Math.max(0, b)];
+  };
+  const caps = { start: capPair(CAP_START, 1), end: capPair(CAP_END, 3) };
+  const ease = (dist: number, cap: number) =>
+    dist >= cap ? 1 : Math.sqrt(Math.max(0, 1 - ((cap - dist) / cap) ** 2));
+  for (let i = 0; i <= n; i++) {
+    const s = at(i);
+    const m = (left[i] + right[i]) / 2;
+    const fl = ease(s - fw.start, caps.start[0]) * ease(fw.end - s, caps.end[0]);
+    const fr = ease(s - fw.start, caps.start[1]) * ease(fw.end - s, caps.end[1]);
+    left[i] = m + (left[i] - m) * fl;
+    right[i] = m + (right[i] - m) * fr;
+  }
+  return { start: fw.start, end: fw.end, step, left, right, caps };
+}
+
+function tableFor(h: Hole, fw: Fairway): EdgeTable {
+  let t = edgeCache.get(fw);
+  if (!t) {
+    t = buildEdges(h, fw);
+    edgeCache.set(fw, t);
+  }
+  return t;
+}
+
+/** The cap lengths [left, right] at the start and end of a fairway part. */
+export function fairwayCaps(
+  h: Hole,
+  fw: Fairway,
+): { start: readonly [number, number]; end: readonly [number, number] } {
+  return tableFor(h, fw).caps;
+}
+
+/** The fairway's signed edges [right, left] at arc length s, or null where there is no fairway. */
+export function fairwayEdges(
+  h: Hole,
+  s: number,
+  fw: Fairway | null = h.fairway,
+): readonly [number, number] | null {
+  if (!fw || s < fw.start || s > fw.end) return null;
+  const t = tableFor(h, fw);
+  const f = (s - t.start) / t.step;
+  const i = Math.min(t.left.length - 2, Math.max(0, Math.floor(f)));
+  const u = Math.min(1, f - i);
+  return [
+    t.right[i] + (t.right[i + 1] - t.right[i]) * u,
+    t.left[i] + (t.left[i + 1] - t.left[i]) * u,
+  ];
+}
+
+/** True if (x, z) is on either fairway part. */
+export function inFairway(h: Hole, x: number, z: number): boolean {
+  if (!h.fairway && !h.fairway2) return false;
+  const f = lineFrame(h, x, z);
+  for (const fw of [h.fairway, h.fairway2]) {
+    const e = fairwayEdges(h, f.s, fw);
+    if (e && f.off >= e[0] && f.off <= e[1]) return true;
+  }
+  return false;
 }
 
 /** r(θ) of a wobble. */
@@ -423,14 +659,12 @@ export function inTeeBox(h: Hole, x: number, z: number): boolean {
 /** Yards from tee to pin along the line. */
 export const holeYards = (h: Hole): number => Math.round(lineFrame(h, h.pin.x, h.pin.z).s);
 
-/** The arc lengths where a fairway's edge is sampled: every `step` yd plus the caps. */
-export function fairwaySamples(fw: Fairway, step = 5): number[] {
+/** The arc lengths where a fairway's edge is sampled for drawing: every `step` yd, and the end. */
+export function fairwaySamples(fw: Fairway, step = 3): number[] {
   const out: number[] = [];
-  const cap = Math.min(FAIRWAY_CAP, (fw.end - fw.start) / 2);
   for (let s = fw.start; s < fw.end; s += step) out.push(s);
   out.push(fw.end);
-  for (let s = 1; s < cap; s++) out.push(fw.start + s, fw.end - s);
-  return [...new Set(out)].sort((a, b) => a - b);
+  return out;
 }
 
 /** One polygon per fairway part: the left edge, then the right edge reversed. */
@@ -439,8 +673,9 @@ export function fairwayOutlines(h: Hole): XZ[][] {
   for (const fw of [h.fairway, h.fairway2]) {
     if (!fw) continue;
     const ss = fairwaySamples(fw);
-    const left = ss.map((s) => linePoint(h, s, fairwayHalf(h, s, fw)));
-    const right = ss.map((s) => linePoint(h, s, -fairwayHalf(h, s, fw))).reverse();
+    const edges = ss.map((s) => fairwayEdges(h, s, fw)!);
+    const left = ss.map((s, i) => linePoint(h, s, edges[i][1]));
+    const right = ss.map((s, i) => linePoint(h, s, edges[i][0])).reverse();
     outlines.push([...left, ...right]);
   }
   return outlines;
@@ -525,6 +760,9 @@ const layout = (spec: LayoutSpec): Hole => {
     hazards: [],
     trees: [],
   };
+  // The last fairway part runs on into the green's apron (the green layers hide it).
+  const greenS = lineFrame(base, end.x, end.z).s;
+  const run = (fw: Fairway): Fairway => ({ ...fw, end: greenS });
   const trees = (spec.trees ?? []).map(([s, off, r]) => ({ ...linePoint(base, s, off), r }));
   if (spec.clumpTo !== undefined) {
     const to = spec.line[spec.clumpTo];
@@ -537,6 +775,8 @@ const layout = (spec: LayoutSpec): Hole => {
   }
   return {
     ...base,
+    fairway: spec.fairway2 ? base.fairway : run(spec.fairway),
+    fairway2: spec.fairway2 ? run(spec.fairway2) : null,
     hazards: spec.hazards.map(([kind, at, rx, rz, angleDeg, wobble = BLOB]): Hazard => {
       const p = placeAt(base, at);
       const shape: Shape = { x: p.x, z: p.z, rx, rz, angle: rad(angleDeg), wobble };
@@ -754,11 +994,5 @@ export function surfaceAt(h: Hole, x: number, z: number): Surface {
   if (h.hazards.some((hz) => hz.kind === 'sand' && inShape(hz.at, x, z))) return 'sand';
   if (inShape(h.green, x, z)) return 'green';
   if (inTeeBox(h, x, z)) return 'fairway';
-  const f = lineFrame(h, x, z);
-  for (const fw of [h.fairway, h.fairway2]) {
-    if (fw && Math.abs(f.off) <= fairwayHalf(h, f.s, fw) && f.s > fw.start && f.s < fw.end) {
-      return 'fairway';
-    }
-  }
-  return 'rough';
+  return inFairway(h, x, z) ? 'fairway' : 'rough';
 }
