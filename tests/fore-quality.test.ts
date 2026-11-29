@@ -69,7 +69,6 @@ describe('tier settings', () => {
     expect([low.farTrees, medium.farTrees, high.farTrees]).toEqual(['cards', 'cards', 'full']);
     expect([low.blades, medium.blades, high.blades]).toEqual([0, 15000, 40000]);
     expect([low.tufts, medium.tufts, high.tufts]).toEqual([600, 1500, 3000]);
-    expect([low.gallery, medium.gallery, high.gallery]).toEqual([0, 14, 24]);
   });
 });
 

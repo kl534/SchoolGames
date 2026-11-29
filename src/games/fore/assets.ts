@@ -48,7 +48,6 @@ export interface TreeAssets {
 export interface PeopleAssets {
   /** The Quaternius bodies (slimmed and dressed in code) and every hairstyle. */
   golfer: GLTF;
-  caddie: GLTF;
   hair: GLTF;
   /** The cloth weave normal (linear, repeating). */
   weave: Texture;
@@ -158,13 +157,12 @@ export async function loadForeAssets(
     group('people', async () => {
       const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
       const model = (file: string) => loader.loadAsync(`${base()}people/${file}`).finally(tick);
-      const [golfer, caddie, hair, weave] = await Promise.all([
+      const [golfer, hair, weave] = await Promise.all([
         model('golfer.glb'),
-        model('caddie.glb'),
         model('hair.glb'),
         tex('people/fabric_normal.webp', false),
       ]);
-      return { golfer, caddie, hair, weave };
+      return { golfer, hair, weave };
     }),
   ]);
   if (failed.length > 0) {
@@ -193,7 +191,7 @@ export function disposeForeAssets(a: ForeAssets): void {
   all.forEach((t) => t?.dispose());
   if (a.people) {
     a.people.weave.dispose();
-    for (const gltf of [a.people.golfer, a.people.caddie, a.people.hair]) {
+    for (const gltf of [a.people.golfer, a.people.hair]) {
       gltf.scene.traverse((o) => {
         const m = o as Mesh;
         if (!m.isMesh) return;

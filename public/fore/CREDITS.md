@@ -18,6 +18,5 @@ Every file under `public/fore/` is listed here. Rebuild them with `npm run fore-
 | `trees/leaves_oak.webp`     | https://ambientcg.com/a/LeafSet024 (leaves clustered into four tiles)                     | CC0 1.0              |
 | `trees/leaves_pine.webp`    | https://ambientcg.com/a/LeafSet019 (needle branches laid into four tiles)                 | CC0 1.0              |
 | `people/golfer.glb`         | https://quaternius.itch.io/universal-base-characters (golfer.glb converted)               | CC0 1.0 (Quaternius) |
-| `people/caddie.glb`         | https://quaternius.itch.io/universal-base-characters (caddie.glb converted)               | CC0 1.0 (Quaternius) |
 | `people/hair.glb`           | https://quaternius.itch.io/universal-base-characters (hair.glb converted)                 | CC0 1.0 (Quaternius) |
 | `people/fabric_normal.webp` | https://polyhaven.com/a/fabric_pattern_07 (normal map, resized to 512)                    | CC0 1.0              |

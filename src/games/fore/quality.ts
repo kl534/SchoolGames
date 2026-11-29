@@ -36,8 +36,6 @@ export interface GfxSettings {
   blades: number;
   /** Tall fescue clumps per hole. */
   tufts: number;
-  /** Spectators per green. */
-  gallery: number;
 }
 
 export const GFX_SETTINGS: Record<Gfx, GfxSettings> = {
@@ -58,7 +56,6 @@ export const GFX_SETTINGS: Record<Gfx, GfxSettings> = {
     farTrees: 'cards',
     blades: 0,
     tufts: 600,
-    gallery: 0,
   },
   medium: {
     pixelRatio: 1.5,
@@ -77,7 +74,6 @@ export const GFX_SETTINGS: Record<Gfx, GfxSettings> = {
     farTrees: 'cards',
     blades: 15000,
     tufts: 1500,
-    gallery: 14,
   },
   high: {
     pixelRatio: 2,
@@ -96,7 +92,6 @@ export const GFX_SETTINGS: Record<Gfx, GfxSettings> = {
     farTrees: 'full',
     blades: 40000,
     tufts: 3000,
-    gallery: 24,
   },
 };
 

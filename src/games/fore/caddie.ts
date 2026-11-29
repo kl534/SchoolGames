@@ -125,7 +125,7 @@ export function createCaddie(): Caddie {
       skinned?.dispose();
       skinned = null;
       if (!people) return;
-      // The male body, as the golfer's (the female one is only for the gallery).
+      // The male body, as the golfer's .
       skinned = createSkinnedPerson(people.golfer, person, {
         outfit: CADDIE_OUTFIT,
         accent: 'bib',
@@ -134,7 +134,6 @@ export function createCaddie(): Caddie {
         hairSource: people.hair,
         weave: people.weave,
         height: 1.9,
-        face: true,
       });
       skinned.setShadows(shadows);
     },

@@ -5,20 +5,31 @@ import { describe, expect, it } from 'vitest';
 import {
   grown,
   HOLES,
+  inFairway,
   inShape,
   lineFrame,
   linePoint,
   offLine,
+  APRON,
   pathLength,
+  pathOf,
   type Hole,
 } from '../src/games/fore/course';
+import { bladeSpots } from '../src/games/fore/grass';
 import { FALLBACK_LOOK, groundTextures, type Look } from '../src/games/fore/ground';
 import { GFX_SETTINGS, type Gfx } from '../src/games/fore/quality';
 import { groundY } from '../src/games/fore/terrain';
 import { buildHole } from '../src/games/fore/hole';
 import {
+  cartPath,
+  cartPathOf,
   clubhouseSite,
   CLUBHOUSE_CLEAR,
+  groveSideOf,
+  nearCartPath,
+  PATH_MAX_OFF,
+  PATH_STEP_YD,
+  PATH_WIDTH,
   placeScenery,
   LINE_CLEAR,
   LOW_MIN_OFF,
@@ -76,6 +87,143 @@ describe('scenery placement', () => {
   it('is the same every time for a hole, and differs between holes', () => {
     for (const h of HOLES) expect(placeScenery(h)).toEqual(placeScenery(h));
     expect(placeScenery(HOLES[0]).trees).not.toEqual(placeScenery(HOLES[1]).trees);
+  });
+});
+
+describe('the cart path', () => {
+  const sides = [-1, 1] as const;
+  const flat = (h: Hole, side: -1 | 1) => {
+    const runs = cartPath(h, side);
+    return runs.flatMap((r, i) => (i === 0 ? r.points : r.points.slice(1)));
+  };
+  const greenS = (h: Hole) => lineFrame(h, h.green.x, h.green.z).s;
+  const wet = (h: Hole, p: { x: number; z: number }) =>
+    h.hazards.some((hz) => hz.kind === 'water' && inShape(hz.at, p.x, p.z));
+
+  it('is deterministic and cached per hole', () => {
+    for (const h of HOLES) {
+      for (const side of sides) expect(cartPath(h, side)).toEqual(cartPath(h, side));
+      expect(cartPathOf(h)).toBe(cartPathOf(h));
+      expect(cartPathOf(h)).toEqual(cartPath(h, groveSideOf(h)));
+    }
+  });
+
+  it('is one continuous route with runs that share their joining point', () => {
+    for (const h of HOLES) {
+      for (const side of sides) {
+        const runs = cartPath(h, side);
+        for (let i = 1; i < runs.length; i++) {
+          expect(runs[i].points[0]).toEqual(runs[i - 1].points[runs[i - 1].points.length - 1]);
+        }
+        const pts = flat(h, side);
+        for (let i = 1; i < pts.length; i++) {
+          const d = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+          expect(d).toBeLessThanOrEqual(PATH_STEP_YD + 1.5);
+        }
+      }
+    }
+  });
+
+  it('turns at most 9 degrees between segments, on both sides', () => {
+    for (const h of HOLES) {
+      for (const side of sides) {
+        const pts = flat(h, side);
+        for (let i = 2; i < pts.length; i++) {
+          const a = Math.atan2(pts[i - 1].x - pts[i - 2].x, pts[i - 1].z - pts[i - 2].z);
+          const b = Math.atan2(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+          let turn = Math.abs(b - a);
+          if (turn > Math.PI) turn = 2 * Math.PI - turn;
+          expect((turn * 180) / Math.PI).toBeLessThanOrEqual(9);
+        }
+      }
+    }
+  });
+
+  it('starts beside the tee and ends on the centre line behind the green', () => {
+    for (const h of HOLES) {
+      for (const side of sides) {
+        const pts = flat(h, side);
+        const start = pathOf(h)[0];
+        expect(Math.hypot(pts[0].x - start.x, pts[0].z - start.z)).toBeLessThanOrEqual(12);
+        const last = pts[pts.length - 1];
+        expect(offLine(h, last.x, last.z)).toBeLessThanOrEqual(3);
+        expect(lineFrame(h, last.x, last.z).s).toBeGreaterThan(
+          greenS(h) + Math.max(h.green.rx, h.green.rz),
+        );
+      }
+    }
+  });
+
+  it('winds beside the hole', () => {
+    for (const h of HOLES) {
+      const from = 52;
+      const to = greenS(h) - 60;
+      if (to - from < 120) continue;
+      for (const side of sides) {
+        const offs = flat(h, side)
+          .map((p) => lineFrame(h, p.x, p.z))
+          .filter((f) => f.s >= from && f.s <= to)
+          .map((f) => Math.abs(f.off));
+        expect(Math.max(...offs) - Math.min(...offs)).toBeGreaterThanOrEqual(6);
+      }
+    }
+  });
+
+  it('keeps clear of hazards, the green, gameplay trees and fairways, inside the play area', () => {
+    for (const h of HOLES) {
+      for (const side of sides) {
+        for (const run of cartPath(h, side)) {
+          for (const p of run.points) {
+            expect(offLine(h, p.x, p.z)).toBeLessThanOrEqual(PATH_MAX_OFF + 0.5);
+            if (run.bridge) continue;
+            for (const hz of h.hazards) {
+              expect(inShape(grown(hz.at, PATH_WIDTH / 2 + 1), p.x, p.z)).toBe(false);
+            }
+            expect(inShape(grown(h.green, APRON), p.x, p.z)).toBe(false);
+            for (const tr of h.trees) {
+              expect(Math.hypot(p.x - tr.x, p.z - tr.z)).toBeGreaterThan(tr.r + PATH_WIDTH / 2);
+            }
+            expect(inFairway(h, p.x, p.z)).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
+  it('has one footbridge over the creek on hole 4 and none anywhere else', () => {
+    HOLES.forEach((h, i) => {
+      for (const side of sides) {
+        const bridges = cartPath(h, side).filter((r) => r.bridge);
+        if (i !== 3 || side !== groveSideOf(h)) {
+          if (i !== 3) expect(bridges).toHaveLength(0);
+          continue;
+        }
+        expect(bridges).toHaveLength(1);
+        const pts = bridges[0].points;
+        expect(pts.some((p) => wet(h, p))).toBe(true);
+        expect(wet(h, pts[0])).toBe(false);
+        expect(wet(h, pts[pts.length - 1])).toBe(false);
+      }
+    });
+  });
+
+  it('has nothing growing or lying on it', () => {
+    for (const h of HOLES) {
+      const sc = placeScenery(h);
+      for (const t of [...sc.bushes, ...sc.rocks]) {
+        expect(nearCartPath(h, t.x, t.z, t.r)).toBe(false);
+      }
+      for (const f of sc.flowers) expect(nearCartPath(h, f.x, f.z, 0)).toBe(false);
+      for (const p of cartPathOf(h)[0].points.filter((_, i) => i % 40 === 5)) {
+        for (const spot of bladeSpots(h, p, 300, 7)) {
+          expect(nearCartPath(h, spot.x, spot.z, 0.4)).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('is on the grove side', () => {
+    for (const h of HOLES) expect(groveSideOf(h)).toBe(placeScenery(h).groveSide);
   });
 });
 

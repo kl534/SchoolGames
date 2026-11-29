@@ -64,8 +64,6 @@ export interface SkinOptions {
   weave: Texture | null;
   /** Standing height, yards, cap included. */
   height: number;
-  /** Eyes and eyebrows (left out of far-off spectators). */
-  face: boolean;
 }
 
 /** What a skinned person offers the code that poses it. */
@@ -230,8 +228,6 @@ function dressBody(
       const m = own(clothMaterial(material, options.outfit, options.weave, CLOTH_PUSH / k));
       if (options.skin !== undefined) m.color.setHex(options.skin);
       mesh.material = m;
-    } else if (!options.face) {
-      mesh.visible = false;
     } else {
       mesh.material = own(material.clone());
     }
@@ -620,83 +616,6 @@ export function createSkinnedPerson(
       geometries.forEach((g) => g.dispose());
       root.removeFromParent();
       hidden.forEach((o) => (o.visible = true));
-    },
-  };
-}
-
-/** A spectator: a dressed body that stands with its arms down, sways and can clap. */
-export interface Spectator {
-  /** At the feet; turn it with `rotation.y` (0 faces +z). */
-  root: Group;
-  /** `clap` is how far into a clap it is (0 none, 1 full) and `since` seconds since it began. */
-  pose(t: number, clap: number, since: number): void;
-  dispose(): void;
-}
-
-export interface SpectatorOptions extends SkinOptions {
-  /** Where in its sway this one is (radians) and how fast (Hz, 0.2 to 0.4). */
-  phase: number;
-  rate: number;
-}
-
-const SWAY = (3 * Math.PI) / 180;
-const CLAP_SWING = (25 * Math.PI) / 180;
-const CLAP_HZ = 3;
-const AX = new Vector3(1, 0, 0);
-const AY = new Vector3(0, 1, 0);
-const AZ = new Vector3(0, 0, 1);
-
-export function createSpectator(source: ModelSource, options: SpectatorOptions): Spectator {
-  const holder = new Group();
-  const { root, model, bone, owned, geometries } = dressBody(source, options, holder, 1);
-  model.updateMatrixWorld(true);
-  const worldQ = (b: Object3D) => b.getWorldQuaternion(new Quaternion());
-  const spine = bone('spine_02');
-  const spineRest = spine.quaternion.clone();
-  const arms = (['l', 'r'] as const).map((s) => {
-    const upper = bone(`upperarm_${s}`);
-    const fore = bone(`lowerarm_${s}`);
-    return {
-      left: s === 'l',
-      upper,
-      fore,
-      upperQ: worldQ(upper),
-      foreQ: worldQ(fore),
-      parentQ: worldQ(upper.parent!),
-    };
-  });
-  const q1 = new Quaternion();
-  const q2 = new Quaternion();
-  const q3 = new Quaternion();
-  const pose = (t: number, clap: number, since: number) => {
-    spine.quaternion
-      .copy(spineRest)
-      .multiply(
-        q1.setFromAxisAngle(AZ, Math.sin(t * Math.PI * 2 * options.rate + options.phase) * SWAY),
-      );
-    for (const a of arms) {
-      const side = a.left ? -1 : 1;
-      // Arms hang (about 75 degrees down from the bind pose's T), the forearms a little forward;
-      // a clap lifts the elbows forward and the forearms up and together.
-      const down = q1.setFromAxisAngle(AZ, side * 1.3);
-      const lift = q2.setFromAxisAngle(AX, -0.7 * clap);
-      const upperWorld = new Quaternion().copy(lift).multiply(down).multiply(a.upperQ);
-      a.upper.quaternion.copy(q3.copy(a.parentQ).invert()).multiply(upperWorld);
-      const yaw = side * (0.5 * clap + clap * CLAP_SWING * Math.sin(since * Math.PI * 2 * CLAP_HZ));
-      const bend = q3.setFromAxisAngle(AX, -(0.35 + 1.0 * clap));
-      const turn = new Quaternion().setFromAxisAngle(AY, yaw);
-      const foreWorld = turn.multiply(bend).multiply(down).multiply(a.foreQ);
-      a.fore.quaternion.copy(upperWorld.invert()).multiply(foreWorld);
-    }
-  };
-  pose(0, 0, 0);
-  return {
-    root: holder,
-    pose,
-    dispose() {
-      owned.forEach((m) => m.dispose());
-      geometries.forEach((g) => g.dispose());
-      root.removeFromParent();
     },
   };
 }
