@@ -67,6 +67,7 @@ import { groundY, POND_DEPTH, SHORE, TEE_SLOPE } from './terrain';
 import { buildTufts } from './grass';
 import { buildGallery, type Gallery } from './gallery';
 import { buildProps } from './props';
+import { buildImpostorLayer } from './impostor';
 import { buildTreeLayer, type TreePlacement } from './trees';
 
 /** The horizon colour: the fog, the background and the bottom of the sky dome. */
@@ -656,13 +657,17 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
     species: i % 2 === 0 ? 'oak' : 'pine',
     yaw: rand() * Math.PI * 2,
   }));
+  // On low and medium the scenery and woods trees are crossed cards of a baked picture.
+  const cards = look.settings.farTrees === 'cards';
+  const far: TreePlacement[] = [];
   scenery.trees.forEach((t, i) => {
-    if (keep(i)) placements.push({ ...t, r: fuller(t), y: groundY(h, t.x, t.z) });
+    if (keep(i)) (cards ? far : placements).push({ ...t, r: fuller(t), y: groundY(h, t.x, t.z) });
   });
-  // The woods line: far trees with a third of the cards.
+  // The woods line: far trees with a third of the cards (or cards of a picture).
   scenery.woods.forEach((t, i) => {
     if (keep(i)) {
-      placements.push({ ...t, r: fuller(t), y: groundY(h, t.x, t.z), share: 0.33, blob: false });
+      const tree = { ...t, r: fuller(t), y: groundY(h, t.x, t.z), share: 0.33, blob: false };
+      (cards ? far : placements).push(tree);
     }
   });
   // Bushes are leaf cards like the trees' crowns, standing right on the ground.
@@ -682,6 +687,8 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
     });
   const treeLayer = buildTreeLayer(placements, look);
   object.add(treeLayer.object);
+  const farLayer = far.length > 0 ? buildImpostorLayer(far, look.impostors, look) : null;
+  if (farLayer) object.add(farLayer.object);
 
   const tint = new Color();
   if (scenery.rocks.length > 0) {
@@ -810,6 +817,7 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
       }
       waters.forEach((w) => w.update(t));
       treeLayer.update(t);
+      farLayer?.update(t);
       tufts.update(t);
     },
     setCupAid(on) {
@@ -817,6 +825,7 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
     },
     dispose() {
       treeLayer.dispose();
+      farLayer?.dispose();
       tufts.dispose();
       props.dispose();
       gallery?.dispose();

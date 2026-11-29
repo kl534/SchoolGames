@@ -43,6 +43,8 @@ import {
   devClap,
   devClubPlan,
   devGfx,
+  devImpostorAtlas,
+  showAtlas,
   devHoleState,
   devHolesOk,
   devIntroAt,
@@ -50,6 +52,7 @@ import {
   devPlace,
   devQuality,
   devShadows,
+  devTrees,
   devScatter,
   devSkipIntro,
   devStart,
@@ -58,6 +61,7 @@ import {
   type DevCam,
 } from './dev';
 import { createCaddie } from './caddie';
+import { bakeImpostors, type ImpostorAtlas } from './impostor';
 import { ROPE_R, shouldClap } from './gallery';
 import { createGolfer, type GolfMove } from './golfer';
 import { createGuide } from './guide';
@@ -232,7 +236,12 @@ function run(session: GameSession): void {
   // Quality: the dev address, else the tier saved after a slow run, else a guess from the device.
   const forcedGfx = devGfx();
   let gfx: Gfx = forcedGfx ?? readSavedGfx() ?? pickGfx(deviceInfo(renderer));
-  let settings = gfxSettings(gfx);
+  const farTrees = devTrees();
+  const settingsFor = (g: Gfx) => {
+    const base = gfxSettings(g);
+    return farTrees ? { ...base, farTrees } : base;
+  };
+  let settings = settingsFor(gfx);
   // The shadow map is fixed for the page (a step down changes the rest at the next hole).
   const pageSettings = settings;
   const shadows = devShadows() && settings.shadows !== 'none';
@@ -280,6 +289,8 @@ function run(session: GameSession): void {
   let envTarget: WebGLRenderTarget | null = null;
   let sky: Sky | null = null;
   let assets: ForeAssets = NO_ASSETS;
+  /** The far trees' baked pictures: made once behind the loading screen, kept on a tier change. */
+  let impostors: ImpostorAtlas | null = null;
   /** What a hole is built with: the tier, the pictures, the shadow map. */
   const makeLook = (): Look => ({
     settings,
@@ -287,6 +298,7 @@ function run(session: GameSession): void {
     csm,
     sun: sunDir,
     shadows,
+    impostors,
   });
   let look: Look = FALLBACK_LOOK;
 
@@ -1496,7 +1508,7 @@ function run(session: GameSession): void {
     const next = adaptGfx(median, gfx);
     if (next === gfx) return;
     gfx = next;
-    settings = gfxSettings(gfx);
+    settings = settingsFor(gfx);
     saveGfx(gfx);
     buildPost();
     look = makeLook();
@@ -1551,6 +1563,17 @@ function run(session: GameSession): void {
    */
   const warmUp = async () => {
     await assetsLoaded;
+    // Baked unless the page is held on the high tier, which draws real trees (a step down from
+    // medium or low keeps the atlas; a forced `?trees=` needs it too).
+    if (forcedGfx !== 'high' || farTrees === 'cards') {
+      try {
+        impostors = bakeImpostors(ctx.renderer, assets);
+        look = makeLook();
+        if (devImpostorAtlas()) showAtlas(impostors, ctx.renderer);
+      } catch {
+        impostors = null;
+      }
+    }
     const steps = HOLES.length + 2;
     const at = (step: number) => loading.progress(0.5 + (0.5 * step) / steps);
     at(0.5);
@@ -1626,6 +1649,7 @@ function run(session: GameSession): void {
     csm?.dispose();
     envTarget?.dispose();
     fill?.dispose();
+    impostors?.dispose();
     disposeForeAssets(assets);
     ctx.dispose();
   });

@@ -27,6 +27,7 @@ import * as CSMShaderModule from 'three/addons/csm/CSMShader.js';
 import { seededRandom } from '../../shared/random';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { NO_ASSETS, type ForeAssets } from './assets';
+import type { ImpostorAtlas } from './impostor';
 import {
   fairwayHalf,
   fairwaySamples,
@@ -421,6 +422,8 @@ export interface Look {
   sun: Vector3;
   /** Whether shadows are cast and received (any tier but low, and not `?shadows=off`). */
   shadows: boolean;
+  /** The baked pictures of the far trees (`farTrees: 'cards'`); null in Node or if the bake failed. */
+  impostors: ImpostorAtlas | null;
 }
 
 /** The look of a Node run with no assets and no shadows (tests, and the low tier's fallback). */
@@ -430,6 +433,7 @@ export const FALLBACK_LOOK: Look = {
   csm: null,
   sun: new Vector3(-0.45, 0.62, -0.64).normalize(),
   shadows: false,
+  impostors: null,
 };
 
 const isLit = (m: Material) =>
