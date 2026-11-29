@@ -125,7 +125,7 @@ describe('buildImpostorLayer', () => {
       const { sx, sy } = treeScale(sp, t.r, t.height);
       const e = mesh.instanceMatrix.array.slice(i * 16, i * 16 + 16);
       m.set(e[12], e[13], e[14]);
-      expect([m.x, m.y, m.z]).toEqual([t.x, t.y, t.z].map(Math.fround));
+      expect([m.x, m.y, m.z]).toEqual([t.x, t.y ?? 0, t.z].map((v) => Math.fround(v)));
       expect(e[5]).toBeCloseTo(treeBounds(sp).height * sy, 4);
       expect(Math.hypot(e[0], e[2])).toBeCloseTo(treeBounds(sp).radius * sx, 4);
       expect([0, 1, 2, 3].map((k) => cell.array[i * 4 + k])).toEqual(
