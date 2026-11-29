@@ -23,7 +23,7 @@ export interface Outfit {
   shoes: number;
   /** The glove or bib colour. */
   accent: number;
-  /** Whether the accent is worn at all (spectators wear neither). */
+  /** Whether the accent is worn at all (the caddie wears none). */
   accentOn: boolean;
   /** The accent is a loose bib (pushed out and smoothed), not a glove. */
   bib?: boolean;

@@ -779,7 +779,6 @@ export function createGolfer(): Golfer {
         hairSource: people.hair,
         weave: people.weave,
         height: 2,
-        face: true,
       });
       skinned.setShadows(shadows);
       golfer.play('address', 0, 0);

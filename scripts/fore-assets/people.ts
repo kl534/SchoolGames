@@ -2,7 +2,6 @@
  * Converts the owner's Quaternius "Universal Base Characters" pack (CC0, unzipped into
  * `assets-src/quaternius/`, never committed) into the files Fore! loads:
  *   people/golfer.glb  the Superhero male body (eyes and eyebrows included)
- *   people/caddie.glb  the Superhero female body
  *   people/hair.glb    every hairstyle as a rigid mesh in the Head bone's own space
  *   people/fabric_normal.webp  Poly Haven fabric_pattern_07, the cloth weave
  * Textures go to <= 1024 WebP, the meshes are deduped, pruned and meshopt compressed (filter
@@ -167,7 +166,6 @@ async function hair(tools: PeopleTools) {
 /** Builds everything under `public/fore/people/`. */
 export async function buildPeople(tools: PeopleTools): Promise<void> {
   await body('Superhero_Male_FullBody.gltf', 'people/golfer.glb', tools);
-  await body('Superhero_Female_FullBody.gltf', 'people/caddie.glb', tools);
   await hair(tools);
   const fabric =
     await tools.polyhaven<Record<string, Record<string, Record<string, { url: string }>>>>(

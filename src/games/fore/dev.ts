@@ -270,12 +270,12 @@ export function devPlace(): boolean {
   return import.meta.env.DEV && params().get('place') === '1';
 }
 
-export type DevCam = 'face' | 'dtl' | 'front' | 'crowd';
+export type DevCam = 'face' | 'dtl' | 'front';
 
 export function devCam(): DevCam | null {
   if (!import.meta.env.DEV) return null;
   const cam = params().get('cam');
-  return cam === 'face' || cam === 'dtl' || cam === 'front' || cam === 'crowd' ? cam : null;
+  return cam === 'face' || cam === 'dtl' || cam === 'front' ? cam : null;
 }
 
 /** Progress (0 to 1) to freeze the hole flyover at, or null. */
@@ -314,11 +314,6 @@ export function devTrees(): 'cards' | 'full' | null {
 /** True when the address shows the baked tree pictures full screen (`?impostors=atlas`). */
 export function devImpostorAtlas(): boolean {
   return import.meta.env.DEV && params().get('impostors') === 'atlas';
-}
-
-/** Whether the gallery claps for ever (to check the clapping pose). */
-export function devClap(): boolean {
-  return import.meta.env.DEV && params().get('clap') === '1';
 }
 
 /** Shows the baked tree pictures full screen on grey, over the game (browser only). */
