@@ -19,6 +19,7 @@ import {
   SphereGeometry,
   Float32BufferAttribute,
   Vector2,
+  Vector3,
   type Material,
   type WebGLProgramParametersWithUniforms,
 } from 'three';
@@ -61,7 +62,7 @@ import {
   type Look,
   type TurfKind,
 } from './ground';
-import { cartPath, placeScenery, PATH_WIDTH } from './scenery';
+import { cartPathOf, PATH_EDGE, PATH_WIDTH, placeScenery } from './scenery';
 import { buildHills, HORIZON } from './sky';
 import { groundY, POND_DEPTH, SHORE, TEE_SLOPE } from './terrain';
 import { buildTufts } from './grass';
@@ -352,6 +353,86 @@ function teeGeometry(h: Hole, heading: number, tile: number): BufferGeometry {
   return g;
 }
 
+/** A box of `size` (x across, y up, z along) from `a` to `b`, standing on its own length. */
+function beam(a: Vector3, b: Vector3, width: number, thick: number): BufferGeometry {
+  const len = a.distanceTo(b);
+  const g = new BoxGeometry(width, thick, len);
+  const o = new Object3D();
+  o.position.copy(a).add(b).multiplyScalar(0.5);
+  o.lookAt(b);
+  o.updateMatrix();
+  g.applyMatrix4(o.matrix);
+  return g;
+}
+
+/**
+ * A footbridge along a run of path points: a deck of boxes 0.3 yd wider than the path whose ends
+ * ramp down onto the banks, and a low rail (posts every 2 yd and at both ends, one top rail) on
+ * each side. Returns the deck and the rails, each one merged geometry.
+ */
+export function buildBridge(
+  h: Hole,
+  points: { x: number; z: number }[],
+): { deck: BufferGeometry; rails: BufferGeometry } {
+  const DECK_Y = 0.22;
+  const RAMP = 0.6;
+  const THICK = 0.12;
+  const last = points.length - 1;
+  // Deck centre points: the run's own, plus one 0.6 yd in from each end, which is where the ramp
+  // down to the bank ends.
+  const along = (a: { x: number; z: number }, b: { x: number; z: number }, d: number) => {
+    const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    return { x: a.x + ((b.x - a.x) / len) * d, z: a.z + ((b.z - a.z) / len) * d };
+  };
+  const chain = [
+    points[0],
+    along(points[0], points[1], RAMP),
+    ...points.slice(1, last),
+    along(points[last], points[last - 1], RAMP),
+    points[last],
+  ];
+  const posts = new Set([0, chain.length - 1]);
+  for (let i = 2; i < chain.length - 2; i++) posts.add(i);
+  const top = chain.map((p, i) => {
+    const bank = i === 0 || i === chain.length - 1;
+    return new Vector3(p.x, bank ? groundY(h, p.x, p.z) + 0.04 : DECK_Y, p.z);
+  });
+  const deckParts: BufferGeometry[] = [];
+  for (let i = 1; i < top.length; i++) {
+    // The deck's top surface runs through `top`; its box hangs half a plank under it.
+    const a = top[i - 1].clone().setY(top[i - 1].y - THICK / 2);
+    const b = top[i].clone().setY(top[i].y - THICK / 2);
+    deckParts.push(beam(a, b, PATH_WIDTH + 0.3, THICK));
+  }
+  const railParts: BufferGeometry[] = [];
+  for (const sign of [-1, 1]) {
+    const lateral = (i: number) => {
+      const a = chain[Math.max(i - 1, 0)];
+      const b = chain[Math.min(i + 1, chain.length - 1)];
+      const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      const off = (PATH_WIDTH / 2 + 0.1) * sign;
+      return { x: (-(b.z - a.z) / len) * off, z: ((b.x - a.x) / len) * off };
+    };
+    const railTop: Vector3[] = [];
+    chain.forEach((p, i) => {
+      const l = lateral(i);
+      const base = top[i];
+      railTop.push(new Vector3(p.x + l.x, base.y + 0.8, p.z + l.z));
+      if (!posts.has(i)) return;
+      const post = new BoxGeometry(0.09, 0.8, 0.09);
+      post.translate(p.x + l.x, base.y + 0.4, p.z + l.z);
+      railParts.push(post);
+    });
+    for (let i = 1; i < railTop.length; i++) {
+      railParts.push(beam(railTop[i - 1], railTop[i], 0.07, 0.07));
+    }
+  }
+  const deck = mergeGeometries(deckParts);
+  const rails = mergeGeometries(railParts);
+  [...deckParts, ...railParts].forEach((g) => g.dispose());
+  return { deck, rails };
+}
+
 /**
  * Builds one hole's ground, hazards, scenery, tee and flag. Dispose it before building the next.
  * `look` is what the device can draw (tier, loaded pictures, shadow map); the default is the
@@ -517,12 +598,28 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
     reedMesh.frustumCulled = false;
   }
 
-  // The cart path along the grove side, broken where it would meet a hazard or a tree.
+  // The cart path: one winding ribbon of grey concrete on a worn grass edge, with a footbridge
+  // wherever it crosses water.
   const scenery = placeScenery(h);
-  const runs = cartPath(h, scenery.groveSide);
-  if (runs.length > 0) {
+  const runs = cartPathOf(h);
+  const pathRuns = runs.filter((run) => !run.bridge);
+  if (pathRuns.length > 0) {
+    const onGround = (x: number, z: number) => groundY(h, x, z) + 0.03;
+    // The worn edge, under the concrete.
+    const edge = own(
+      new Mesh(
+        mergeGeometries(
+          pathRuns.map((run) => strip(run.points, PATH_WIDTH + 2 * PATH_EDGE, onGround)),
+        ),
+        lift(new MeshStandardMaterial({ color: 0x7c8250, roughness: 1 }), 0.6),
+      ),
+      true,
+    );
+    edge.name = 'path-edge';
     // Grey concrete: the sand's grain, faint, gives it a surface.
-    const pathGeometry = mergeGeometries(runs.map((run) => strip(run, PATH_WIDTH)));
+    const pathGeometry = mergeGeometries(
+      pathRuns.map((run) => strip(run.points, PATH_WIDTH, onGround)),
+    );
     const at = pathGeometry.getAttribute('position');
     const uv = new Float32Array(at.count * 2);
     for (let i = 0; i < at.count; i++) {
@@ -540,8 +637,33 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
       0.8,
     );
     concrete.normalScale.set(0.3, 0.3);
-    const path = own(new Mesh(pathGeometry, concrete), true);
-    path.position.y = 0.03;
+    own(new Mesh(pathGeometry, concrete), true).name = 'path';
+  }
+  const bridges = runs.filter((run) => run.bridge);
+  if (bridges.length > 0) {
+    const bark = look.assets.trees;
+    const deckWood = ownMaterial(
+      new MeshStandardMaterial({
+        color: bark ? 0xffffff : 0x8c6b48,
+        map: bark?.barkColor ?? null,
+        roughness: 0.85,
+      }),
+    );
+    const railWood = ownMaterial(new MeshStandardMaterial({ color: 0x6e5236, roughness: 0.85 }));
+    for (const run of bridges) {
+      const { deck, rails } = buildBridge(h, run.points);
+      for (const [g, m] of [
+        [deck, deckWood],
+        [rails, railWood],
+      ] as const) {
+        geometries.push(g);
+        const mesh = new Mesh(g, m);
+        mesh.castShadow = shadows;
+        mesh.receiveShadow = shadows;
+        mesh.name = 'bridge';
+        object.add(mesh);
+      }
+    }
   }
 
   // The tee: a mown box (raised by `h.tee.height`, with sloped sides), two tee blocks, a ball

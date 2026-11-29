@@ -388,8 +388,15 @@ export function ellipseRing(
   return faceUp(g);
 }
 
-/** A strip `width` yd wide along a run of points (the cart path). */
-export function strip(points: { x: number; z: number }[], width: number): BufferGeometry {
+/**
+ * A strip `width` yd wide along a run of points (the cart path), flat at y = 0 or, with `y`, each
+ * vertex at the height it gives for its (x, z).
+ */
+export function strip(
+  points: { x: number; z: number }[],
+  width: number,
+  y?: (x: number, z: number) => number,
+): BufferGeometry {
   const positions: number[] = [];
   const index: number[] = [];
   points.forEach((p, i) => {
@@ -398,7 +405,11 @@ export function strip(points: { x: number; z: number }[], width: number): Buffer
     const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
     const nx = (-(b.z - a.z) / len) * (width / 2);
     const nz = ((b.x - a.x) / len) * (width / 2);
-    positions.push(p.x - nx, 0, p.z - nz, p.x + nx, 0, p.z + nz);
+    const ax = p.x - nx;
+    const az = p.z - nz;
+    const bx = p.x + nx;
+    const bz = p.z + nz;
+    positions.push(ax, y ? y(ax, az) : 0, az, bx, y ? y(bx, bz) : 0, bz);
     if (i > 0) {
       const k = (i - 1) * 2;
       index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);

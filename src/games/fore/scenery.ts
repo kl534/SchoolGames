@@ -347,11 +347,9 @@ export function cartPath(h: Hole, side: -1 | 1): PathRun[] {
     need[i] = found >= 0 ? found : maxD;
   });
 
-  // 5. Ease in and out, then smooth without ever dropping below the need. The tail's base is its
-  // across radius, which keeps it joined to the side section.
+  // 5. Ease in and out, then smooth without ever dropping below the need.
   // A ramp can lift a sample into a hazard further out (the end of a long pond), so any point
   // that ends up blocked raises its need to the next clear distance and the route is eased again.
-  const base = samples.map((sm) => (sm.tail ? A : sm.off));
   const maxOf = (i: number) => (samples[i].tail ? 20 : Math.max(0, PATH_MAX_OFF - samples[i].off));
   const at = (i: number, dist: number): XZ => ({
     x: samples[i].c.x + samples[i].u.x * dist,
