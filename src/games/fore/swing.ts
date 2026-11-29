@@ -112,6 +112,15 @@ function curve(rows: readonly Row[], column: number, t: number): number {
   );
 }
 
+/** A topped swing: how much further he stands up through impact, and how far the head turns after the ball. */
+export const TOP_LIFT = 0.2;
+export const TOP_HEAD = 25;
+
+const smoothstep = (a: number, b: number, x: number): number => {
+  const u = Math.min(Math.max((x - a) / (b - a), 0), 1);
+  return u * u * (3 - 2 * u);
+};
+
 /** What the golfer adds to arms and cock at impact (found by putting the head on the ball). */
 export interface ImpactFix {
   arms: number;
@@ -133,9 +142,15 @@ function fullTime(t: number): number {
 
 /**
  * The swing `t` seconds in (clamped to its length). `fix` is added to the arms and cock around impact (the
- * golfer finds it from the club so that the head meets the ball).
+ * golfer finds it from the club so that the head meets the ball). A `topped` swing (not a putt)
+ * lifts up through impact: he stands up by `TOP_LIFT` and the head comes up and turns early.
  */
-export function swingFrame(kind: SwingKind, t: number, fix?: ImpactFix): SwingFrame {
+export function swingFrame(
+  kind: SwingKind,
+  t: number,
+  fix?: ImpactFix,
+  topped = false,
+): SwingFrame {
   const { seconds, impact } = SWING_TIMING[kind];
   const at = Math.min(Math.max(t, 0), seconds);
   const rows = kind === 'putt' ? PUTT : FULL;
@@ -160,6 +175,11 @@ export function swingFrame(kind: SwingKind, t: number, fix?: ImpactFix): SwingFr
     const near = Math.exp(-(((at - impact) / 0.07) ** 2));
     frame.arms += fix.arms * near;
     frame.cock += fix.cock * near;
+  }
+  if (topped && kind !== 'putt') {
+    const b = smoothstep(impact - 0.12, impact, at);
+    frame.up = Math.min(frame.up + TOP_LIFT * b, 1);
+    frame.head -= TOP_HEAD * b;
   }
   return frame;
 }

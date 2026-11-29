@@ -32,7 +32,7 @@ import {
   type SwingKind,
 } from './swing';
 
-export type GolfMove = 'address' | 'swing' | 'follow' | 'cheer' | 'groan';
+export type GolfMove = 'address' | 'swing' | 'top' | 'follow' | 'cheer' | 'groan';
 
 export interface ClubSpec {
   id: string;
@@ -699,7 +699,8 @@ export function createGolfer(): Golfer {
             p.lift += Math.sin(clock * 1.8) * 0.004;
             break;
           case 'swing':
-            frame = swingFrame(kind, Math.min(t, timing.seconds), fit.fix);
+          case 'top':
+            frame = swingFrame(kind, Math.min(t, timing.seconds), fit.fix, move === 'top');
             bodyPose(frame, fit.lean, p);
             break;
           case 'follow':
