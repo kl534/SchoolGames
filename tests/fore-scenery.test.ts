@@ -182,7 +182,9 @@ describe('hole build', () => {
   it('keeps each tier inside its draw budget (high 220 meshes, low 120)', () => {
     const budget: Record<Gfx, number> = { low: 120, medium: 220, high: 220 };
     // Leaf cards and bark are many small triangles; each tier gets a share.
-    const triangleBudget: Record<Gfx, number> = { low: 250_000, medium: 450_000, high: 650_000 };
+    // Low and medium draw the scenery trees as 6-triangle cards: the worst hole is now 114k (low)
+    // and 136k (medium) triangles, and each budget is that plus 10 %. Before, 248k and 428k.
+    const triangleBudget: Record<Gfx, number> = { low: 126_000, medium: 149_000, high: 650_000 };
     for (const gfx of ['low', 'medium', 'high'] as const) {
       for (const h of HOLES) {
         const hole = buildHole(h, look(gfx));
@@ -194,6 +196,58 @@ describe('hole build', () => {
         hole.dispose();
       }
     }
+  }, 30_000);
+
+  it('draws the scenery and woods trees as cards on low and medium, real trees on high', () => {
+    // Leaf meshes (bushes, tufts and flowers too) carry a per-vertex colour; bark does not. The
+    // same look with real trees has exactly the far trees more of them.
+    const instances = (root: Object3D) => {
+      let leaves = 0;
+      let cards = 0;
+      root.traverse((o) => {
+        const m = o as InstancedMesh;
+        if (!m.isInstancedMesh) return;
+        if (m.geometry.getAttribute('cell')) cards += m.count;
+        else if (m.geometry.getAttribute('color')) leaves += m.count;
+      });
+      return { leaves, cards };
+    };
+    for (const gfx of ['low', 'medium', 'high'] as const) {
+      const keepShare = GFX_SETTINGS[gfx].sceneryShare;
+      const keep = (i: number) => (i * 0.6180339887) % 1 < keepShare;
+      const real = { ...look(gfx), settings: { ...GFX_SETTINGS[gfx], farTrees: 'full' as const } };
+      for (const h of HOLES) {
+        const name = `${gfx} hole ${HOLES.indexOf(h) + 1}`;
+        const s = placeScenery(h);
+        const far =
+          s.trees.filter((_, i) => keep(i)).length + s.woods.filter((_, i) => keep(i)).length;
+        const hole = buildHole(h, look(gfx));
+        const plain = buildHole(h, real);
+        const a = instances(hole.object);
+        const b = instances(plain.object);
+        expect(b.cards, name).toBe(0);
+        if (gfx === 'high') {
+          expect(a, name).toEqual(b);
+        } else {
+          expect(a.cards, name).toBe(far);
+          expect(b.leaves - a.leaves, name).toBe(far);
+        }
+        hole.dispose();
+        plain.dispose();
+      }
+    }
+  }, 30_000);
+
+  it('cuts the worst low hole by half or more against the real trees', () => {
+    // The ground is most of what is left (about 55k triangles of the rough grid on hole 8), so the
+    // trees alone take the worst low hole from 248k to 114k.
+    let worst = 0;
+    for (const h of HOLES) {
+      const hole = buildHole(h, look('low'));
+      worst = Math.max(worst, stats(hole.object).triangles);
+      hole.dispose();
+    }
+    expect(worst).toBeLessThan(248_422 * 0.5);
   }, 30_000);
 
   it('builds every hole on every tier with no pictures, and disposes everything', () => {
