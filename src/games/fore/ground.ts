@@ -29,7 +29,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { NO_ASSETS, type ForeAssets } from './assets';
 import type { ImpostorAtlas } from './impostor';
 import {
-  fairwayHalf,
+  fairwayEdges,
   fairwaySamples,
   FIRST_CUT,
   grown,
@@ -203,9 +203,11 @@ export function ribbon(
   tileU = 12,
   tileV = 8,
   lift = 0,
+  mow = false,
 ): BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
+  const mows: number[] = [];
   const index: number[] = [];
   const rows = samples.map((s) => {
     const [a, b] = edge(s);
@@ -219,6 +221,7 @@ export function ribbon(
       const p = linePoint(h, s, lat);
       positions.push(p.x, groundY(h, p.x, p.z) + lift, p.z);
       uvs.push((lat + 18) / tileU, s / tileV);
+      mows.push(s);
     }
     if (i > 0) {
       for (let k = 0; k < n; k++) {
@@ -230,25 +233,29 @@ export function ribbon(
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(positions, 3));
   g.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  // The mown stripes follow the route: the shader bands this arc length, not world z.
+  if (mow) g.setAttribute('mow', new Float32BufferAttribute(mows, 1));
   g.setIndex(index);
   return faceUp(g);
 }
 
-/** The ribbon of one fairway part: out to `half + extra` on both sides. */
+const edgesOf = (h: Hole, fw: Fairway) => (s: number) =>
+  fairwayEdges(h, s, fw) ?? ([0, 0] as const);
+
+/** The ribbon of one fairway part, edge to edge, with the `mow` attribute for the stripes. */
 export function fairwayRibbon(
   h: Hole,
   fw: Fairway,
-  half: (s: number) => number,
   tileU?: number,
   tileV?: number,
   lift = 0,
 ): BufferGeometry {
-  return ribbon(h, (s) => [-half(s), half(s)], fairwaySamples(fw), tileU, tileV, lift);
+  return ribbon(h, edgesOf(h, fw), fairwaySamples(fw), tileU, tileV, lift, true);
 }
 
 /**
- * The first cut along one fairway part: a strip FIRST_CUT yd wide outside each edge, running on
- * round the caps (the part grown by FIRST_CUT at both ends). Both sides are one geometry.
+ * The first cut along one fairway part: a strip FIRST_CUT yd wide outside each edge, following
+ * the tongues at both ends. Both sides are one geometry.
  */
 export function cutRibbons(
   h: Hole,
@@ -257,17 +264,11 @@ export function cutRibbons(
   tileV?: number,
   lift = 0,
 ): BufferGeometry {
-  const wide: Fairway = {
-    start: fw.start - FIRST_CUT,
-    end: fw.end + FIRST_CUT,
-    half: fw.half.map(([s, v]) => [s, v + FIRST_CUT] as const),
-  };
-  const samples = fairwaySamples(wide);
-  const inner = (s: number) => fairwayHalf(h, s, fw);
-  const outer = (s: number) => fairwayHalf(h, s, wide);
+  const edge = edgesOf(h, fw);
+  const samples = fairwaySamples(fw);
   return mergeGeometries([
-    ribbon(h, (s) => [inner(s), outer(s)], samples, tileU, tileV, lift),
-    ribbon(h, (s) => [-outer(s), -inner(s)], samples, tileU, tileV, lift),
+    ribbon(h, (s) => [edge(s)[1], edge(s)[1] + FIRST_CUT], samples, tileU, tileV, lift),
+    ribbon(h, (s) => [edge(s)[0] - FIRST_CUT, edge(s)[0]], samples, tileU, tileV, lift),
   ])!;
 }
 
@@ -534,9 +535,16 @@ export function turfTile(look: Look, kind: TurfKind): number {
 
 const TURF_VERTEX = `
 varying vec3 vTurfW;
+#ifdef TURF_MOW
+attribute float mow;
+varying float vMow;
+#endif
 `;
 const TURF_FRAGMENT = `
 varying vec3 vTurfW;
+#ifdef TURF_MOW
+varying float vMow;
+#endif
 float tHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float tNoise(vec2 p) {
   vec2 i = floor(p);
@@ -558,7 +566,11 @@ float turfShade() {
   // The stripes read from a distance and fade out close to the camera.
   float far = smoothstep(10.0, 50.0, length(vTurfW - cameraPosition));
   #if TURF_KIND == 1
-    k *= 1.0 + 0.05 * far * (tBand(w.y, 6.0) * 2.0 - 1.0);
+    #ifdef TURF_MOW
+      k *= 1.0 + 0.05 * far * (tBand(vMow, 6.0) * 2.0 - 1.0);
+    #else
+      k *= 1.0 + 0.05 * far * (tBand(w.y, 6.0) * 2.0 - 1.0);
+    #endif
   #elif TURF_KIND == 3
     float a = tBand((w.x + w.y) * 0.70711, 3.0);
     float b = tBand((w.x - w.y) * 0.70711, 3.0);
@@ -620,6 +632,7 @@ export function turfMaterial(
   look: Look,
   kind: TurfKind,
   cuts: readonly Shape[] = [],
+  mow = false,
 ): MeshStandardMaterial {
   const spec = TURF[kind];
   const grass = look.assets.grass;
@@ -641,7 +654,8 @@ export function turfMaterial(
     metalness: 0,
   });
   material.normalScale = new Vector2(spec.normal, spec.normal);
-  material.customProgramCacheKey = () => `turf-${kind}-${grass ? 'photo' : 'plain'}`;
+  material.customProgramCacheKey = () =>
+    `turf-${kind}-${grass ? 'photo' : 'plain'}${mow ? '-mow' : ''}`;
   if (grass) {
     // The rough varies more (+-12% in patches 20 to 40 yd), the mown turf less.
     // The first cut has the rough's macro noise and no stripes.
@@ -651,13 +665,14 @@ export function turfMaterial(
       TURF_MACRO: rough ? '0.32' : '0.12',
       MACRO_A: rough ? '34.0' : '35.0',
       MACRO_B: rough ? '21.0' : '9.0',
+      ...(mow ? { TURF_MOW: '' } : {}),
     };
     material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
       shader.vertexShader = shader.vertexShader
         .replace('void main() {', `${TURF_VERTEX}void main() {`)
         .replace(
           '#include <project_vertex>',
-          '#include <project_vertex>\n  vTurfW = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+          '#include <project_vertex>\n  vTurfW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#ifdef TURF_MOW\n  vMow = mow;\n#endif',
         );
       shader.fragmentShader = shader.fragmentShader
         .replace('void main() {', `${TURF_FRAGMENT}void main() {`)
