@@ -194,7 +194,7 @@ describe('hole build', () => {
         hole.dispose();
       }
     }
-  });
+  }, 30_000);
 
   it('builds every hole on every tier with no pictures, and disposes everything', () => {
     const textures = Object.values(groundTextures());

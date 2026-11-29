@@ -492,7 +492,8 @@
 }
 
 .fg-banner-detail {
-  font-size: 22px;
+  /* "Par 4 · 405 yd · Bunkers both sides" must fit one line on a 390 px phone. */
+  font-size: clamp(13px, 3.7vw, 22px);
   font-weight: 800;
   white-space: nowrap;
 }
@@ -753,8 +754,7 @@
   }
 
   .fg-banner-detail {
-    /* "Par 4 · 405 yd · Bunkers both sides" must fit one line on a 390 px phone. */
-    font-size: clamp(13px, 3.9vw, 18px);
+    font-size: 18px;
   }
 }
 
