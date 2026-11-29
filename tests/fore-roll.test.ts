@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { BALL_R, flightPoint, flightSeconds } from '../src/games/fore/ball';
 import { HOLES, type Hole } from '../src/games/fore/course';
 import {
+  duffApex,
   finishShot,
   planShot,
-  resolveShot,
+  mishit,
+  strikeShot,
   type Lie,
   type Outcome,
   type Plan,
@@ -21,7 +23,7 @@ const dist = (a: XZ, b: XZ) => Math.hypot(a.x - b.x, a.z - b.z);
 /** A perfect shot from `from` to the spot `want`, finished the way the game finishes it. */
 function shot(want: XZ, from: XZ = { x: 0, z: 0 }, lie: Lie = 'tee', h = hole) {
   const plan = planShot(h, from, lie, want);
-  const outcome: Outcome = { quality: 'perfect', land: plan.landing };
+  const outcome: Outcome = { quality: 'perfect', land: plan.landing, off: 0 };
   const result = finishShot(h, plan, outcome);
   return { plan, outcome, result, travel: createTravel(plan, outcome, result, h.pin) };
 }
@@ -127,14 +129,10 @@ describe('the ball travelling to where it rests', () => {
       const lie: Lie = i % 3 === 0 ? 'rough' : 'fairway';
       const want = { x: from.x + (Math.random() - 0.5) * 200, z: from.z + Math.random() * 250 };
       const plan: Plan = planShot(h, from, lie, want);
-      const outcome = resolveShot(
-        plan,
-        Math.random() < 0.7,
-        Math.random() * 6,
-        6,
-        Math.random() * 2 * Math.PI,
-        Math.random(),
-      );
+      const outcome =
+        Math.random() < 0.7
+          ? strikeShot(plan, (Math.random() - 0.5) * 16)
+          : mishit(plan, Math.random() < 0.5 ? -1 : 1);
       const result = finishShot(h, plan, outcome);
       if (result.kind === 'rest' && result.tree !== undefined) continue;
       const travel = createTravel(plan, { ...outcome, land: result.land }, result, h.pin);
@@ -175,34 +173,38 @@ describe('the ball travelling to where it rests', () => {
 });
 
 describe('a duff travelling', () => {
-  it('skips low, hops once a little, slows evenly and rests where it lands', () => {
+  it('a topped 150 yd plan skips low, hops once a little, slows evenly and rests where it lands', () => {
     const plan = planShot(hole, { x: 0, z: 0 }, 'tee', { x: 0, z: 150 });
-    const outcome = resolveShot(plan, false, 4, 10, Math.PI, 1);
+    const outcome = mishit(plan, 1);
     expect(outcome.quality).toBe('duff');
     const result = finishShot(hole, plan, outcome);
     if (result.kind !== 'rest') throw new Error('a duff on the tee rests');
     const travel = createTravel(plan, { ...outcome, land: result.land }, result, hole.pin);
+    const d = dist(plan.from, result.land);
+    expect(d).toBeCloseTo(30, 6);
     expect(travel.seconds).toBeCloseTo(flightSeconds(plan, outcome), 9);
-    expect(travel.seconds).toBeCloseTo(0.5 + 10 / 12, 9);
+    expect(travel.seconds).toBeCloseTo(0.5 + 30 / 20, 9);
     let top = 0;
     let prev = travel.at(0);
     let lastStep = Infinity;
-    for (let i = 1; i <= 80; i++) {
-      const p = travel.at((travel.seconds * i) / 80);
+    for (let i = 1; i <= 160; i++) {
+      const p = travel.at((travel.seconds * i) / 160);
       top = Math.max(top, p.y - BALL_R);
       const step = dist(p, prev);
       expect(step).toBeLessThanOrEqual(lastStep + 1e-9);
       lastStep = step;
       prev = p;
     }
-    expect(top).toBeCloseTo(0.35, 2);
+    expect(duffApex(30)).toBe(0.5);
+    expect(top).toBeLessThanOrEqual(duffApex(30) + 1e-9);
+    expect(top).toBeCloseTo(duffApex(30), 2);
     expect(prev.x).toBeCloseTo(result.at.x, 9);
     expect(prev.z).toBeCloseTo(result.at.z, 9);
     expect(prev.y).toBe(BALL_R);
-    // After the skip there is one small hop of 0.08 yd and nothing else.
+    // After the skip there is one small hop (at most 0.15 yd) and nothing else.
     const late = Array.from({ length: 60 }, (_, i) =>
       travel.at(travel.seconds * (0.4 + (0.6 * i) / 59)),
     );
-    expect(Math.max(...late.map((p) => p.y - BALL_R))).toBeLessThanOrEqual(0.08 + 1e-9);
+    expect(Math.max(...late.map((p) => p.y - BALL_R))).toBeLessThanOrEqual(0.15 + 1e-9);
   });
 });

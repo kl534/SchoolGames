@@ -196,3 +196,15 @@ export function allCallLines(): string[] {
     NEW_BEST_SPEECH,
   ];
 }
+
+// ---------- The tap word ----------
+
+export type TapTone = 'good' | 'info';
+
+/** The word on the banner at a tap (not spoken). `off` and `max` are degrees. */
+export function tapWord(off: number, max: number): { word: string; tone: TapTone } {
+  const share = Math.abs(off) / max;
+  if (share <= 0.125) return { word: 'Dead straight!', tone: 'good' };
+  if (share <= 0.5) return { word: 'Nice line!', tone: 'good' };
+  return { word: off > 0 ? 'Pushed right' : 'Pulled left', tone: 'info' };
+}

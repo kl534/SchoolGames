@@ -280,7 +280,7 @@ describe('gameplay trees', () => {
         const a = aim + deg * (Math.PI / 180);
         const want = { x: 240 * Math.sin(a), z: 240 * Math.cos(a) };
         const plan = planShot(h, { x: 0, z: 0 }, 'tee', want);
-        const result = finishShot(h, plan, { quality: 'perfect', land: plan.landing });
+        const result = finishShot(h, plan, { quality: 'perfect', land: plan.landing, off: 0 });
         return result.kind === 'rest' && result.tree !== undefined ? result.tree : null;
       });
     });

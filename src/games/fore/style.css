@@ -517,6 +517,22 @@
   animation: fg-pill 1.6s ease-out forwards;
 }
 
+/* A pill that stays up (Tap to hit!): it fades in and holds. */
+.fg-pill.on.hold {
+  animation: fg-pill-hold 0.25s ease-out forwards;
+}
+
+@keyframes fg-pill-hold {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
 @keyframes fg-pill {
   0% {
     opacity: 0;
@@ -881,7 +897,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fg-pill.on {
+  .fg-pill.on,
+  .fg-pill.on.hold {
     animation: none;
   }
 }

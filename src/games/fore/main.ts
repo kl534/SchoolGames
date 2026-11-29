@@ -52,7 +52,10 @@ import {
   devQuality,
   devShadows,
   devTrees,
-  devScatter,
+  devSide,
+  devStrike,
+  devTap,
+  devTop,
   devSkipIntro,
   devStart,
   devSwing,
@@ -62,6 +65,7 @@ import {
 import { createCaddie } from './caddie';
 import { bakeImpostors, type ImpostorAtlas } from './impostor';
 import { createGolfer, type GolfMove } from './golfer';
+import { createArrow } from './arrow';
 import { createGuide } from './guide';
 import { buildHole, CUP_AID_RANGE, SKY, type HoleScene } from './hole';
 import { createSky, type Sky } from './sky';
@@ -90,6 +94,7 @@ import {
   ROUND_OVER_SPEECH,
   roundOutcome,
   shotCall,
+  tapWord,
   startHole,
   storedFor,
   totalVsPar,
@@ -105,8 +110,10 @@ import {
   predictRest,
   PUTT_DIST_STEP,
   reachFor,
-  duffAngleFor,
-  resolveShot,
+  aimSwingFor,
+  arrowAngle,
+  mishit,
+  strikeShot,
   suggestTarget,
   type Outcome,
   type Plan,
@@ -155,6 +162,8 @@ type Phase =
   | 'intro'
   | 'aim'
   | 'ask'
+  | 'reveal'
+  | 'arrow'
   | 'swing'
   | 'flight'
   | 'landed'
@@ -306,6 +315,8 @@ function run(session: GameSession): void {
   scene.add(ball.object);
   const guide = createGuide(glow);
   scene.add(guide.object);
+  const arrow = createArrow(glow);
+  scene.add(arrow.group);
   // Close grass blades round the ball, regrown for each shot.
   const blades = createBlades(settings.blades);
   scene.add(blades.object);
@@ -504,6 +515,8 @@ function run(session: GameSession): void {
   const raycaster = new Raycaster();
   /** `?bigmap=1`: the big map opens once, with the first aim. */
   let bigPending = devBigMap();
+  /** `?strike=`: played 1 s after the first aim view. */
+  let strikePending = devStrike();
   let devPending = true;
   let fact: Fact | undefined;
   let options: string[] = [];
@@ -531,6 +544,9 @@ function run(session: GameSession): void {
   let travel: Travel | null = null;
   let holeDropAt = -1;
   let launched = false;
+  /** The arrow is up and a tap hits (it opens HIDE_QUESTION_AFTER after a right answer). */
+  let arrowReady = false;
+  let arrowAt = 0;
   let golfMove: GolfMove = 'address';
   let golfSince = 0;
   let splashAt = -1;
@@ -835,6 +851,9 @@ function run(session: GameSession): void {
     hud.hideBanner();
     hud.showQuestion(false);
     guide.setVisible(true);
+    guide.setAimLine(true);
+    arrow.setVisible(false);
+    arrowReady = false;
     ball.setVisible(true);
     ball.splash(null);
     putBall({ x: hstate.at.x, y: BALL_R, z: hstate.at.z }, hstate.lie);
@@ -845,6 +864,14 @@ function run(session: GameSession): void {
     hud.showMap(true);
     setGolf('address');
     goTo(devPlace() ? 'place' : 'aim', seconds);
+    if (strikePending) {
+      const kind = strikePending;
+      strikePending = null;
+      const thisTurn = turn;
+      after(1, () => {
+        if (turn === thisTurn) strikeDev(kind);
+      });
+    }
     if (bigPending) {
       bigPending = false;
       hud.showBigMap(hole, hstate.at, plan, restNow, hstate.lie);
@@ -934,6 +961,7 @@ function run(session: GameSession): void {
     const f = fact;
     if (!f) return;
     const thisTurn = turn;
+    void used; // answer speed never changes the shot
     if (right) {
       feed.recordHit(f);
       hideFactMap();
@@ -945,25 +973,54 @@ function run(session: GameSession): void {
     }
     hud.mark(chosen, options.indexOf(f.answer), right);
     hud.setClock(null, false);
-    guide.setVisible(false);
 
-    // A dev address may force the next shot's quality, whatever the answer.
+    // A dev address may force the next shot's strike, whatever the answer.
     const forced = forcedQuality;
     forcedQuality = null;
-    const strikeRight = forced ? forced !== 'miss' : right;
-    const strikeUsed = forced === 'perfect' ? 0 : forced === 'close' ? clockTotal * 0.6 : used;
-    // A duff's side angle is a dev number of degrees, or random; other shots scatter all round.
-    const scatter = devScatter();
-    const angle =
-      scatter === null
-        ? Math.random() * 2 * Math.PI
-        : isPutt(plan) || strikeRight
-          ? scatter
-          : duffAngleFor(scatter / (Math.PI / 180));
-    outcome = resolveShot(plan, strikeRight, strikeUsed, clockTotal, angle, Math.random());
+    const strikeRight = forced ? forced === 'perfect' : right;
+
+    if (strikeRight) {
+      // The ring stays; the question goes, then the arrow sweeps until a tap.
+      phase = 'arrow';
+      arrowReady = false;
+      after(HIDE_QUESTION_AFTER, () => {
+        if (turn !== thisTurn) return;
+        hud.showQuestion(false);
+        openArrow();
+      });
+      return;
+    }
+
+    guide.setVisible(false);
+    topShot();
+    missed = true;
+    phase = 'reveal';
+    after(HIDE_QUESTION_AFTER, () => {
+      if (turn !== thisTurn) return;
+      // The question goes; the answers stay up for the tap.
+      hud.showQuestion(false, true);
+    });
+    // A math fact shows its picture instead of the statement.
+    hud.showBanner(
+      timedOut ? "Time's up!" : 'Not quite!',
+      f.visual ? '' : f.statement,
+      'miss',
+      'ask',
+    );
+    // The fact is read now, before the swing; the game then waits for the green answer.
+    tapFlow.reveal(hud.buttons, options, f, {
+      avoid: hud.avoid,
+      problem: f.prompt,
+      chosen: options[chosen],
+      delay: 0,
+    });
+  };
+
+  /** Works out the flight of the planned shot as struck (`outcome` is set): where it ends and how it gets there. */
+  const prepareFlight = () => {
+    if (!outcome) return;
     result = finishShot(hole, plan, outcome);
     afterHole = afterShot(hstate, hole, result);
-    missed = !right;
     if (result.kind === 'rest' && result.tree !== undefined) {
       // A ball that hits a tree stops flying and drops there.
       flightOutcome = outcome;
@@ -975,29 +1032,82 @@ function run(session: GameSession): void {
       travel = createTravel(plan, flightOutcome, result, hole.pin, ground);
       flightDur = travel.seconds;
     }
+  };
 
-    after(HIDE_QUESTION_AFTER, () => {
-      if (turn !== thisTurn) return;
-      // The question goes; after a miss the answers stay up for the tap.
-      hud.showQuestion(false, !right);
-    });
-    if (!right) {
-      // A math fact shows its picture instead of the statement.
-      hud.showBanner(
-        timedOut ? "Time's up!" : 'Not quite!',
-        f.visual ? '' : f.statement,
-        'miss',
-        'ask',
-      );
-      // The fact is read once the ball has landed; the game then waits for the green answer.
-      tapFlow.reveal(hud.buttons, options, f, {
-        avoid: hud.avoid,
-        problem: f.prompt,
-        chosen: options[chosen],
-        delay: timingFor(plan.club).seconds + flightDur,
-      });
-    }
+  /** A wrong answer: the topped mis-hit, to a random side (or the dev one). */
+  const topShot = () => {
+    outcome = mishit(plan, devSide() ?? (Math.random() < 0.5 ? -1 : 1));
+    prepareFlight();
+  };
+
+  // ---------- The arrow ----------
+  const arrowNow = (): number => {
+    const max = aimSwingFor(plan);
+    const tap = devTap();
+    const deg = tap ?? arrowAngle(gameTime - arrowAt, max);
+    return Math.min(Math.max(deg, -max), max);
+  };
+
+  const openArrow = () => {
+    phase = 'arrow';
+    arrowReady = true;
+    arrowAt = gameTime;
+    arrow.place(plan.from, plan.dir, plan.carry, ground);
+    arrow.setAngle(arrowNow());
+    arrow.setVisible(true);
+    guide.setAimLine(false);
+    hud.showQuestion(false);
+    hud.showControls(false);
+    hud.showMap(false);
+    hud.showPill('Tap to hit!', true);
+    goTo('aim', 0.35);
+  };
+
+  const updateArrow = () => {
+    if (phase === 'arrow' && arrowReady) arrow.setAngle(arrowNow());
+  };
+
+  /** The tap: the arrow's angle now sends the full carry off line by that much. */
+  const strikeAt = (off: number) => {
+    arrowReady = false;
+    outcome = strikeShot(plan, off);
+    prepareFlight();
+    missed = false;
+    arrow.setAngle(outcome.off);
+    hud.hidePill();
+    guide.setVisible(false);
+    const { word, tone } = tapWord(outcome.off, aimSwingFor(plan));
+    hud.showBanner(word, '', tone === 'good' ? 'good' : 'info', 'aim');
     startSwing();
+  };
+
+  const hit = () => {
+    if (phase !== 'arrow' || !arrowReady) return;
+    unlockAudio();
+    strikeAt(arrowNow());
+  };
+
+  /** `?strike=`: a shot with no question, 1 s after the first aim view. */
+  const strikeDev = (kind: 'arrow' | 'right' | 'wrong') => {
+    if (phase !== 'aim') return;
+    timers.clear();
+    ++turn;
+    hud.showControls(false);
+    hud.showMap(false);
+    hud.hideBigMap();
+    holding = false;
+    if (kind === 'arrow') {
+      openArrow();
+    } else if (kind === 'right') {
+      phase = 'arrow';
+      arrowAt = gameTime;
+      strikeAt(arrowNow());
+    } else {
+      guide.setVisible(false);
+      topShot();
+      missed = false;
+      startSwing();
+    }
   };
 
   // ---------- The swing and the flight ----------
@@ -1009,7 +1119,7 @@ function run(session: GameSession): void {
     ballPos = { x: plan.from.x, y: BALL_R, z: plan.from.z };
     ball.clearTrail();
     ball.setAddress(false);
-    setGolf('swing');
+    setGolf(outcome?.quality === 'duff' ? 'top' : 'swing');
     goTo('follow', 0.6);
   };
 
@@ -1018,6 +1128,7 @@ function run(session: GameSession): void {
     if (!launched && gameTime - swingAt >= timingFor(plan.club).impact) {
       launched = true;
       sfx.kick();
+      arrow.setVisible(false);
       // The club throws up grass or sand where it meets the ground (the putter just rolls it).
       if (!isPutt(plan)) {
         ball.puff(
@@ -1110,13 +1221,12 @@ function run(session: GameSession): void {
     after(SHOT_HOLD, () => (holdOver = true));
   };
 
-  /** A miss never moves on by itself: only a tap on the green answer does. */
+  /** A miss never moves on by itself: only a tap on the green answer does, and then the golfer swings. */
   const proceedAfterMiss = () => {
-    if (phase === 'swing' || phase === 'flight') land();
     hud.hideBanner();
     hud.showQuestion(false);
     missed = false;
-    showResult();
+    startSwing();
   };
 
   const advance = () => {
@@ -1411,6 +1521,10 @@ function run(session: GameSession): void {
   const stopPointer = createPointerInput(ctx.renderer.domElement, {
     onDragStart: (state) => {
       unlockAudio();
+      if (phase === 'arrow') {
+        hit();
+        return;
+      }
       if (phase !== 'aim') return;
       holding = true;
       finger = { x: state.x, y: state.y };
@@ -1435,6 +1549,11 @@ function run(session: GameSession): void {
     if (phase === 'intro' && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
       skip();
+      return;
+    }
+    if (phase === 'arrow' && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      hit();
       return;
     }
     if (phase !== 'aim') return;
@@ -1504,6 +1623,7 @@ function run(session: GameSession): void {
     // The ring follows the finger even while the camera is still rising.
     if (holding && phase === 'aim') placeFromFinger();
     updateAsk(delta);
+    updateArrow();
     updateSwing();
     updateFlight(delta);
     updateGate();
@@ -1521,7 +1641,7 @@ function run(session: GameSession): void {
     }
     ball.update(gameTime);
     const frozen = devSwing();
-    if (frozen !== null) golfer.play('swing', frozen, delta);
+    if (frozen !== null) golfer.play(devTop() ? 'top' : 'swing', frozen, delta);
     else golfer.play(golfMove, gameTime - golfSince, delta);
     caddie.update(delta);
     holeScene?.update(gameTime);

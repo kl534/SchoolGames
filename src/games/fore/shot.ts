@@ -135,71 +135,57 @@ export const isPutt = (plan: Plan): boolean => plan.club.id === 'putter';
 
 // ---------- How well it was struck ----------
 
-export type Quality = 'perfect' | 'close' | 'miss' | 'duff'; // 'miss' is putts only
+export type Quality = 'perfect' | 'miss' | 'duff'; // 'miss' is a wrong putt, 'duff' a wrong shot
 
 export interface Outcome {
   quality: Quality;
   /** Where it touches down; a putt: where it stops. */
   land: XZ;
+  /** How far the ball is turned off the aim line, degrees (+ is right on screen). */
+  off: number;
 }
 
-/** A right answer within this share of the clock lands dead centre. */
-export const DEAD_CENTRE_SHARE = 0.25;
 /** A putt ends this close to the pin or less is holed (a generous "gimme"). */
 export const CUP_R = 1.2;
-/** A duff travels this far, yards (3 to 10), within DUFF_ANGLE degrees of the aim line. */
-export const DUFF_MIN = 3;
-export const DUFF_MAX = 10;
-export const DUFF_ANGLE = 15;
-/** The highest the ball skips on a duff, yards. */
-export const DUFF_APEX = 0.35;
+/** The arrow's widest angle either side of the aim, degrees. */
+export const AIM_SWING = 8;
+export const PUTT_AIM_SWING = 4;
+/** Seconds for the arrow to go from one side to the other. */
+export const AIM_SWEEP = 1;
+/** A wrong answer goes this share of the planned distance... */
+export const MISS_SHARE = 0.2;
+/** ...at this many times the arrow's widest angle. */
+export const MISS_SPREAD = 3;
 /** The share of the way a duff is skipping before it is on the ground. */
 export const DUFF_SKIP = 0.45;
-/** A wrong putt stops this share of the way to the ring (20 to 40 %). */
-export const PUTT_MISS_MIN = 0.2;
-export const PUTT_MISS_MAX = 0.4;
-/** A duff or mis-hit putt stops at least this far from the pin. */
+/** The highest a topped ball skips, yards, for a mis-hit that goes `d` yards. */
+export const duffApex = (d: number): number => Math.min(0.5, 0.025 * d);
+/** A mis-hit stops at least this far from the pin. */
 export const PIN_CLEAR = CUP_R + 0.5;
 
-/** The `angle` for `resolveShot` that gives a duff this side angle (degrees, clamped to the limit). */
-export const duffAngleFor = (deg: number): number =>
-  (Math.min(Math.max(deg, -DUFF_ANGLE), DUFF_ANGLE) / DUFF_ANGLE + 1) * Math.PI;
+export const aimSwingFor = (plan: Plan): number => (isPutt(plan) ? PUTT_AIM_SWING : AIM_SWING);
 
 /**
- * `angle` is a random 0..2pi and `u` a random 0..1, both passed in so tests are exact. A right
- * answer lands inside the ring (dead centre when quick, towards the edge as the clock runs out).
- * A wrong answer or a time-out off the green is a duff: the ball goes 3 to 10 yd, within 15
- * degrees of the aim line (`angle` spans -15 to +15, positive = right on screen). On the green it
- * is a mis-hit putt that stops 20 to 40 % of the way. Neither ever ends within PIN_CLEAR of the pin.
+ * The arrow's angle `t` seconds after it appeared, degrees (+ is right on screen). A triangle wave:
+ * it starts at -max (left edge), reaches +max at t = AIM_SWEEP, back to -max at 2 * AIM_SWEEP.
  */
-export function resolveShot(
-  plan: Plan,
-  right: boolean,
-  used: number,
-  clock: number,
-  angle: number,
-  u: number,
-): Outcome {
-  const { landing, dir, ringR } = plan;
-  const ahead = { x: Math.sin(dir), z: Math.cos(dir) };
-  if (!right) {
-    return isPutt(plan) ? missedPutt(plan, u) : duffed(plan, angle, u);
-  }
-  let quality: Quality = 'perfect';
-  let off = 0;
-  if (used > DEAD_CENTRE_SHARE * clock) {
-    quality = 'close';
-    const slow = (used - DEAD_CENTRE_SHARE * clock) / ((1 - DEAD_CENTRE_SHARE) * clock);
-    off = ringR * Math.min(1, slow) * 0.95;
-  }
-  if (off === 0) return { quality, land: { ...landing } };
-  // Screen-right is -x when dir = 0.
-  const side = { x: -Math.cos(dir), z: Math.sin(dir) };
-  const a = Math.cos(angle) * off;
-  const b = Math.sin(angle) * off;
+export function arrowAngle(t: number, max: number): number {
+  const p = (((t / AIM_SWEEP) % 2) + 2) % 2;
+  return max * (p <= 1 ? 2 * p - 1 : 3 - 2 * p);
+}
+
+/** A right answer: the full planned carry, turned `off` degrees (+ right on screen, clamped to the arrow's limit). */
+export function strikeShot(plan: Plan, off: number): Outcome {
+  const max = aimSwingFor(plan);
+  const turn = Math.min(Math.max(off, -max), max);
+  const heading = plan.dir - turn * RAD;
   return {
-    quality,
-    land: { x: landing.x + ahead.x * a + side.x * b, z: landing.z + ahead.z * a + side.z * b },
+    quality: 'perfect',
+    land: {
+      x: plan.from.x + plan.carry * Math.sin(heading),
+      z: plan.from.z + plan.carry * Math.cos(heading),
+    },
+    off: turn,
   };
 }
 
@@ -217,26 +203,18 @@ function pinClear(from: XZ, heading: number, want: number, pin: XZ): number {
   return want > first ? Math.max(0, first) : want;
 }
 
-function duffed(plan: Plan, angle: number, u: number): Outcome {
-  const d = DUFF_MIN + u * (DUFF_MAX - DUFF_MIN);
-  const side = ((angle / (2 * Math.PI)) * 2 - 1) * DUFF_ANGLE;
-  // Screen-right is the way that turns towards -x.
-  const heading = plan.dir - side * RAD;
-  const far = pinClear(plan.from, heading, d, plan.pin);
+/**
+ * A wrong answer or a time-out: MISS_SHARE of the carry at MISS_SPREAD times the arrow's widest
+ * angle to `side` (+1 right on screen), never ending within PIN_CLEAR of the pin.
+ */
+export function mishit(plan: Plan, side: 1 | -1): Outcome {
+  const off = side * MISS_SPREAD * aimSwingFor(plan);
+  const heading = plan.dir - off * RAD;
+  const far = pinClear(plan.from, heading, MISS_SHARE * plan.carry, plan.pin);
   return {
-    quality: 'duff',
+    quality: isPutt(plan) ? 'miss' : 'duff',
     land: { x: plan.from.x + far * Math.sin(heading), z: plan.from.z + far * Math.cos(heading) },
-  };
-}
-
-function missedPutt(plan: Plan, u: number): Outcome {
-  const { from, dir, carry } = plan;
-  const t = carry * (PUTT_MISS_MIN + u * (PUTT_MISS_MAX - PUTT_MISS_MIN));
-  const along = (plan.pin.x - from.x) * Math.sin(dir) + (plan.pin.z - from.z) * Math.cos(dir);
-  const stop = Math.min(t, Math.max(0, along - PIN_CLEAR));
-  return {
-    quality: 'miss',
-    land: { x: from.x + stop * Math.sin(dir), z: from.z + stop * Math.cos(dir) },
+    off,
   };
 }
 
@@ -319,9 +297,10 @@ export function pathAt(
   if (outcome.quality === 'duff') {
     // A topped ball: straight at where it stops, skipping once over the first part of the way.
     const v = Math.min(u / DUFF_SKIP, 1);
+    const dist = Math.hypot(outcome.land.x - from.x, outcome.land.z - from.z);
     return {
       x: from.x + (outcome.land.x - from.x) * u,
-      h: 4 * DUFF_APEX * v * (1 - v),
+      h: 4 * duffApex(dist) * v * (1 - v),
       z: from.z + (outcome.land.z - from.z) * u,
     };
   }
@@ -385,7 +364,7 @@ export function finishShot(h: Hole, plan: Plan, outcome: Outcome): Result {
   if (surfaceAt(h, land.x, land.z) === 'water') {
     return { kind: 'water', land, splash: land, drop: dropFor(h, plan.from, land) };
   }
-  // A putt or a duff rests where it lands (a duff's 3 to 10 yd already include the dribble).
+  // A putt or a duff rests where it lands (a duff's distance already includes the dribble).
   const rest =
     isPutt(plan) || outcome.quality === 'duff' ? land : clampEnd(h, rollFrom(h, plan, land));
   if (Math.hypot(rest.x - h.pin.x, rest.z - h.pin.z) <= CUP_R) return { kind: 'holed', land };
@@ -397,7 +376,7 @@ export function finishShot(h: Hole, plan: Plan, outcome: Outcome): Result {
 
 /** Where a perfect shot with this plan ends (for the guide's tail, the suggestion and tests). */
 export const predictRest = (h: Hole, plan: Plan): Result =>
-  finishShot(h, plan, { quality: 'perfect', land: plan.landing });
+  finishShot(h, plan, { quality: 'perfect', land: plan.landing, off: 0 });
 
 // ---------- The smart suggestion ----------
 
