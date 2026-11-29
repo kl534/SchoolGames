@@ -26,6 +26,8 @@ export interface Guide {
     ground?: (x: number, z: number) => number,
   ): void;
   setVisible(visible: boolean): void;
+  /** Hides or shows just the dotted line and the tail (the ring, glow and beam stay). */
+  setAimLine(visible: boolean): void;
 }
 
 /** The ring colour for what it is over: red water, amber sand, white otherwise. */
@@ -77,6 +79,9 @@ export function createGuide(glow = 1): Guide {
   const fill = new Mesh(new CircleGeometry(0.82, 32), fillMat);
   fill.rotation.x = -Math.PI / 2;
   fill.renderOrder = 19;
+  // The dotted line and the tail (and the hollow dot) hide together while the arrow shows.
+  const lineGroup = new Group();
+  object.add(lineGroup);
   const dotGeometry = new CircleGeometry(0.28, 8);
   const dots: Mesh[] = [];
   for (let i = 0; i < DOTS; i++) {
@@ -84,7 +89,7 @@ export function createGuide(glow = 1): Guide {
     dot.rotation.x = -Math.PI / 2;
     dot.renderOrder = 18;
     dots.push(dot);
-    object.add(dot);
+    lineGroup.add(dot);
   }
   const tailGeometry = new CircleGeometry(0.22, 8);
   const tail: Mesh[] = [];
@@ -93,13 +98,13 @@ export function createGuide(glow = 1): Guide {
     dot.rotation.x = -Math.PI / 2;
     dot.renderOrder = 18;
     tail.push(dot);
-    object.add(dot);
+    lineGroup.add(dot);
   }
   // The hollow dot where the ball should stop.
   const restDot = new Mesh(new RingGeometry(0.6, 0.9, 20), tailMat);
   restDot.rotation.x = -Math.PI / 2;
   restDot.renderOrder = 18;
-  object.add(restDot);
+  lineGroup.add(restDot);
   // A tall faint beam over the ring, so a far-off landing spot is easy to find.
   const beamMat = material(0.4);
   const beam = new Mesh(new CylinderGeometry(1, 1, 1, 20, 1, true), beamMat);
@@ -164,6 +169,9 @@ export function createGuide(glow = 1): Guide {
     },
     setVisible(visible) {
       object.visible = visible;
+    },
+    setAimLine(visible) {
+      lineGroup.visible = visible;
     },
   };
 }

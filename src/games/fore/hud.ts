@@ -114,7 +114,8 @@ export interface Hud {
   mark(chosen: number, correct: number, right: boolean): void;
   showBanner(title: string, detail: string, kind: BannerKind, where: 'aim' | 'ask'): void;
   hideBanner(): void;
-  showPill(text: string): void;
+  /** `hold` keeps the pill up (no fade) until `hidePill`. */
+  showPill(text: string, hold?: boolean): void;
   hidePill(): void;
   measureBands(): Bands;
   dispose(): void;
@@ -688,17 +689,18 @@ export function createHud(): Hud {
     hideBanner() {
       banner.hidden = true;
     },
-    showPill(text) {
+    showPill(text, hold = false) {
       pill.textContent = text;
       pill.hidden = false;
-      pill.classList.remove('on');
+      pill.classList.remove('on', 'hold');
       void pill.offsetWidth;
       pill.classList.add('on');
+      if (hold) pill.classList.add('hold');
       pill.style.top = `${card.getBoundingClientRect().bottom + 8 + 12}px`;
     },
     hidePill() {
       pill.hidden = true;
-      pill.classList.remove('on');
+      pill.classList.remove('on', 'hold');
     },
 
     measureBands() {

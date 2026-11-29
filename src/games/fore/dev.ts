@@ -11,11 +11,15 @@
  * - `?target=<yd>,<deg>` puts the first shot's ring that far out and that many degrees from the
  *   line to the pin (+ is right on screen); it is clamped to the limits.
  * - `?strokes=N` presets the strokes already taken on the hole (to check the cap).
- * - `?scatter=<deg>` is the direction a miss or a slow right answer lands off the ring (0 straight
- *   on, 90 to the right on screen); absent is random.
- * - `?quality=perfect|close|miss|duff` forces the next shot's quality, whatever the answer (`close`
- *   is a right answer at 60 % of the clock; `miss` and `duff` are a wrong answer: a duff off the
- *   green, a mis-hit putt on it). `?scatter=<deg>` also sets a duff's side angle (within 15).
+ * - `?quality=perfect|miss|duff` forces the next shot's strike, whatever the answer (`perfect` is a
+ *   right answer, then the arrow; `miss` and `duff` are a wrong answer: a topped shot off the
+ *   green, a mis-hit putt on it).
+ * - `?tap=<deg>` freezes the arrow at that angle (clamped to the club's limit); a tap hits at it.
+ * - `?side=left|right` is the side a wrong answer goes.
+ * - `?strike=arrow|right|wrong`: 1 s after the first aim view is up, with no question asked and no
+ *   answer recorded, `arrow` opens the arrow, `right` hits at once at `?tap` (or 0) and `wrong`
+ *   plays the topped mis-hit at once (no reveal). The stroke counts as normal.
+ * - `?top=1` (with `?swing=<s>`) freezes the topped swing.
  * - `?card=<n>` (with `hole`) fills the earlier holes so the Total cell reads that many over par
  *   (negative is under).
  * - `?bigmap=1` opens the big map once the aim view is up.
@@ -110,7 +114,8 @@ function treeShot(h: Hole): { at: XZ; lie: Lie; want: XZ } | null {
           z: at.z + dist * Math.cos(base - a * RAD),
         };
         const plan = planShot(h, at, lie, want);
-        if (treeHit(h, plan, { quality: 'perfect', land: plan.landing })) return { at, lie, want };
+        if (treeHit(h, plan, { quality: 'perfect', land: plan.landing, off: 0 }))
+          return { at, lie, want };
       }
     }
   }
@@ -197,22 +202,40 @@ export function devTarget(h: Hole, state: HoleState): XZ | null {
   return pond ? clampTarget(h, state.at, state.lie, { x: pond.at.x, z: pond.at.z }) : null;
 }
 
-/** The direction (radians; 0 straight on, pi/2 right on screen) a miss lands in, or null for random. */
-export function devScatter(): number | null {
-  if (!import.meta.env.DEV) return null;
-  const raw = params().get('scatter');
-  if (raw === null || raw === '') return null;
-  const deg = Number(raw);
-  return Number.isFinite(deg) ? deg * RAD : null;
-}
-
-/** The quality every shot gets, if the address forces one (`duff` is `miss`: a wrong answer). */
+/** The strike every shot gets, if the address forces one (`miss` and `duff` are a wrong answer). */
 export function devQuality(): Quality | null {
   if (!import.meta.env.DEV) return null;
   const quality = params().get('quality');
-  if (quality === 'duff') return 'miss';
-  return quality === 'perfect' || quality === 'close' || quality === 'miss' ? quality : null;
+  return quality === 'perfect' || quality === 'miss' || quality === 'duff' ? quality : null;
 }
+
+/** The angle the arrow is frozen at (degrees, + right on screen), or null for the sweep. */
+export function devTap(): number | null {
+  if (!import.meta.env.DEV) return null;
+  const raw = params().get('tap');
+  if (raw === null || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** The side a wrong answer goes (+1 right on screen), or null for random. */
+export function devSide(): 1 | -1 | null {
+  if (!import.meta.env.DEV) return null;
+  const side = params().get('side');
+  return side === 'right' ? 1 : side === 'left' ? -1 : null;
+}
+
+export type DevStrike = 'arrow' | 'right' | 'wrong';
+
+/** A shot played 1 s after the first aim view, with no question: `arrow`, `right` or `wrong`. */
+export function devStrike(): DevStrike | null {
+  if (!import.meta.env.DEV) return null;
+  const strike = params().get('strike');
+  return strike === 'arrow' || strike === 'right' || strike === 'wrong' ? strike : null;
+}
+
+/** Whether the frozen swing (`?swing`) is the topped one. */
+export const devTop = (): boolean => import.meta.env.DEV && params().get('top') === '1';
 
 /** A dev address that picks a hole, lie or strokes goes straight to the aim, with no intro. */
 export function devSkipIntro(): boolean {

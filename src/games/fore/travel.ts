@@ -5,15 +5,7 @@
  */
 import { BALL_R, flightPoint, flightSeconds } from './ball';
 import type { Surface } from './course';
-import {
-  DUFF_APEX,
-  DUFF_SKIP,
-  isPutt,
-  type Outcome,
-  type Plan,
-  type Result,
-  type XZ,
-} from './shot';
+import { duffApex, DUFF_SKIP, isPutt, type Outcome, type Plan, type Result, type XZ } from './shot';
 
 export interface Travel {
   /** From the club meeting the ball to it coming to rest, seconds. */
@@ -161,8 +153,8 @@ function flatTravel(plan: Plan, outcome: Outcome, result: Result, pin: XZ): Trav
   };
 }
 
-/** The one small hop a duff takes after its skip, yards, and where it is (share of the way). */
-export const DUFF_HOP = 0.08;
+/** The one small hop a duff takes after its skip, yards, for a mis-hit of `d` yards, and where it is (share of the way). */
+export const duffHop = (d: number): number => Math.min(0.15, 0.2 * duffApex(d));
 const HOP_FROM = DUFF_SKIP + 0.05;
 const HOP_TO = DUFF_SKIP + 0.3;
 
@@ -170,7 +162,9 @@ const HOP_TO = DUFF_SKIP + 0.3;
 function duffTravel(plan: Plan, end: XZ): Travel {
   const { from } = plan;
   const d = Math.hypot(end.x - from.x, end.z - from.z);
-  const seconds = 0.5 + d / 12;
+  const seconds = 0.5 + d / 20;
+  const apex = duffApex(d);
+  const hop = duffHop(d);
   return {
     seconds,
     airSeconds: seconds * DUFF_SKIP,
@@ -181,10 +175,10 @@ function duffTravel(plan: Plan, end: XZ): Travel {
       let h = 0;
       if (s < DUFF_SKIP) {
         const v = s / DUFF_SKIP;
-        h = 4 * DUFF_APEX * v * (1 - v);
+        h = 4 * apex * v * (1 - v);
       } else if (s > HOP_FROM && s < HOP_TO) {
         const v = (s - HOP_FROM) / (HOP_TO - HOP_FROM);
-        h = 4 * DUFF_HOP * v * (1 - v);
+        h = 4 * hop * v * (1 - v);
       }
       return { x: from.x + (end.x - from.x) * s, y: BALL_R + h, z: from.z + (end.z - from.z) * s };
     },

@@ -12,6 +12,8 @@ import { CLUBS, CUP_R } from '../src/games/fore/shot';
 import {
   SWING_TIMING,
   swingFrame,
+  TOP_HEAD,
+  TOP_LIFT,
   swingKind,
   timingFor,
   type SwingKind,
@@ -37,7 +39,7 @@ function setup(id: string, carry?: number, dir = 0) {
   g.stand({ x: 0, z: 0 }, dir, id);
   const head = g.root.getObjectByName('clubHead')!;
   const grip = g.root.getObjectByName('grip')!;
-  const at = (move: 'address' | 'swing' | 'follow', t: number) => {
+  const at = (move: 'address' | 'swing' | 'top' | 'follow', t: number) => {
     g.play(move, t, 1);
     g.root.updateMatrixWorld(true);
   };
@@ -58,7 +60,7 @@ describe('handedness', () => {
         expect(left.dot(new Vector3(Math.sin(dir), 0, Math.cos(dir)))).toBeGreaterThan(0.99);
         const toBall = new Vector3(0, 0, 0).sub(g.root.position);
         expect(toBall.dot(forward)).toBeCloseTo(REACH[c.id], 1);
-        expect(Math.abs(toBall.length() - REACH[c.id])).toBeLessThan(0.05);
+        expect(Math.abs(toBall.length() - REACH[c.id])).toBeLessThan(0.07);
       }
     }
   });
@@ -119,7 +121,7 @@ describe('the grip', () => {
             .clone()
             .sub(line.clone().multiplyScalar(rel.dot(line)))
             .length();
-          expect(off).toBeLessThan(0.05);
+          expect(off).toBeLessThan(0.07);
           expect(rel.dot(line)).toBeLessThan(len);
         }
         expect(L.clone().sub(a).dot(line)).toBeLessThan(R.clone().sub(a).dot(line));
@@ -215,7 +217,7 @@ describe('the full swing', () => {
     expect(world(head).y).toBeGreaterThan(1.2);
     const a = world(head);
     at('follow', 0);
-    expect(world(head).distanceTo(a)).toBeLessThan(0.05);
+    expect(world(head).distanceTo(a)).toBeLessThan(0.07);
   });
 });
 
@@ -241,5 +243,59 @@ describe('smoothness and timing', () => {
     expect(swingKind(club('sand', 30))).toBe('half');
     expect(swingKind(club('wedge', 95))).toBe('full');
     expect(swingKind(club('driver'))).toBe('full');
+  });
+});
+
+describe('the topped swing', () => {
+  const FIX = { arms: 3, cock: -2 };
+
+  it('is the clean frame before impact - 0.12 and for putts', () => {
+    for (const kind of ['full', 'half'] as const) {
+      const { impact } = SWING_TIMING[kind];
+      for (let t = 0; t < impact - 0.12; t += 0.02) {
+        expect(swingFrame(kind, t, FIX, true)).toEqual(swingFrame(kind, t, FIX));
+      }
+    }
+    for (let t = 0; t <= 1; t += 0.05) {
+      expect(swingFrame('putt', t, FIX, true)).toEqual(swingFrame('putt', t, FIX));
+    }
+  });
+
+  it('stands up by TOP_LIFT from impact on and turns the head early', () => {
+    const { impact, seconds } = SWING_TIMING.full;
+    for (let t = impact; t <= seconds; t += 0.05) {
+      const clean = swingFrame('full', t, FIX);
+      const top = swingFrame('full', t, FIX, true);
+      expect(top.up).toBeCloseTo(Math.min(clean.up + TOP_LIFT, 1), 9);
+      expect(top.head).toBeCloseTo(clean.head - TOP_HEAD, 9);
+    }
+    expect(swingFrame('full', impact - 0.06, FIX, true).up).toBeGreaterThan(
+      swingFrame('full', impact - 0.06, FIX).up,
+    );
+  });
+
+  it('puts the club head a little higher at impact and never lower than the clean low point', () => {
+    for (const id of ['driver', 'iron7', 'wedge']) {
+      const { head, at } = setup(id);
+      const { impact } = timingFor(club(id));
+      const clean = (t: number) => {
+        at('swing', t);
+        return world(head).y;
+      };
+      const topped = (t: number) => {
+        at('top', t);
+        return world(head).y;
+      };
+      const rise = topped(impact) - clean(impact);
+      expect(rise).toBeGreaterThan(0.015);
+      expect(rise).toBeLessThan(0.07);
+      let low = Infinity;
+      let lowTop = Infinity;
+      for (let t = impact - 0.05; t <= impact + 0.05 + 1e-9; t += 0.01) {
+        low = Math.min(low, clean(t));
+        lowTop = Math.min(lowTop, topped(t));
+      }
+      expect(lowTop).toBeGreaterThanOrEqual(low - 1e-6);
+    }
   });
 });

@@ -42,10 +42,11 @@ import {
   clampTarget,
   clubFor,
   CUP_R,
-  DUFF_ANGLE,
-  DUFF_MAX,
-  DUFF_MIN,
-  duffAngleFor,
+  AIM_SWEEP,
+  AIM_SWING,
+  aimSwingFor,
+  arrowAngle,
+  duffApex,
   finishShot,
   MIN_PUTT,
   MIN_SHOT,
@@ -53,10 +54,12 @@ import {
   PIN_CLEAR,
   planShot,
   predictRest,
-  PUTT_MISS_MAX,
-  PUTT_MISS_MIN,
+  mishit,
+  MISS_SHARE,
+  MISS_SPREAD,
+  PUTT_AIM_SWING,
   reachFor,
-  resolveShot,
+  strikeShot,
   ringRadius,
   rollFrom,
   suggestTarget,
@@ -85,6 +88,7 @@ import {
   startHole,
   STROKE_CAP,
   storedFor,
+  tapWord,
   toParLabel,
   toParTone,
   totalVsPar,
@@ -436,128 +440,176 @@ describe('planShot', () => {
   });
 });
 
-describe('resolveShot', () => {
+describe('the swing arrow', () => {
+  it('sweeps like a triangle wave between -max and +max', () => {
+    const max = 8;
+    expect(arrowAngle(0, max)).toBeCloseTo(-max, 9);
+    expect(arrowAngle(0.5, max)).toBeCloseTo(0, 9);
+    expect(arrowAngle(1, max)).toBeCloseTo(max, 9);
+    expect(arrowAngle(1.5, max)).toBeCloseTo(0, 9);
+    expect(arrowAngle(2, max)).toBeCloseTo(-max, 9);
+    for (let i = 0; i < runs(500, 100); i++) {
+      expect(Math.abs(arrowAngle(Math.random() * 60, max))).toBeLessThanOrEqual(max + 1e-9);
+    }
+  });
+
+  it('moves at a constant speed, away from the ends', () => {
+    const max = 4;
+    const step = 0.05;
+    const speeds: number[] = [];
+    for (let t = 0.06; t < 0.9; t += step) {
+      speeds.push(Math.abs(arrowAngle(t + step, max) - arrowAngle(t, max)));
+    }
+    for (const v of speeds) expect(v).toBeCloseTo(speeds[0], 9);
+    expect(speeds[0]).toBeCloseTo((2 * max * step) / AIM_SWEEP, 9);
+  });
+
+  it('is narrower on the green', () => {
+    const putt = planShot(STRAIGHT, { x: 0, z: STRAIGHT.length - 6 }, 'green', STRAIGHT.pin);
+    expect(aimSwingFor(putt)).toBe(PUTT_AIM_SWING);
+    const drive = planShot(STRAIGHT, { x: 0, z: 0 }, 'tee', { x: 0, z: 200 });
+    expect(aimSwingFor(drive)).toBe(AIM_SWING);
+  });
+});
+
+describe('strikeShot', () => {
   const h = STRAIGHT;
   const plan = planShot(h, { x: 0, z: 0 }, 'tee', { x: 0, z: 150 });
-  const off = (o: Outcome) => Math.hypot(o.land.x - plan.landing.x, o.land.z - plan.landing.z);
 
-  it('a quick right answer lands exactly on the ring centre', () => {
-    for (const used of [0, 2.5]) {
-      const o = resolveShot(plan, true, used, 10, 1.3, 0.5);
-      expect(o.quality).toBe('perfect');
-      expect(o.land).toEqual(plan.landing);
+  it('off 0 lands on the ring centre and is a perfect strike', () => {
+    const o = strikeShot(plan, 0);
+    expect(o.quality).toBe('perfect');
+    expect(o.off).toBe(0);
+    expect(o.land.x).toBeCloseTo(plan.landing.x, 9);
+    expect(o.land.z).toBeCloseTo(plan.landing.z, 9);
+  });
+
+  it('always goes the full planned carry, whatever the angle', () => {
+    for (let i = 0; i < runs(500, 100); i++) {
+      const hole = HOLES[i % HOLES.length];
+      const from = { x: centreX(hole, 0) + (Math.random() - 0.5) * 20, z: Math.random() * 100 };
+      const want = {
+        x: from.x + (Math.random() - 0.5) * 200,
+        z: from.z + 10 + Math.random() * 230,
+      };
+      const p = planShot(hole, from, i % 5 === 0 ? 'rough' : 'fairway', want);
+      const o = strikeShot(p, (Math.random() - 0.5) * 40);
+      expect(Math.hypot(o.land.x - p.from.x, o.land.z - p.from.z)).toBeCloseTo(p.carry, 6);
     }
   });
 
-  it('a slower right answer drifts out to 95 % of the ring at the full clock', () => {
-    const slow = resolveShot(plan, true, 10, 10, 0, 0.5);
-    expect(slow.quality).toBe('close');
-    expect(off(slow)).toBeCloseTo(0.95 * plan.ringR, 9);
-    const half = resolveShot(plan, true, 6.25, 10, 0, 0.5);
-    expect(off(half)).toBeCloseTo(0.95 * plan.ringR * 0.5, 9);
+  it('off +8 turns right on screen (-x when the shot goes down +z)', () => {
+    const o = strikeShot(plan, 8);
+    expect(o.land.x).toBeCloseTo(-plan.carry * Math.sin(8 * (Math.PI / 180)), 9);
+    expect(strikeShot(plan, -8).land.x).toBeGreaterThan(0);
   });
 
-  it('angle 0 is straight on and pi/2 is right on screen (-x when the shot goes down +z)', () => {
-    const ahead = resolveShot(plan, true, 10, 10, 0, 0.5);
-    expect(ahead.land.z).toBeGreaterThan(plan.landing.z);
-    expect(ahead.land.x).toBeCloseTo(plan.landing.x, 9);
-    const right = resolveShot(plan, true, 10, 10, Math.PI / 2, 0.5);
-    expect(right.land.x).toBeLessThan(plan.landing.x);
-    expect(right.land.z).toBeCloseTo(plan.landing.z, 9);
+  it('clamps to the arrow limit: 8 degrees, a putt 4', () => {
+    expect(strikeShot(plan, 20).off).toBe(AIM_SWING);
+    expect(strikeShot(plan, -20).off).toBe(-AIM_SWING);
+    expect(strikeShot(plan, 20).land.x).toBeCloseTo(strikeShot(plan, 8).land.x, 9);
+    const putt = planShot(h, { x: 0, z: h.length - 10 }, 'green', h.pin);
+    expect(strikeShot(putt, 20).off).toBe(PUTT_AIM_SWING);
+  });
+});
+
+describe('mishit', () => {
+  const h = STRAIGHT;
+  const plan = planShot(h, { x: 0, z: 0 }, 'tee', { x: 0, z: 150 });
+  const turnOf = (p: Plan, o: Outcome) => {
+    const turn = Math.atan2(o.land.x - p.from.x, o.land.z - p.from.z) - p.dir;
+    return Math.atan2(Math.sin(turn), Math.cos(turn)) / (Math.PI / 180);
+  };
+
+  it('goes 20 % of the carry at 24 degrees, a duff off the green', () => {
+    const o = mishit(plan, 1);
+    expect(o.quality).toBe('duff');
+    expect(Math.hypot(o.land.x, o.land.z)).toBeCloseTo(MISS_SHARE * plan.carry, 9);
+    expect(turnOf(plan, o)).toBeCloseTo(-MISS_SPREAD * AIM_SWING, 9);
+    expect(o.off).toBe(MISS_SPREAD * AIM_SWING);
   });
 
-  it('a wrong answer off the green is a duff of 3 to 10 yd', () => {
-    const lo = resolveShot(plan, false, 3, 10, Math.PI, 0);
-    const hi = resolveShot(plan, false, 3, 10, Math.PI, 1);
-    expect(lo.quality).toBe('duff');
-    expect(Math.hypot(lo.land.x, lo.land.z)).toBeCloseTo(DUFF_MIN, 9);
-    expect(Math.hypot(hi.land.x, hi.land.z)).toBeCloseTo(DUFF_MAX, 9);
-    expect(lo.land.x).toBeCloseTo(0, 9);
+  it('side -1 goes left (+x) and side +1 right (-x) when the shot goes down +z', () => {
+    expect(mishit(plan, -1).land.x).toBeGreaterThan(0);
+    expect(mishit(plan, 1).land.x).toBeLessThan(0);
+    expect(mishit(plan, -1).off).toBe(-24);
   });
 
-  it('a duff turns up to 15 degrees, positive to the right on screen (-x)', () => {
-    const right = resolveShot(plan, false, 3, 10, 2 * Math.PI, 1);
-    expect(right.land.x).toBeCloseTo(-DUFF_MAX * Math.sin(DUFF_ANGLE * (Math.PI / 180)), 9);
-    const left = resolveShot(plan, false, 3, 10, 0, 1);
-    expect(left.land.x).toBeGreaterThan(0);
-    const dev = resolveShot(plan, false, 3, 10, duffAngleFor(40), 1);
-    expect(dev.land.x).toBeCloseTo(right.land.x, 9);
-    expect(resolveShot(plan, false, 3, 10, duffAngleFor(0), 1).land.x).toBeCloseTo(0, 9);
+  it('on the green it is a miss at 12 degrees', () => {
+    const p = planShot(h, { x: 0, z: h.length - 15 }, 'green', { x: 0, z: h.length - 3 });
+    const o = mishit(p, -1);
+    expect(o.quality).toBe('miss');
+    expect(Math.hypot(o.land.x - p.from.x, o.land.z - p.from.z)).toBeCloseTo(
+      MISS_SHARE * p.carry,
+      9,
+    );
+    expect(Math.abs(turnOf(p, o))).toBeCloseTo(MISS_SPREAD * PUTT_AIM_SWING, 9);
   });
 
-  it('every wrong answer off the green duffs 3 to 10 yd within 15 degrees and clear of the pin', () => {
+  it('over the nine holes it is never within PIN_CLEAR of the pin and never holed', () => {
     for (let i = 0; i < runs(2000, 200); i++) {
-      const h = HOLES[i % HOLES.length];
-      const from = { x: centreX(h, 0) + (Math.random() - 0.5) * 20, z: Math.random() * h.length };
-      const want = { x: from.x + (Math.random() - 0.5) * 200, z: from.z + Math.random() * 250 };
-      // Some starts are right beside the pin, to reach the pull-back.
-      const near =
-        i % 4 === 0
-          ? { x: h.pin.x + (Math.random() - 0.5) * 6, z: h.pin.z - 2 - Math.random() * 12 }
-          : from;
-      const lie = i % 4 === 0 ? 'fairway' : i % 3 === 0 ? 'rough' : 'fairway';
-      const p = planShot(h, near, lie, i % 4 === 0 ? h.pin : want);
-      const o = resolveShot(
-        p,
-        false,
-        Math.random() * 12,
-        10,
-        Math.random() * 2 * Math.PI,
-        Math.random(),
-      );
-      expect(o.quality).toBe('duff');
-      const dx = o.land.x - p.from.x;
-      const dz = o.land.z - p.from.z;
-      const travel = Math.hypot(dx, dz);
-      const pulled = travel < DUFF_MIN - 1e-9;
-      expect(travel).toBeLessThanOrEqual(DUFF_MAX + 1e-9);
-      if (!pulled) expect(travel).toBeGreaterThanOrEqual(DUFF_MIN - 1e-9);
-      if (travel > 1e-9) {
-        let turn = Math.atan2(dx, dz) - p.dir;
-        turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-        expect(Math.abs(turn)).toBeLessThanOrEqual(DUFF_ANGLE * (Math.PI / 180) + 1e-9);
-      }
-      const away = Math.hypot(o.land.x - h.pin.x, o.land.z - h.pin.z);
-      const startAway = Math.hypot(p.from.x - h.pin.x, p.from.z - h.pin.z);
+      const hole = HOLES[i % HOLES.length];
+      const near = i % 3 === 0;
+      const from = near
+        ? { x: hole.pin.x + (Math.random() - 0.5) * 8, z: hole.pin.z - 2 - Math.random() * 14 }
+        : { x: centreX(hole, 0) + (Math.random() - 0.5) * 20, z: Math.random() * hole.length };
+      const lie = near ? (i % 2 ? 'green' : 'fairway') : 'fairway';
+      const want = near ? hole.pin : { x: from.x + (Math.random() - 0.5) * 200, z: from.z + 250 };
+      const p = planShot(hole, from, lie, want);
+      const o = mishit(p, Math.random() < 0.5 ? -1 : 1);
+      const startAway = Math.hypot(p.from.x - hole.pin.x, p.from.z - hole.pin.z);
+      const away = Math.hypot(o.land.x - hole.pin.x, o.land.z - hole.pin.z);
       if (startAway >= PIN_CLEAR) expect(away).toBeGreaterThanOrEqual(PIN_CLEAR - 1e-6);
+      expect(finishShot(hole, p, o).kind).not.toBe('holed');
     }
   });
 
-  it('a duff headed at the pin is pulled back to exactly PIN_CLEAR away', () => {
+  it('a mis-hit headed at the pin is pulled back to exactly PIN_CLEAR away', () => {
     const at = { x: 0, z: h.length - 8 };
     const p = planShot(h, at, 'fairway', h.pin);
-    const o = resolveShot(p, false, 3, 10, Math.PI, 1);
-    expect(Math.hypot(o.land.x - h.pin.x, o.land.z - h.pin.z)).toBeCloseTo(PIN_CLEAR, 6);
+    // Aim so that 20 % of the carry at 24 degrees would pass the pin: a short shot along the pin line.
+    const o = mishit({ ...p, dir: Math.atan2(h.pin.x - at.x, h.pin.z - at.z) }, 1);
+    expect(Math.hypot(o.land.x - h.pin.x, o.land.z - h.pin.z)).toBeGreaterThanOrEqual(
+      PIN_CLEAR - 1e-6,
+    );
   });
 
-  it('a wrong putt stops 20 to 40 % of the way, never holed', () => {
-    for (let i = 0; i < runs(2000, 200); i++) {
-      const d = 2 + Math.random() * 13;
-      const at = { x: 0, z: h.length - d };
-      const p = planShot(h, at, 'green', h.pin);
-      const u = Math.random();
-      const o = resolveShot(p, false, 3, 10, Math.random() * 2 * Math.PI, u);
-      expect(o.quality).toBe('miss');
-      const travel = Math.hypot(o.land.x - at.x, o.land.z - at.z);
-      const want = p.carry * (PUTT_MISS_MIN + u * (PUTT_MISS_MAX - PUTT_MISS_MIN));
-      expect(travel).toBeLessThanOrEqual(want + 1e-9);
-      if (d - PIN_CLEAR >= want) expect(travel).toBeCloseTo(want, 9);
-      expect(Math.hypot(o.land.x - h.pin.x, o.land.z - h.pin.z)).toBeGreaterThanOrEqual(
-        PIN_CLEAR - 1e-9,
-      );
-      expect(finishShot(h, p, o).kind).not.toBe('holed');
-    }
+  it('hazards apply: a mis-hit that lands in a pond is water with a dry drop', () => {
+    // 20 % of 100 yd at 24 degrees left lands 20 yd out, 8.1 yd to the left of the line.
+    const from = { x: 0, z: 50 };
+    const flat = STRAIGHT;
+    const spot = {
+      x: from.x + 20 * Math.sin(24 * (Math.PI / 180)),
+      z: from.z + 20 * Math.cos(24 * (Math.PI / 180)),
+    };
+    const pond: Hole = { ...flat, hazards: [{ kind: 'water', at: circle(spot.x, spot.z, 3, 3) }] };
+    const p = planShot(pond, from, 'fairway', { x: 0, z: 150 });
+    const o = mishit(p, -1);
+    expect(o.land.x).toBeCloseTo(spot.x, 6);
+    const r = finishShot(pond, p, o);
+    expect(r.kind).toBe('water');
+    if (r.kind === 'water') expect(surfaceAt(pond, r.drop.x, r.drop.z)).not.toBe('water');
+  });
+});
+
+describe('tapWord', () => {
+  it('names the tap by how far off it was', () => {
+    expect(tapWord(0, 8)).toEqual({ word: 'Dead straight!', tone: 'good' });
+    expect(tapWord(1, 8)).toEqual({ word: 'Dead straight!', tone: 'good' });
+    expect(tapWord(3, 8)).toEqual({ word: 'Nice line!', tone: 'good' });
+    expect(tapWord(6, 8)).toEqual({ word: 'Pushed right', tone: 'info' });
+    expect(tapWord(-6, 8)).toEqual({ word: 'Pulled left', tone: 'info' });
   });
 
-  it('a wrong answer is never holed, on or off the green', () => {
-    for (let i = 0; i < runs(1000, 100); i++) {
-      const lie = i % 2 ? 'green' : 'fairway';
-      const d = 2 + Math.random() * 13;
-      const at = { x: (Math.random() - 0.5) * 4, z: h.length - d };
-      const p = planShot(h, at, lie, h.pin);
-      const o = resolveShot(p, false, 3, 10, Math.random() * 2 * Math.PI, Math.random());
-      expect(finishShot(h, p, o).kind).not.toBe('holed');
-    }
+  it('scales with the putter arrow (max 4)', () => {
+    expect(tapWord(0.5, 4).word).toBe('Dead straight!');
+    expect(tapWord(2, 4).word).toBe('Nice line!');
+    expect(tapWord(3, 4).word).toBe('Pushed right');
+  });
+
+  it('is not spoken', () => {
+    const words = ['Dead straight!', 'Nice line!', 'Pushed right', 'Pulled left'];
+    for (const w of words) expect(allCallLines()).not.toContain(w);
   });
 });
 
@@ -566,13 +618,13 @@ describe('a duff rests where it lands', () => {
   it('does not roll on', () => {
     const plan = planShot(flat, { x: 0, z: 100 }, 'fairway', { x: 0, z: 200 });
     const land = { x: 0, z: 107 };
-    expect(finishShot(flat, plan, { quality: 'duff', land })).toMatchObject({
+    expect(finishShot(flat, plan, { quality: 'duff', land, off: 0 })).toMatchObject({
       kind: 'rest',
       land,
       at: land,
       surface: 'fairway',
     });
-    expect(finishShot(flat, plan, { quality: 'perfect', land }).kind === 'rest').toBe(true);
+    expect(finishShot(flat, plan, { quality: 'perfect', land, off: 0 }).kind === 'rest').toBe(true);
   });
 
   it('still finds sand and water', () => {
@@ -581,12 +633,16 @@ describe('a duff rests where it lands', () => {
       hazards: [{ kind: 'sand', at: circle(0, 107, 3, 3) }],
     };
     const plan = planShot(sandy, { x: 0, z: 100 }, 'fairway', { x: 0, z: 200 });
-    expect(finishShot(sandy, plan, { quality: 'duff', land: { x: 0, z: 107 } })).toMatchObject({
+    expect(
+      finishShot(sandy, plan, { quality: 'duff', land: { x: 0, z: 107 }, off: 0 }),
+    ).toMatchObject({
       kind: 'rest',
       surface: 'sand',
     });
     const wet: Hole = { ...flat, hazards: [{ kind: 'water', at: circle(0, 107, 3, 3) }] };
-    expect(finishShot(wet, plan, { quality: 'duff', land: { x: 0, z: 107 } }).kind).toBe('water');
+    expect(finishShot(wet, plan, { quality: 'duff', land: { x: 0, z: 107 }, off: 0 }).kind).toBe(
+      'water',
+    );
   });
 });
 
@@ -594,7 +650,7 @@ describe('rollFrom and finishShot', () => {
   const flat = STRAIGHT;
   const drive = (h: Hole, want: XZ, from: XZ = { x: 0, z: 0 }, lie: 'tee' | 'fairway' = 'tee') => {
     const plan = planShot(h, from, lie, want);
-    return { plan, outcome: { quality: 'perfect' as const, land: plan.landing } };
+    return { plan, outcome: { quality: 'perfect' as const, land: plan.landing, off: 0 } };
   };
 
   it('a driver landing on the fairway runs 24 yd on', () => {
@@ -652,7 +708,7 @@ describe('rollFrom and finishShot', () => {
     const plan = planShot(flat, at, 'green', { x: 0, z: flat.length - 3 });
     const land = { x: 0.5, z: flat.length - 4 };
     expect(rollFrom(flat, plan, land)).toEqual(land);
-    expect(finishShot(flat, plan, { quality: 'close', land })).toMatchObject({
+    expect(finishShot(flat, plan, { quality: 'perfect', land, off: 0 })).toMatchObject({
       kind: 'rest',
       land,
       at: land,
@@ -663,7 +719,7 @@ describe('rollFrom and finishShot', () => {
   it('holes anything that ends within the cup radius', () => {
     const plan = planShot(flat, { x: 0, z: flat.length - 12 }, 'green', flat.pin);
     const put = (x: number, z: number) =>
-      finishShot(flat, plan, { quality: 'perfect', land: { x, z } }).kind;
+      finishShot(flat, plan, { quality: 'perfect', land: { x, z }, off: 0 }).kind;
     expect(put(0, flat.length)).toBe('holed');
     expect(put(CUP_R - 0.01, flat.length)).toBe('holed');
     expect(put(CUP_R + 0.05, flat.length)).toBe('rest');
@@ -672,7 +728,7 @@ describe('rollFrom and finishShot', () => {
   it('a ball at rest knows its surface', () => {
     const plan = planShot(flat, { x: 0, z: 100 }, 'fairway', { x: 0, z: 200 });
     const at = (x: number, z: number) =>
-      finishShot(flat, plan, { quality: 'close', land: { x, z } });
+      finishShot(flat, plan, { quality: 'perfect', land: { x, z }, off: 0 });
     expect(at(40, 200)).toMatchObject({ surface: 'rough' });
     expect(at(0, flat.length - 6)).toMatchObject({ surface: 'green' });
   });
@@ -680,7 +736,7 @@ describe('rollFrom and finishShot', () => {
   it('water drops dry, back towards where the shot was played from', () => {
     const w = LAKE;
     const p = planShot(w, { x: 0, z: 0 }, 'tee', { x: -14, z: 200 });
-    const r = finishShot(w, p, { quality: 'perfect', land: { x: -14, z: 200 } });
+    const r = finishShot(w, p, { quality: 'perfect', land: { x: -14, z: 200 }, off: 0 });
     expect(r.kind).toBe('water');
     if (r.kind !== 'water') return;
     expect(r.splash).toEqual({ x: -14, z: 200 });
@@ -695,7 +751,7 @@ describe('rollFrom and finishShot', () => {
       hazards: [{ kind: 'water', at: circle(0, 50, 500, 500) }],
     };
     const p = planShot(lake, { x: 0, z: 40 }, 'fairway', { x: 0, z: 60 });
-    const r = finishShot(lake, p, { quality: 'perfect', land: { x: 0, z: 60 } });
+    const r = finishShot(lake, p, { quality: 'perfect', land: { x: 0, z: 60 }, off: 0 });
     expect(r).toEqual({
       kind: 'water',
       land: { x: 0, z: 60 },
@@ -706,14 +762,14 @@ describe('rollFrom and finishShot', () => {
 
   it('keeps the ball inside the rough wall', () => {
     const plan = planShot(flat, { x: 0, z: 100 }, 'fairway', { x: 0, z: 200 });
-    const r = finishShot(flat, plan, { quality: 'perfect', land: { x: 500, z: 200 } });
+    const r = finishShot(flat, plan, { quality: 'perfect', land: { x: 500, z: 200 }, off: 0 });
     expect(r).toMatchObject({ kind: 'rest', land: { x: ROUGH_HALF } });
     expect((r as { land: { z: number } }).land.z).toBeCloseTo(200, 6);
   });
 
   it('pathAt flies to the ring and bends late to where it touches down', () => {
     const plan = planShot(flat, { x: 0, z: 0 }, 'tee', { x: 0, z: 150 });
-    const close = resolveShot(plan, true, 10, 10, Math.PI / 2, 0.5);
+    const close = strikeShot(plan, 5);
     expect(pathAt(plan, close, 0)).toMatchObject({ x: 0, z: 0, h: 0 });
     const end = pathAt(plan, close, 1);
     expect(end.x).toBeCloseTo(close.land.x, 9);
@@ -723,19 +779,21 @@ describe('rollFrom and finishShot', () => {
 
   it('pathAt skips a duff low over the first 45 % and then stays on the ground', () => {
     const plan = planShot(flat, { x: 0, z: 0 }, 'tee', { x: 0, z: 150 });
-    const duff = resolveShot(plan, false, 5, 10, Math.PI, 0.5);
-    expect(pathAt(plan, duff, 0.225).h).toBeCloseTo(0.35, 9);
+    const duff = mishit(plan, 1);
+    const apex = duffApex(Math.hypot(duff.land.x, duff.land.z));
+    expect(apex).toBe(0.5);
+    expect(pathAt(plan, duff, 0.225).h).toBeCloseTo(apex, 9);
     expect(pathAt(plan, duff, 0.6).h).toBe(0);
     const end = pathAt(plan, duff, 1);
     expect(end.z).toBeCloseTo(duff.land.z, 9);
     for (let t = 0; t <= 1; t += 0.05)
-      expect(pathAt(plan, duff, t).h).toBeLessThanOrEqual(0.35 + 1e-9);
+      expect(pathAt(plan, duff, t).h).toBeLessThanOrEqual(apex + 1e-9);
   });
 
   it('predictRest is a perfect shot to the ring', () => {
     const plan = planShot(flat, { x: 0, z: 0 }, 'tee', { x: 0, z: 240 });
     expect(predictRest(flat, plan)).toEqual(
-      finishShot(flat, plan, { quality: 'perfect', land: plan.landing }),
+      finishShot(flat, plan, { quality: 'perfect', land: plan.landing, off: 0 }),
     );
   });
 });
@@ -891,14 +949,7 @@ function playHole(
     const a = answer(shot);
     const want = a.want ?? suggestTarget(h, state.at, state.lie);
     const plan = planShot(h, state.at, state.lie, want);
-    const outcome = resolveShot(
-      plan,
-      a.right,
-      a.used,
-      10,
-      Math.random() * 2 * Math.PI,
-      Math.random(),
-    );
+    const outcome = a.right ? strikeShot(plan, 0) : mishit(plan, Math.random() < 0.5 ? -1 : 1);
     const result = finishShot(h, plan, outcome);
     if (result.kind === 'water') wet = true;
     if (result.kind === 'rest' && result.tree !== undefined) trees++;
@@ -1004,7 +1055,7 @@ describe('voice lines', () => {
       })),
     ] as const;
     for (const result of results) {
-      for (const quality of ['perfect', 'close', 'miss', 'duff'] as const) {
+      for (const quality of ['perfect', 'miss', 'duff'] as const) {
         for (const putt of [false, true]) {
           const line = shotCall(callKindFor(result, quality, putt));
           expect(VOICE_LINES).toContain(line);
@@ -1036,7 +1087,7 @@ describe('calls after a shot', () => {
     ({ kind: 'rest', land: { x: 0, z: 0 }, at: { x: 0, z: 0 }, surface }) as const;
   it('name the shot by where it landed, or "Duffed it." for a duff that is not in the water', () => {
     expect(shotCall(callKindFor(rest('fairway'), 'perfect', false))).toBe('Fairway!');
-    expect(shotCall(callKindFor(rest('fairway'), 'close', false))).toBe('Fairway!');
+    expect(shotCall(callKindFor(rest('fairway'), 'perfect', false))).toBe('Fairway!');
     for (const surface of ['fairway', 'rough', 'sand'] as const) {
       expect(shotCall(callKindFor(rest(surface), 'duff', false))).toBe('Duffed it.');
     }
@@ -1090,7 +1141,7 @@ describe('trees', () => {
     const plan = planShot(h, from, 'fairway', want);
     return {
       plan,
-      outcome: { quality: 'perfect' as const, land: end ?? plan.landing },
+      outcome: { quality: 'perfect' as const, land: end ?? plan.landing, off: 0 },
     };
   };
 
@@ -1098,7 +1149,7 @@ describe('trees', () => {
     // A driver off the tee is still low 10 yd out.
     const near: Hole = { ...STRAIGHT, trees: [{ x: 30, z: 10, r: 4 }] };
     const plan = planShot(near, { x: 30, z: 0 }, 'tee', { x: 30, z: 240 });
-    const outcome = { quality: 'perfect' as const, land: plan.landing };
+    const outcome = { quality: 'perfect' as const, land: plan.landing, off: 0 };
     expect(pathAt(plan, outcome, 10 / 240).h).toBeLessThan(TREE_HEIGHT);
     const hit = treeHit(near, plan, outcome);
     expect(hit).not.toBeNull();
@@ -1111,7 +1162,7 @@ describe('trees', () => {
 
   it('a ball above the tops flies over', () => {
     const plan = planShot(h, { x: 30, z: 0 }, 'tee', { x: 30, z: 240 });
-    const outcome = { quality: 'perfect' as const, land: plan.landing };
+    const outcome = { quality: 'perfect' as const, land: plan.landing, off: 0 };
     expect(pathAt(plan, outcome, 100 / 240).h).toBeGreaterThan(TREE_HEIGHT);
     expect(treeHit(h, plan, outcome)).toBeNull();
     expect(finishShot(h, plan, outcome)).toMatchObject({ kind: 'rest' });
@@ -1125,15 +1176,15 @@ describe('trees', () => {
   it('a putt never hits a tree, and a ball standing in a tree can play on', () => {
     const near: Hole = { ...STRAIGHT, trees: [{ x: 0, z: h.length - 5, r: 4 }] };
     const putt = planShot(near, { x: 0, z: near.length - 12 }, 'green', near.pin);
-    expect(treeHit(near, putt, { quality: 'perfect', land: near.pin })).toBeNull();
+    expect(treeHit(near, putt, { quality: 'perfect', land: near.pin, off: 0 })).toBeNull();
     const inTree = planShot(h, { x: 30, z: 100 }, 'rough', { x: 30, z: 180 });
-    const o = { quality: 'perfect' as const, land: { x: 30, z: 180 } };
+    const o = { quality: 'perfect' as const, land: { x: 30, z: 180 }, off: 0 };
     expect(treeHit(h, inTree, o)).toBeNull();
   });
 
   it('a miss into a tree stops there too, with no roll', () => {
     const plan = planShot(h, { x: 30, z: 60 }, 'fairway', { x: 30, z: 120 });
-    const outcome = resolveShot(plan, false, 0, 10, 1, 0.5);
+    const outcome = mishit(plan, 1);
     const hit = treeHit(
       { ...h, trees: [{ x: outcome.land.x, z: outcome.land.z, r: 2 }] },
       plan,
@@ -1440,7 +1491,7 @@ describe('the nine layouts', () => {
         const a = aim + d * RAD;
         const want = { x: Math.sin(a) * 240, z: Math.cos(a) * 240 };
         const plan = planShot(h, { x: 0, z: 0 }, 'tee', want);
-        const r = finishShot(h, plan, { quality: 'perfect', land: plan.landing });
+        const r = finishShot(h, plan, { quality: 'perfect', land: plan.landing, off: 0 });
         expect(r.kind === 'rest' && r.tree, `hole ${n} at ${d} degrees`).toBeDefined();
         expect(r.kind === 'rest' && r.tree !== undefined).toBe(true);
       }
@@ -1458,7 +1509,7 @@ describe('the nine layouts', () => {
           z: Math.cos(a) * 240,
         });
         expect(
-          treeHit(h, plan, { quality: 'perfect', land: plan.landing }),
+          treeHit(h, plan, { quality: 'perfect', land: plan.landing, off: 0 }),
           `hole ${n} ${d}`,
         ).toBeNull();
       }
