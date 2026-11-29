@@ -146,8 +146,8 @@ export function devHoleState(h: Hole): HoleState {
       break;
     }
     case 'rough':
-      // 6 yd outside the left edge of the fairway there (25 yd off the line when it has none).
-      state.at = linePoint(h, pinS - 20, (fairwayEdges(h, pinS - 20)?.[1] ?? 19) + 6);
+      // 6 yd outside the left edge of the fairway there, and at least 25 yd off the line.
+      state.at = linePoint(h, pinS - 20, Math.max(25, (fairwayEdges(h, pinS - 20)?.[1] ?? 0) + 6));
       state.lie = 'rough';
       break;
     case 'water': {
