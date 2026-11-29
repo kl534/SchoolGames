@@ -27,6 +27,11 @@ export interface GfxSettings {
   treeLeafCards: number;
   /** Share of scenery trees and bushes kept (gameplay trees always are). */
   sceneryShare: number;
+  /**
+   * How the scenery and woods trees are drawn: 'cards' is three crossed baked pictures of a whole
+   * tree (6 triangles, no bark, no sway), 'full' the real leaf cards and bark.
+   */
+  farTrees: 'cards' | 'full';
   /** Close grass blades around the ball. */
   blades: number;
   /** Tall fescue clumps per hole. */
@@ -50,6 +55,7 @@ export const GFX_SETTINGS: Record<Gfx, GfxSettings> = {
     water: 'env',
     treeLeafCards: 180,
     sceneryShare: 0.5,
+    farTrees: 'cards',
     blades: 0,
     tufts: 600,
     gallery: 0,
@@ -68,6 +74,7 @@ export const GFX_SETTINGS: Record<Gfx, GfxSettings> = {
     water: 'env',
     treeLeafCards: 340,
     sceneryShare: 0.8,
+    farTrees: 'cards',
     blades: 15000,
     tufts: 1500,
     gallery: 14,
@@ -86,6 +93,7 @@ export const GFX_SETTINGS: Record<Gfx, GfxSettings> = {
     water: 'mirror',
     treeLeafCards: 520,
     sceneryShare: 1,
+    farTrees: 'full',
     blades: 40000,
     tufts: 3000,
     gallery: 24,

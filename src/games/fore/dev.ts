@@ -26,6 +26,9 @@
  *   is +z, screen-left +x), and freezes the game on the intro like `introAt`.
  * - `?gfx=low|medium|high` forces the picture quality tier (and stops it adapting or being saved).
  *   Headless browsers run on a software renderer, so every shot passes it.
+ * - `?trees=cards|full` forces how the scenery and woods trees are drawn at any tier (cards are
+ *   baked crossed pictures), to compare the two by eye.
+ * - `?impostors=atlas` shows the baked tree pictures full screen on grey, over the game.
  * - `?shadows=off` turns the real shadow map off and brings back the round blobs under the people.
  * - `?holes=ok` plays every hole instantly, so the results can be seen at once.
  * - `?swing=<seconds>` freezes the golfer that many seconds into the swing for the club in play
@@ -51,6 +54,8 @@ import {
 } from './shot';
 import { fairwayEdges, HOLES, inShape, lineFrame, linePoint, surfaceAt, type Hole } from './course';
 import { startHole, type HoleState } from './rules';
+import type { WebGLRenderer } from 'three';
+import type { ImpostorAtlas } from './impostor';
 import type { Gfx } from './quality';
 
 const params = () => new URLSearchParams(location.search);
@@ -299,7 +304,42 @@ export function devGfx(): Gfx | null {
   return gfx === 'low' || gfx === 'medium' || gfx === 'high' ? gfx : null;
 }
 
+/** How the far trees are drawn when the address forces it (`?trees=cards|full`), else null. */
+export function devTrees(): 'cards' | 'full' | null {
+  if (!import.meta.env.DEV) return null;
+  const trees = params().get('trees');
+  return trees === 'cards' || trees === 'full' ? trees : null;
+}
+
+/** True when the address shows the baked tree pictures full screen (`?impostors=atlas`). */
+export function devImpostorAtlas(): boolean {
+  return import.meta.env.DEV && params().get('impostors') === 'atlas';
+}
+
 /** Whether the gallery claps for ever (to check the clapping pose). */
 export function devClap(): boolean {
   return import.meta.env.DEV && params().get('clap') === '1';
+}
+
+/** Shows the baked tree pictures full screen on grey, over the game (browser only). */
+export function showAtlas(atlas: ImpostorAtlas, renderer: WebGLRenderer): void {
+  const read = atlas.pixels?.(renderer);
+  if (!read) return;
+  const { data, size } = read;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  // The pixels come bottom row first.
+  const image = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    image.data.set(data.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
+  }
+  ctx.putImageData(image, 0, 0);
+  const wrap = document.createElement('div');
+  wrap.style.cssText =
+    'position:fixed;inset:0;z-index:100;background:#888;display:flex;align-items:center;justify-content:center';
+  canvas.style.cssText = 'height:100%;max-width:100%;object-fit:contain';
+  wrap.append(canvas);
+  document.body.append(wrap);
 }

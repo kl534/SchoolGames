@@ -43,13 +43,25 @@ export const CROWN_COLOURS: Record<Species, number> = {
 /** Birch crowns are narrow: the crown radius asked for is scaled by this. */
 const WIDTH: Record<Species, number> = { pine: 1, oak: 1, birch: 0.6 };
 /** The leaf picture's colour is multiplied by this (white keeps the photo as it is). */
-const LEAF_TINT: Record<Species, number> = { pine: 0xd9ead5, oak: 0xe9f5d2, birch: 0xf6ffc4 };
+export const LEAF_TINT: Record<Species, number> = {
+  pine: 0xd9ead5,
+  oak: 0xe9f5d2,
+  birch: 0xf6ffc4,
+};
 /** Trunk and branch colour when the bark picture is missing, and the birch's tint with it. */
-const BARK_PLAIN: Record<Species, number> = { pine: 0x5a3d24, oak: 0x6b4a2b, birch: 0xd8d4c8 };
-const BARK_TINT: Record<Species, number> = { pine: 0xd8c8b8, oak: 0xffffff, birch: 0xdcd6c8 };
+export const BARK_PLAIN: Record<Species, number> = {
+  pine: 0x5a3d24,
+  oak: 0x6b4a2b,
+  birch: 0xd8d4c8,
+};
+export const BARK_TINT: Record<Species, number> = {
+  pine: 0xd8c8b8,
+  oak: 0xffffff,
+  birch: 0xdcd6c8,
+};
 /** Yards of trunk one bark tile covers. */
 const BARK_TILE = 1.6;
-const VARIANTS = 3;
+export const VARIANTS = 3;
 const LEAF_SWAY = 0.04;
 
 export interface TreeBounds {
@@ -97,10 +109,53 @@ export interface TreeLayer {
 }
 
 /** A repeatable 0..1 from a position, to vary the shade of each tree without a generator. */
-const hash01 = (x: number, z: number) => {
+export const hash01 = (x: number, z: number) => {
   const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
   return s - Math.floor(s);
 };
+/** Which of a species' three seeded shapes a tree is. */
+export const variantOf = (t: { x: number; z: number }): 0 | 1 | 2 =>
+  (Math.floor(hash01(t.z, t.x) * VARIANTS) % VARIANTS) as 0 | 1 | 2;
+/** The shade of a tree, 0.92 to 1.08, from where it stands. */
+export const tintOf = (t: { x: number; z: number }) => 0.92 + 0.16 * hash01(t.x, t.z);
+
+/** A card is lit by its crown-outward normal from both sides: do not flip it on the back face. */
+export const keepCardNormals = (shader: WebGLProgramParametersWithUniforms) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <normal_fragment_begin>',
+    ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''),
+  );
+};
+
+/** One flat blob shadow under each tree that wants one (low tier). Null when none does. */
+export function blobShadows(
+  list: readonly TreePlacement[],
+): { mesh: InstancedMesh; geometry: BufferGeometry; material: Material } | null {
+  const blobs = list.filter((t) => t.blob !== false && t.species !== 'bush');
+  if (blobs.length === 0) return null;
+  const dummy = new Object3D();
+  const geometry = new CircleGeometry(1, 14).rotateX(-Math.PI / 2);
+  const material = new MeshBasicMaterial({
+    color: 0x000000,
+    transparent: true,
+    opacity: 0.25,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const mesh = new InstancedMesh(geometry, material, blobs.length);
+  // The sun is high in the north-east, so they lean towards -x and +z.
+  blobs.forEach((t, i) => {
+    dummy.position.set(t.x - t.height * 0.2, (t.y ?? 0) + 0.05, t.z + t.height * 0.17);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(t.r * 1.15, 1, t.r * 1.0);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+  });
+  mesh.frustumCulled = false;
+  return { mesh, geometry, material };
+}
 
 // ---------- Geometry ----------
 
@@ -215,7 +270,7 @@ export function leafGeometry(
 }
 
 /** Lighter at the top and out at the edge, darker low and deep inside the crown. */
-const crownShade = (species: Species) => (c: Card) => {
+export const crownShade = (species: Species) => (c: Card) => {
   const { height, radius } = TREE_BOUNDS[species];
   const up = Math.min(Math.max(c.at[1] / height, 0), 1);
   const out = Math.min(Math.hypot(c.at[0], c.at[2]) / radius, 1);
@@ -241,7 +296,7 @@ const bushShade = (c: Card) => {
 };
 
 /** A soft round blob of leaves: the stand-in for a leaf picture that did not load. */
-function blobTexture(): DataTexture {
+export function blobTexture(): DataTexture {
   const size = 64;
   const data = new Uint8Array(size * size * 4);
   const rand = seededRandom(3);
@@ -298,14 +353,7 @@ export function buildTreeLayer(
       roughness: 0.8,
       metalness: 0,
     });
-    // A card is lit by its crown-outward normal from both sides: do not flip it on the back face.
-    const fix = (shader: WebGLProgramParametersWithUniforms) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <normal_fragment_begin>',
-        ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''),
-      );
-    };
-    m.onBeforeCompile = fix;
+    m.onBeforeCompile = keepCardNormals;
     m.customProgramCacheKey = () => 'fore-leaf';
     if (look.settings.post || look.settings.shadows !== 'none') {
       swayMaterial(
@@ -355,8 +403,6 @@ export function buildTreeLayer(
     mesh.castShadow = mesh.receiveShadow = look.shadows;
     object.add(mesh);
   };
-  const variantOf = (t: TreePlacement) => Math.floor(hash01(t.z, t.x) * VARIANTS) % VARIANTS;
-  const tintOf = (t: TreePlacement) => 0.92 + 0.16 * hash01(t.x, t.z);
 
   for (const species of Object.keys(TREE_BOUNDS) as Species[]) {
     const ofSpecies = list.filter((t) => t.species === species);
@@ -402,31 +448,12 @@ export function buildTreeLayer(
     );
   }
 
-  // Blob shadows: the sun is high in the north-east, so they lean towards -x and +z.
-  const blobs = look.shadows ? [] : list.filter((t) => t.blob !== false && t.species !== 'bush');
-  if (blobs.length > 0) {
-    const geometry = new CircleGeometry(1, 14).rotateX(-Math.PI / 2);
-    const material = new MeshBasicMaterial({
-      color: 0x000000,
-      transparent: true,
-      opacity: 0.25,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    });
-    geometries.push(geometry);
-    materials.push(material);
-    const mesh = new InstancedMesh(geometry, material, blobs.length);
-    blobs.forEach((t, i) => {
-      dummy.position.set(t.x - t.height * 0.2, (t.y ?? 0) + 0.05, t.z + t.height * 0.17);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(t.r * 1.15, 1, t.r * 1.0);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-    });
-    mesh.frustumCulled = false;
-    object.add(mesh);
+  // Blob shadows, only where there is no shadow map.
+  const blob = look.shadows ? null : blobShadows(list);
+  if (blob) {
+    geometries.push(blob.geometry);
+    materials.push(blob.material);
+    object.add(blob.mesh);
   }
 
   return {
