@@ -26,8 +26,8 @@ const SHAFT_HALF = 0.225;
 const HEAD_HALF = 0.65;
 const OUTLINE_GROW = 0.08;
 const LINE_HALF = 0.05;
-/** Rides this far above the ground, yards. */
-const LIFT = 0.04;
+/** Rides this far above the ground, yards (the green's crown is meshed a little coarser than `groundY`). */
+const LIFT = 0.12;
 const SEGMENTS = 12;
 const HEAD_SEGMENTS = 2;
 

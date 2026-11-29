@@ -949,9 +949,7 @@ function playHole(
     const a = answer(shot);
     const want = a.want ?? suggestTarget(h, state.at, state.lie);
     const plan = planShot(h, state.at, state.lie, want);
-    const outcome = a.right
-      ? strikeShot(plan, (Math.random() - 0.5) * 16)
-      : mishit(plan, Math.random() < 0.5 ? -1 : 1);
+    const outcome = a.right ? strikeShot(plan, 0) : mishit(plan, Math.random() < 0.5 ? -1 : 1);
     const result = finishShot(h, plan, outcome);
     if (result.kind === 'water') wet = true;
     if (result.kind === 'rest' && result.tree !== undefined) trees++;
