@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOLES, surfaceAt, centreX, type Hole } from '../src/games/fore/course';
+import { HOLES, surfaceAt, offLine, type Hole } from '../src/games/fore/course';
 import {
   bladeSpots,
   BLADE_RANGE,
@@ -124,7 +124,7 @@ describe('tree layer', () => {
   });
 });
 
-const centreOff = (h: Hole, x: number, z: number) => Math.abs(x - centreX(h, z));
+const centreOff = (h: Hole, x: number, z: number) => offLine(h, x, z);
 
 describe('grass', () => {
   it('puts blades only where the ground is rough, near the ball', () => {

@@ -1,10 +1,19 @@
 /**
  * Where the trees, bushes, rocks and flowers around a hole go, and where its cart path runs. Pure:
- * no DOM, no three.js. Seeded by the hole's length and bend, so a hole always looks the same.
+ * no DOM, no three.js. Seeded by the hole's length and pin, so a hole always looks the same.
  * Gameplay trees (`Hole.trees`) are not here; `hole.ts` draws those from `Hole.trees`.
  */
 import { seededRandom, type Random } from '../../shared/random';
-import { centreX, GREEN_R, HOLES, inEllipse, type Hole } from './course';
+import {
+  grown,
+  HOLES,
+  inShape,
+  lineFrame,
+  linePoint,
+  offLine,
+  pathLength,
+  type Hole,
+} from './course';
 
 export type Species = 'pine' | 'oak' | 'birch';
 
@@ -70,7 +79,7 @@ export interface ClubhouseSite {
 export function clubhouseSite(h: Hole): ClubhouseSite | null {
   const i = HOLES.indexOf(h);
   if (i === 0) return { x: -85, z: -25, yaw: 0 };
-  if (i === HOLES.length - 1) return { x: 0, z: h.length + 90, yaw: Math.PI / 2 };
+  if (i === HOLES.length - 1) return { x: h.green.x, z: h.green.z + 90, yaw: Math.PI / 2 };
   return null;
 }
 
@@ -80,6 +89,7 @@ const range = (rand: Random, a: number, b: number) => a + (b - a) * rand();
 
 export function sceneryTrees(rand: Random, h: Hole, groveSide: -1 | 1): SceneryTree[] {
   const trees: SceneryTree[] = [];
+  const end = pathLength(h);
   const add = (x: number, z: number) => {
     const u = rand();
     const species: Species = u < 0.45 ? 'pine' : u < 0.8 ? 'oak' : 'birch';
@@ -97,30 +107,37 @@ export function sceneryTrees(rand: Random, h: Hole, groveSide: -1 | 1): SceneryT
   // Tree lines on both sides, three rows deep, with clearings where the hills show through.
   for (const side of [-1, 1]) {
     const clearings: [number, number][] = [];
-    for (let z = range(rand, 120, 200) - 40; z < h.length + 60; z += range(rand, 120, 200)) {
-      clearings.push([z, z + range(rand, 25, 45)]);
+    for (let s = range(rand, 120, 200) - 40; s < end + 60; s += range(rand, 120, 200)) {
+      clearings.push([s, s + range(rand, 25, 45)]);
     }
     for (let row = 0; row < 2; row++) {
       const base = 64 + row * 24;
-      let z = -40 + rand() * 4;
-      while (z < h.length + 60) {
-        const clearing = clearings.find(([a, b]) => z >= a && z <= b);
+      let s = -40 + rand() * 4;
+      while (s < end + 60) {
+        const clearing = clearings.find(([a, b]) => s >= a && s <= b);
         if (clearing) {
-          z = clearing[1] + 1;
+          s = clearing[1] + 1;
           continue;
         }
         const off = Math.min(base + range(rand, -2, 8), 128);
-        add(centreX(h, z) + side * off, z);
-        z += range(rand, 9, 15);
+        const p = linePoint(h, s, side * off);
+        add(p.x, p.z);
+        s += range(rand, 9, 15);
       }
     }
   }
   // Behind the tee, and a grove behind the green that is thickest on one side.
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 12; i++) add(side * range(rand, LINE_CLEAR, 100), range(rand, -60, -22));
+    for (let i = 0; i < 12; i++) {
+      const off = range(rand, LINE_CLEAR, 100);
+      const p = linePoint(h, range(rand, -60, -22), side * off);
+      add(p.x, p.z);
+    }
     const count = side === groveSide ? 34 : 12;
     for (let i = 0; i < count; i++) {
-      add(side * range(rand, LINE_CLEAR, 90), h.length + range(rand, 26, 90));
+      const off = range(rand, LINE_CLEAR, 90);
+      const p = linePoint(h, end + range(rand, 26, 90), side * off);
+      add(p.x, p.z);
     }
   }
   if (trees.length <= MAX_TREES) return trees;
@@ -133,8 +150,9 @@ export function sceneryTrees(rand: Random, h: Hole, groveSide: -1 | 1): SceneryT
  * the line, and two more rows beyond the green. Its own seed, so it leaves the other placements be.
  */
 export function sceneryWoods(h: Hole): SceneryTree[] {
-  const rand = seededRandom(Math.round(h.length * 53 + h.bend * 211 + 99));
+  const rand = seededRandom(Math.round(h.length * 53 + h.pin.x * 211 + 99));
   const woods: SceneryTree[] = [];
+  const end = pathLength(h);
   const add = (x: number, z: number) => {
     const u = rand();
     const scale = range(rand, 0.9, 1.2);
@@ -151,16 +169,18 @@ export function sceneryWoods(h: Hole): SceneryTree[] {
   for (const side of [-1, 1]) {
     for (let row = 0; row < 2; row++) {
       const base = WOODS_FROM + row * 30 + range(rand, 0, 12);
-      for (let z = -40 + row * 4; z < h.length + 60; z += range(rand, 7, 10)) {
+      for (let s = -40 + row * 4; s < end + 60; s += range(rand, 7, 10)) {
         const off = Math.min(base + range(rand, -6, 10), WOODS_TO);
-        add(centreX(h, z) + side * off, z);
+        const p = linePoint(h, s, side * off);
+        add(p.x, p.z);
       }
     }
   }
   for (let row = 0; row < 2; row++) {
-    const base = h.length + WOODS_FROM + row * 30;
+    const base = end + WOODS_FROM + row * 30;
     for (let x = -WOODS_TO; x <= WOODS_TO; x += range(rand, 7, 10)) {
-      add(x, base + range(rand, -6, 10));
+      const p = linePoint(h, base + range(rand, -6, 10), x);
+      add(p.x, p.z);
     }
   }
   return woods;
@@ -174,12 +194,11 @@ export function cartPath(h: Hole, side: -1 | 1): { x: number; z: number }[][] {
     if (run.length > 1) runs.push(run);
     run = [];
   };
-  for (let z = 0; z <= h.length; z += 5) {
-    const p = { x: centreX(h, z) + side * PATH_OFF, z };
+  for (let s = 0; s <= pathLength(h); s += 5) {
+    const p = linePoint(h, s, side * PATH_OFF);
     const blocked =
-      h.hazards.some((hz) =>
-        inEllipse({ ...hz.at, rx: hz.at.rx + 1.5, rz: hz.at.rz + 1.5 }, p.x, p.z),
-      ) || h.trees.some((tr) => Math.hypot(p.x - tr.x, p.z - tr.z) < tr.r + 2.5);
+      h.hazards.some((hz) => inShape(grown(hz.at, 1.5), p.x, p.z)) ||
+      h.trees.some((tr) => Math.hypot(p.x - tr.x, p.z - tr.z) < tr.r + 2.5);
     if (blocked) flush();
     else run.push(p);
   }
@@ -188,36 +207,37 @@ export function cartPath(h: Hole, side: -1 | 1): { x: number; z: number }[][] {
 }
 
 export function placeScenery(h: Hole): Scenery {
-  const rand = seededRandom(Math.round(h.length * 31 + h.bend * 977 + 12345));
+  const rand = seededRandom(Math.round(h.length * 31 + h.pin.x * 977 + 12345));
   const groveSide: -1 | 1 = rand() < 0.5 ? -1 : 1;
   const trees = sceneryTrees(rand, h, groveSide);
   const woods = sceneryWoods(h);
 
-  const onPath = (x: number, z: number) =>
-    z >= -3 &&
-    z <= h.length + 3 &&
-    Math.abs(x - centreX(h, z) - groveSide * PATH_OFF) < PATH_WIDTH / 2 + 2;
+  const onPath = (x: number, z: number) => {
+    const f = lineFrame(h, x, z);
+    return (
+      f.s >= -3 &&
+      f.s <= pathLength(h) + 3 &&
+      Math.abs(f.off - groveSide * PATH_OFF) < PATH_WIDTH / 2 + 2
+    );
+  };
   // A low thing is not on a hazard (with 2 yd room), a gameplay tree, the path or the green.
   const clear = (x: number, z: number, r: number) =>
-    !h.hazards.some((hz) =>
-      inEllipse({ ...hz.at, rx: hz.at.rx + 2 + r, rz: hz.at.rz + 2 + r }, x, z),
-    ) &&
+    !h.hazards.some((hz) => inShape(grown(hz.at, 2 + r), x, z)) &&
     !h.trees.some((tr) => Math.hypot(x - tr.x, z - tr.z) < tr.r + r + 2) &&
     !onPath(x, z) &&
-    Math.hypot(x - h.pin.x, z - h.pin.z) > GREEN_R + 4;
+    !inShape(grown(h.green, 4), x, z);
 
   const bushes: Bush[] = [];
   const target = 90 + Math.floor(rand() * 60);
   for (let tries = 0; bushes.length < target && tries < 400; tries++) {
     const side = rand() < 0.5 ? -1 : 1;
-    const z = range(rand, -10, h.length + 20);
-    const cx = centreX(h, z) + side * range(rand, 27, 52);
+    const centre = linePoint(h, range(rand, -10, pathLength(h) + 20), side * range(rand, 27, 52));
     const n = 3 + Math.floor(rand() * 3);
     for (let i = 0; i < n && bushes.length < 200; i++) {
-      const x = cx + range(rand, -2.5, 2.5);
-      const bz = z + range(rand, -2.5, 2.5);
+      const x = centre.x + range(rand, -2.5, 2.5);
+      const bz = centre.z + range(rand, -2.5, 2.5);
       const r = range(rand, 0.5, 1.2);
-      const off = Math.abs(x - centreX(h, bz));
+      const off = offLine(h, x, bz);
       if (off >= LOW_MIN_OFF + 0.5 && off <= LOW_MAX_OFF && clear(x, bz, r)) {
         bushes.push({ x, z: bz, r });
       }
@@ -228,8 +248,7 @@ export function placeScenery(h: Hole): Scenery {
   const rockCount = 4 + Math.floor(rand() * 5);
   for (let tries = 0; rocks.length < rockCount && tries < 200; tries++) {
     const side = rand() < 0.5 ? -1 : 1;
-    const z = range(rand, 10, h.length + 10);
-    const x = centreX(h, z) + side * range(rand, 24, 56);
+    const { x, z } = linePoint(h, range(rand, 10, pathLength(h) + 10), side * range(rand, 24, 56));
     const r = range(rand, 0.3, 0.9);
     if (clear(x, z, r)) rocks.push({ x, z, r, yaw: rand() * Math.PI * 2 });
   }
@@ -240,8 +259,10 @@ export function placeScenery(h: Hole): Scenery {
     const side = rand() < 0.5 ? -1 : 1;
     // The first two patches sit around the tee box, the rest in the rough.
     const atTee = made < 2;
-    const z = atTee ? range(rand, -4, 6) : range(rand, 0, h.length);
-    const x = atTee ? side * range(rand, 6.5, 11) : centreX(h, z) + side * range(rand, 30, 55);
+    const spot = atTee
+      ? { z: range(rand, -4, 6), x: side * range(rand, 6.5, 11) }
+      : linePoint(h, range(rand, 0, pathLength(h)), side * range(rand, 30, 55));
+    const { x, z } = spot;
     if (!clear(x, z, 2)) continue;
     made++;
     const colour = FLOWER_COLOURS[Math.floor(rand() * FLOWER_COLOURS.length)];

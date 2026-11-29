@@ -3,9 +3,19 @@
  * rough rises into mounds away from the line, bunkers are dished and ponds sit below their banks.
  * Pure: no DOM, no three.js.
  */
-import { centreX, HOLES, type Ellipse, type Hole } from './course';
+import {
+  CROWN_SLOPE,
+  GREEN_DOME,
+  GREEN_RISE,
+  HOLES,
+  lineFrame,
+  pathLength,
+  shapeQ,
+  type Hole,
+  type Shape,
+} from './course';
 
-/** Yards off centreX(h, z) that stay flat (the ball is clamped at ROUGH_HALF = 60). */
+/** Yards off the centre line that stay flat (the ball is clamped at ROUGH_HALF = 60). */
 export const FLAT_HALF = 62;
 /** Full mound height is reached here. */
 export const RISE_TO = 110;
@@ -47,20 +57,24 @@ const smoothstep = (a: number, b: number, x: number) => {
 /** The seed of a hole's mounds: its place in the course (any distinct number would do). */
 export function holeSeed(h: Hole): number {
   const i = HOLES.indexOf(h);
-  return i >= 0 ? i + 1 : Math.round(h.length * 13 + h.bend * 101 + 3);
+  return i >= 0 ? i + 1 : Math.round(h.length * 13 + h.pin.x * 101 + 3);
 }
 
 /** Off-line distance for the mounds: grows behind the tee and past the green so those end flat. */
-function offLine(h: Hole, x: number, z: number): number {
-  let d = Math.abs(x - centreX(h, z));
-  if (z < 0) d = Math.max(d, -z - 30);
-  else if (z > h.length) d = Math.max(d, z - h.length - 45);
+function moundOff(h: Hole, x: number, z: number): number {
+  const f = lineFrame(h, x, z);
+  let d = Math.abs(f.off);
+  if (f.s < 0) d = Math.max(d, -f.s - 30);
+  else {
+    const end = pathLength(h);
+    if (f.s > end) d = Math.max(d, f.s - end - 45);
+  }
   return d;
 }
 
 /** The mounds alone (0 inside FLAT_HALF), 0..MOUND_MAX. */
 export function moundY(h: Hole, x: number, z: number): number {
-  const r = smoothstep(FLAT_HALF, RISE_TO, offLine(h, x, z));
+  const r = smoothstep(FLAT_HALF, RISE_TO, moundOff(h, x, z));
   if (r <= 0) return 0;
   const seed = holeSeed(h);
   const m =
@@ -68,30 +82,50 @@ export function moundY(h: Hole, x: number, z: number): number {
   return r * MOUND_MAX * m;
 }
 
-/** Normalised radius of (x, z) in an ellipse: below 1 is inside. */
-export function ellipseQ(e: Ellipse, x: number, z: number): number {
-  return Math.hypot((x - e.x) / e.rx, (z - e.z) / e.rz);
-}
-
-/** About how many yards (x, z) is outside the ellipse's edge (0 inside): (q - 1) over the slope of q. */
-export function outsideBy(e: Ellipse, x: number, z: number): number {
-  const q = ellipseQ(e, x, z);
+/** About how many yards (x, z) is outside the shape's edge (0 inside): (q - 1) / q of the way out. */
+export function outsideBy(sh: Shape, x: number, z: number): number {
+  const q = shapeQ(sh, x, z);
   if (q <= 1) return 0;
-  const dx = (x - e.x) / (e.rx * e.rx);
-  const dz = (z - e.z) / (e.rz * e.rz);
-  return ((q - 1) * q) / Math.hypot(dx, dz);
+  return ((q - 1) / q) * Math.hypot(x - sh.x, z - sh.z);
 }
 
-/** The height of the ground at (x, z): 0 in play, mounds in the rough, dished bunkers and ponds. */
+/** Width of the slope from the top of a tee box down to the grass, yards. */
+export const TEE_SLOPE = 1.5;
+
+/** Height of the tee box and its slope at (x, z). */
+function teeY(h: Hole, x: number, z: number): number {
+  const t = h.tee;
+  if (t.height <= 0) return 0;
+  const f = lineFrame(h, x, z);
+  const along = f.s;
+  const across = f.off;
+  const dAlong = Math.max(-t.back - along, along - (t.d - t.back), 0);
+  const dAcross = Math.max(Math.abs(across) - t.w / 2, 0);
+  const out = Math.hypot(dAlong, dAcross);
+  return t.height * Math.max(0, 1 - out / TEE_SLOPE);
+}
+
+/** The height of a green's crown (0 outside its slope), looks only. */
+function crownY(h: Hole, x: number, z: number): number {
+  if (GREEN_RISE <= 0 && GREEN_DOME <= 0) return 0;
+  const q = shapeQ(h.green, x, z);
+  if (q <= 1) return GREEN_RISE + GREEN_DOME * (1 - q * q);
+  const out = outsideBy(h.green, x, z);
+  if (out >= CROWN_SLOPE) return 0;
+  const t = out / CROWN_SLOPE;
+  return GREEN_RISE * (1 - t * t * (3 - 2 * t));
+}
+
+/** The height of the ground at (x, z): 0 in play, the tee box and green crown, mounds, dishes. */
 export function groundY(h: Hole, x: number, z: number): number {
-  let y = moundY(h, x, z);
+  let y = Math.max(moundY(h, x, z), teeY(h, x, z), crownY(h, x, z));
   for (const hz of h.hazards) {
     if (hz.kind === 'sand') {
-      const q = ellipseQ(hz.at, x, z);
+      const q = shapeQ(hz.at, x, z);
       if (q < 1) y = Math.min(y, -BUNKER_DEPTH * (1 - q * q));
     } else {
       const out = outsideBy(hz.at, x, z);
-      if (ellipseQ(hz.at, x, z) < 1) y = Math.min(y, -POND_DEPTH);
+      if (shapeQ(hz.at, x, z) < 1) y = Math.min(y, -POND_DEPTH);
       else if (out < SHORE) y = Math.min(y, -POND_DEPTH * (1 - out / SHORE));
     }
   }

@@ -17,7 +17,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seededRandom } from '../../shared/random';
-import { centreX, GREEN_R, inEllipse, surfaceAt, type Hole } from './course';
+import { grown, inShape, linePoint, lineFrame, pathLength, surfaceAt, type Hole } from './course';
 import { clubhouseSite, CLUBHOUSE_CLEAR, PATH_OFF } from './scenery';
 import { groundY } from './terrain';
 
@@ -41,7 +41,7 @@ export interface Spot {
 
 /** True when a hazard (a little inflated) or the tee box or the cart path is at (x, z). */
 const busy = (h: Hole, x: number, z: number, room: number) =>
-  h.hazards.some((hz) => inEllipse({ ...hz.at, rx: hz.at.rx + room, rz: hz.at.rz + room }, x, z));
+  h.hazards.some((hz) => inShape(grown(hz.at, room), x, z));
 
 /**
  * Up to `count` blade spots on the rough within `BLADE_RANGE` of `at`: not on a hazard, the tee box,
@@ -66,11 +66,10 @@ export function bladeSpots(
     if (surfaceAt(h, x, z) !== 'rough') continue;
     if (busy(h, x, z, 2)) continue;
     if (Math.abs(x) < 5 && z > -6 && z < 6) continue;
-    if (Math.hypot(x - h.pin.x, z - h.pin.z) < GREEN_R + 6) continue;
-    if (z >= -3 && z <= h.length + 3) {
-      const off = Math.abs(x - centreX(h, z));
-      if (Math.abs(off - PATH_OFF) < 1.4) continue;
-    }
+    if (inShape(grown(h.green, 6), x, z)) continue;
+    const f = lineFrame(h, x, z);
+    if (f.s >= -3 && f.s <= pathLength(h) + 3 && Math.abs(Math.abs(f.off) - PATH_OFF) < 1.4)
+      continue;
     spots.push({ x, z, yaw, height, mix });
   }
   return spots;
@@ -78,13 +77,13 @@ export function bladeSpots(
 
 /** `count` tuft spots, `TUFT_MIN_OFF` to `TUFT_MAX_OFF` off the centre line, clear of hazards. */
 export function tuftSpots(h: Hole, count: number, seed = 1): Spot[] {
-  const rand = seededRandom(seed + Math.round(h.length * 7 + h.bend * 13));
+  const rand = seededRandom(seed + Math.round(h.length * 7 + h.pin.x * 13));
   const house = clubhouseSite(h);
   const spots: Spot[] = [];
   for (let tries = 0; spots.length < count && tries < count * 3; tries++) {
-    const z = -40 + rand() * (h.length + 130);
+    const s = -40 + rand() * (pathLength(h) + 130);
     const off = TUFT_MIN_OFF + (TUFT_MAX_OFF - TUFT_MIN_OFF) * rand();
-    const x = centreX(h, z) + (rand() < 0.5 ? -1 : 1) * off;
+    const { x, z } = linePoint(h, s, (rand() < 0.5 ? -1 : 1) * off);
     const yaw = rand() * Math.PI * 2;
     const height = TUFT_HEIGHT[0] + (TUFT_HEIGHT[1] - TUFT_HEIGHT[0]) * rand();
     const mix = rand();

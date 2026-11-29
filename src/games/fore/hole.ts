@@ -26,7 +26,18 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Water } from 'three/addons/objects/Water.js';
 import { seededRandom } from '../../shared/random';
 import { TREE_HEIGHT } from './shot';
-import { centreX, FAIRWAY_HALF, GREEN_R, type Ellipse, type Hole } from './course';
+import {
+  APRON,
+  fairwayHalf,
+  FIRST_CUT,
+  FRINGE,
+  linePoint,
+  lineFrame,
+  pathOf,
+  shapePoint,
+  type Hole,
+  type Shape,
+} from './course';
 import {
   dish,
   cutOut,
@@ -34,8 +45,11 @@ import {
   FALLBACK_LOOK,
   hazardCuts,
   litTree,
+  cutRibbons,
+  fairwayRibbon,
   profileRing,
-  ribbon,
+  shapeDisc,
+  shapeRing,
   roughGeometry,
   SAND_TILE,
   sandMaterial,
@@ -49,7 +63,7 @@ import {
 } from './ground';
 import { cartPath, placeScenery, PATH_WIDTH } from './scenery';
 import { buildHills, HORIZON } from './sky';
-import { groundY, POND_DEPTH, SHORE } from './terrain';
+import { groundY, POND_DEPTH, SHORE, TEE_SLOPE } from './terrain';
 import { buildTufts } from './grass';
 import { buildGallery, type Gallery } from './gallery';
 import { buildProps } from './props';
@@ -104,7 +118,13 @@ function flat(geometry: BufferGeometry, material: Material, y: number): Mesh {
 }
 
 /** A flat ellipse whose texture tiles every `tile` yards (0: leave the UVs as they are). */
-function ellipse(e: Ellipse, material: Material, y: number, segments = 40, tile = 0): Mesh {
+function ellipse(
+  e: Pick<Shape, 'x' | 'z' | 'rx' | 'rz'>,
+  material: Material,
+  y: number,
+  segments = 40,
+  tile = 0,
+): Mesh {
   const g = new CircleGeometry(1, segments);
   if (tile > 0) scaleUV(g, (2 * e.rx) / tile, (2 * e.rz) / tile);
   const mesh = flat(g, material, y);
@@ -120,13 +140,55 @@ const BANK_OFFSETS = [0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.8] as const;
 /** The wet mud reaches this far up the bank. */
 const MUD_WIDTH = 0.8;
 
+/**
+ * A fan over a shape for a `flat()` mesh sitting at the shape's centre: local x is world x and
+ * local y is minus world z. UVs are yards over 6 (the water picture's tile).
+ */
+function shapeFan(e: Shape, segments: number, grow = 0): BufferGeometry {
+  const positions = [0, 0, 0];
+  const uvs = [0, 0];
+  for (let i = 0; i < segments; i++) {
+    const p = shapePoint(e, (i / segments) * Math.PI * 2, grow);
+    positions.push(p.x - e.x, -(p.z - e.z), 0);
+    uvs.push((p.x - e.x) / 6, -(p.z - e.z) / 6);
+  }
+  const index: number[] = [];
+  // Turning the other way round than the shape, since local y is minus z.
+  for (let i = 0; i < segments; i++) index.push(0, 1 + ((i + 1) % segments), 1 + i);
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A thin ring on a shape's outline between two scales of it, for a `flat()` mesh at its centre. */
+function shapeBand(e: Shape, inner: number, outer: number, segments = 48): BufferGeometry {
+  const positions: number[] = [];
+  const index: number[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const p = shapePoint(e, (i / segments) * Math.PI * 2);
+    for (const k of [inner, outer]) positions.push((p.x - e.x) * k, -(p.z - e.z) * k, 0);
+    if (i > 0) {
+      const a = (i - 1) * 2;
+      index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
 /** The water in a pond: a reflecting `Water` (high) or a glossy physical plane with moving ripples. */
 function pondWater(
-  e: Ellipse,
+  e: Shape,
   look: Look,
 ): { mesh: Mesh; update: (t: number) => void; materials: Material[] } {
   const mirror = look.settings.water === 'mirror' && look.assets.water;
-  const geometry = new CircleGeometry(1, 56);
+  const geometry = shapeFan(e, 56);
   if (mirror) {
     const water = new Water(geometry, {
       textureWidth: 512,
@@ -142,7 +204,6 @@ function pondWater(
     water.material.uniforms['size'].value = 6;
     water.rotation.x = -Math.PI / 2;
     water.position.set(e.x, -POND_DEPTH, e.z);
-    water.scale.set(e.rx, e.rz, 1);
     return {
       mesh: water,
       update: (t) => {
@@ -152,7 +213,6 @@ function pondWater(
     };
   }
   const normals = look.assets.water;
-  if (normals) scaleUV(geometry, (2 * e.rx) / 6, (2 * e.rz) / 6);
   const offA = new Vector2();
   const offB = new Vector2();
   const material = new MeshPhysicalMaterial({
@@ -181,7 +241,6 @@ function pondWater(
     };
   }
   const mesh = flat(geometry, material, -POND_DEPTH);
-  mesh.scale.set(e.rx, e.rz, 1);
   mesh.position.set(e.x, -POND_DEPTH, e.z);
   return {
     mesh,
@@ -217,6 +276,85 @@ function rockGeometry(): BufferGeometry {
 }
 
 /**
+ * The tee box: a top face at `height` (plus a hair so it stays above the rough) and, when it is
+ * raised, four sides sloping down to grade over TEE_SLOPE yd. Turned to the first heading.
+ */
+function teeGeometry(h: Hole, heading: number, tile: number): BufferGeometry {
+  const t = h.tee;
+  const at = (across: number, along: number, y: number) => {
+    const x = Math.cos(heading) * across + Math.sin(heading) * along;
+    const z = -Math.sin(heading) * across + Math.cos(heading) * along;
+    return [x, y, z] as const;
+  };
+  const a0 = -t.back;
+  const a1 = t.d - t.back;
+  const w = t.w / 2;
+  const top = 0.08 + t.height;
+  const positions: number[] = [];
+  const index: number[] = [];
+  const quad = (p: readonly (readonly [number, number, number])[]) => {
+    const base = positions.length / 3;
+    for (const v of p) positions.push(...v);
+    index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+  quad([at(-w, a0, top), at(w, a0, top), at(w, a1, top), at(-w, a1, top)]);
+  if (t.height > 0) {
+    const out = TEE_SLOPE;
+    const foot = 0.05;
+    quad([
+      at(-w - out, a0 - out, foot),
+      at(w + out, a0 - out, foot),
+      at(w, a0, top),
+      at(-w, a0, top),
+    ]);
+    quad([
+      at(w + out, a0 - out, foot),
+      at(w + out, a1 + out, foot),
+      at(w, a1, top),
+      at(w, a0, top),
+    ]);
+    quad([
+      at(w + out, a1 + out, foot),
+      at(-w - out, a1 + out, foot),
+      at(-w, a1, top),
+      at(w, a1, top),
+    ]);
+    quad([
+      at(-w - out, a1 + out, foot),
+      at(-w - out, a0 - out, foot),
+      at(-w, a0, top),
+      at(-w, a1, top),
+    ]);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  const uv: number[] = [];
+  for (let i = 0; i < positions.length; i += 3)
+    uv.push(positions[i] / tile, positions[i + 2] / tile);
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  // Every face up: flip any triangle that points down.
+  const pos = g.getAttribute('position');
+  const idx = g.index!;
+  for (let i = 0; i < idx.count; i += 3) {
+    const a = idx.getX(i);
+    const b = idx.getX(i + 1);
+    const c = idx.getX(i + 2);
+    const ux = pos.getX(b) - pos.getX(a);
+    const uz = pos.getZ(b) - pos.getZ(a);
+    const vx = pos.getX(c) - pos.getX(a);
+    const vz = pos.getZ(c) - pos.getZ(a);
+    if (uz * vx - ux * vz < 0) {
+      idx.setX(i + 1, c);
+      idx.setX(i + 2, b);
+    }
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
  * Builds one hole's ground, hazards, scenery, tee and flag. Dispose it before building the next.
  * `look` is what the device can draw (tier, loaded pictures, shadow map); the default is the
  * plain procedural look, which is what tests build.
@@ -225,7 +363,7 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
   const object = new Group();
   const geometries: BufferGeometry[] = [];
   const materials: Material[] = [];
-  const rand = seededRandom(Math.round(h.length * 13 + h.bend * 101 + 3));
+  const rand = seededRandom(Math.round(h.length * 13 + h.pin.x * 101 + 3));
   const shadows = look.shadows;
   const own = <T extends Mesh | InstancedMesh>(mesh: T, ground = false): T => {
     geometries.push(mesh.geometry);
@@ -246,34 +384,65 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
   // The rough: one grid under everything, out to the foot of the hills, rolling into mounds.
   own(new Mesh(roughGeometry(h, turfTile(look, 'rough')), turfMaterial(look, 'rough')), true);
 
-  // The fairway: a ribbon along the bent centre line; where it ends the rough begins.
+  // The fairway: a ribbon along the centre line; where it ends the rough begins. A second part
+  // (past a crossing hazard) is its own ribbon.
   const tile = turfTile(look, 'fairway');
-  const fairway = own(
-    new Mesh(
-      look.assets.grass
-        ? ribbon(h, -FAIRWAY_HALF, FAIRWAY_HALF, tile, tile)
-        : ribbon(h, -FAIRWAY_HALF, FAIRWAY_HALF),
-      turf('fairway', 1),
-    ),
-    true,
-  );
-  fairway.position.y = 0.04;
+  const cutTile = turfTile(look, 'cut');
+  for (const fw of [h.fairway, h.fairway2]) {
+    if (!fw) continue;
+    const fairway = own(
+      new Mesh(
+        fairwayRibbon(
+          h,
+          fw,
+          (s) => fairwayHalf(h, s, fw),
+          ...(look.assets.grass ? ([tile, tile] as const) : ([12, 8] as const)),
+        ),
+        turf('fairway', 1),
+      ),
+      true,
+    );
+    fairway.position.y = 0.04;
+    // The first cut along both edges, a hair below the fairway.
+    own(
+      new Mesh(
+        cutRibbons(
+          h,
+          fw,
+          ...(look.assets.grass ? ([cutTile, cutTile] as const) : ([12, 8] as const)),
+          0.02,
+        ),
+        turf('cut', 0.5),
+      ),
+      true,
+    ).name = 'cut';
+  }
 
   // The green: crosshatch-mown, with a fringe and an apron of short grass round it.
-  const around = (r: number) => ({ x: h.pin.x, z: h.pin.z, rx: r, rz: r });
   const fringeTile = turfTile(look, 'fringe');
-  const apron = own(ellipse(around(GREEN_R + 5), turf('fringe', 1.3), 0.05, 56, fringeTile), true);
+  const apron = own(
+    new Mesh(shapeDisc(h, h.green, APRON, 0.05, 56, fringeTile), turf('fringe', 1.3)),
+    true,
+  );
   apron.name = 'apron';
-  const fringe = own(ellipse(around(GREEN_R + 2), turf('fringe', 1.5), 0.06, 56, fringeTile), true);
+  // The first cut round the apron, a hair below it.
+  own(
+    new Mesh(shapeRing(h, h.green, APRON, APRON + FIRST_CUT, 0.02, 56, cutTile), turf('cut', 0.5)),
+    true,
+  ).name = 'cut';
+  const fringe = own(
+    new Mesh(shapeDisc(h, h.green, FRINGE, 0.06, 56, fringeTile), turf('fringe', 1.5)),
+    true,
+  );
   fringe.name = 'fringe';
   const green = own(
-    ellipse(around(GREEN_R), turf('green', 2), 0.08, 56, turfTile(look, 'green')),
+    new Mesh(shapeDisc(h, h.green, 0, 0.08, 56, turfTile(look, 'green')), turf('green', 2)),
     true,
   );
   green.name = 'green';
 
   // Hazards: sunken bunkers with a grass lip; ponds below their banks, with a ripple.
-  const ripples: { mesh: Mesh; material: MeshBasicMaterial; at: Ellipse; phase: number }[] = [];
+  const ripples: { mesh: Mesh; material: MeshBasicMaterial; at: Shape; phase: number }[] = [];
   const waters: { update: (t: number) => void }[] = [];
   const reeds: { x: number; z: number; tilt: number; size: number }[] = [];
   const mud = ownMaterial(new MeshStandardMaterial({ color: 0x4a3d2a, roughness: 0.4 }));
@@ -318,7 +487,7 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
           polygonOffsetFactor: -4.5,
           polygonOffsetUnits: -4.5,
         });
-        const ring = own(flat(new RingGeometry(0.86, 0.9, 48), material, -POND_DEPTH + 0.01));
+        const ring = own(flat(shapeBand(e, 0.86, 0.9), material, -POND_DEPTH + 0.01));
         ring.position.set(e.x, -POND_DEPTH + 0.01, e.z);
         ripples.push({ mesh: ring, material, at: e, phase: k * 0.5 });
       }
@@ -327,8 +496,8 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
         const a = rand() * Math.PI * 2;
         for (let r = 0; r < 4; r++) {
           reeds.push({
-            x: e.x + (e.rx + 0.5) * Math.cos(a) + (rand() - 0.5) * 0.7,
-            z: e.z + (e.rz + 0.5) * Math.sin(a) + (rand() - 0.5) * 0.7,
+            x: shapePoint(e, a, 0.5).x + (rand() - 0.5) * 0.7,
+            z: shapePoint(e, a, 0.5).z + (rand() - 0.5) * 0.7,
             tilt: (rand() - 0.5) * 0.3,
             size: 0.8 + rand() * 0.7,
           });
@@ -382,13 +551,16 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
     path.position.y = 0.03;
   }
 
-  // The tee: a mown rectangle, two tee blocks, a ball washer and a bench (the yardage sign is a prop).
+  // The tee: a mown box (raised by `h.tee.height`, with sloped sides), two tee blocks, a ball
+  // washer and a bench (the yardage sign is a prop).
   const teeTile = turfTile(look, 'tee');
-  const tee = own(
-    flat(scaleUV(new PlaneGeometry(8, 10), 8 / teeTile, 10 / teeTile), turf('tee', 2), 0.08),
-    true,
-  );
-  tee.position.set(0, 0.08, 0);
+  const heading = pathOf(h)[0].heading;
+  /** A world point from yards across (+x side) and along the first heading from the ball spot. */
+  const teeAt = (across: number, along: number) => ({
+    x: Math.cos(heading) * across + Math.sin(heading) * along,
+    z: -Math.sin(heading) * across + Math.cos(heading) * along,
+  });
+  own(new Mesh(teeGeometry(h, heading, teeTile), turf('tee', 2)), true);
   const block = ownMaterial(new MeshStandardMaterial({ color: 0x9a9a9a, roughness: 0.6 }));
   const bark = look.assets.trees;
   const wood = ownMaterial(
@@ -401,24 +573,37 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
   );
   const white = ownMaterial(new MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.6 }));
   const green2 = ownMaterial(new MeshStandardMaterial({ color: 0x2f5f3a, roughness: 0.6 }));
-  const prop = (g: BufferGeometry, m: Material, x: number, y: number, z: number, yaw = 0) => {
+  /** A tee prop at (across, along) standing on the ground there, turned `yaw` off the heading. */
+  const prop = (
+    g: BufferGeometry,
+    m: Material,
+    across: number,
+    y: number,
+    along: number,
+    yaw = 0,
+  ) => {
     geometries.push(g);
     const mesh = new Mesh(g, m);
-    mesh.position.set(x, y, z);
-    mesh.rotation.y = yaw;
+    const p = teeAt(across, along);
+    mesh.position.set(p.x, groundY(h, p.x, p.z) + y, p.z);
+    mesh.rotation.y = heading + yaw;
     mesh.castShadow = shadows;
     object.add(mesh);
   };
-  for (const side of [-1, 1]) prop(new SphereGeometry(0.2, 10, 8), block, side * 3.4, 0.25, 0.4);
-  prop(new CylinderGeometry(0.13, 0.15, 1, 8), green2, -5.5, 0.58, 2.4);
-  prop(new BoxGeometry(0.34, 0.12, 0.34), white, -5.5, 1.14, 2.4);
-  prop(new BoxGeometry(1.6, 0.08, 0.5), wood, -6.6, 0.5, -2.4, 0.3);
-  prop(new BoxGeometry(1.6, 0.45, 0.06), wood, -6.65, 0.8, -2.6, 0.3);
+  // The tee blocks sit at the front corners, the washer and bench just off the −x side.
+  const reachX = h.tee.w / 2;
+  for (const side of [-1, 1]) {
+    prop(new SphereGeometry(0.2, 10, 8), block, side * (reachX - 0.6), 0.25, 0.4);
+  }
+  prop(new CylinderGeometry(0.13, 0.15, 1, 8), green2, -(reachX + 1.5), 0.58, 2.4);
+  prop(new BoxGeometry(0.34, 0.12, 0.34), white, -(reachX + 1.5), 1.14, 2.4);
+  prop(new BoxGeometry(1.6, 0.08, 0.5), wood, -(reachX + 2.6), 0.5, -2.4, 0.3);
+  prop(new BoxGeometry(1.6, 0.45, 0.06), wood, -(reachX + 2.65), 0.8, -2.6, 0.3);
   for (const s of [-0.65, 0.65]) {
     prop(
       new BoxGeometry(0.08, 0.46, 0.4),
       wood,
-      -6.6 + s * Math.cos(0.3),
+      -(reachX + 2.6) + s * Math.cos(0.3),
       0.27,
       -2.4 - s * Math.sin(0.3),
       0.3,
@@ -427,15 +612,20 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
 
   // Distance markers across the fairway: 150 yd (white) and 100 yd (yellow) from the pin, with a
   // post on each edge so they read from the tee.
+  const pinS = lineFrame(h, h.pin.x, h.pin.z).s;
   for (const [yd, color] of MARKERS) {
-    const z = h.length - yd;
-    if (z < 30) continue;
-    const c = centreX(h, z);
+    const s = pinS - yd;
+    const half = fairwayHalf(h, s);
+    if (s < 30 || half <= 0) continue;
+    const c = linePoint(h, s);
+    const at = lineFrame(h, c.x, c.z);
     const stripe = own(
-      flat(new PlaneGeometry(FAIRWAY_HALF * 2, 0.7), cutOut(paint(color, 2.5, 0.6), cuts), 0.07),
+      flat(new PlaneGeometry(half * 2, 0.7), cutOut(paint(color, 2.5, 0.6), cuts), 0.07),
       true,
     );
-    stripe.position.set(c, 0.07, z);
+    stripe.rotation.order = 'YXZ';
+    stripe.rotation.y = at.heading;
+    stripe.position.set(c.x, groundY(h, c.x, c.z) + 0.07, c.z);
     for (const side of [-1, 1]) {
       const post = own(
         new Mesh(
@@ -444,7 +634,8 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
         ),
       );
       post.castShadow = shadows;
-      post.position.set(c + side * (FAIRWAY_HALF + 0.6), 0.8, z);
+      const p = linePoint(h, s, side * (half + 0.6));
+      post.position.set(p.x, groundY(h, p.x, p.z) + 0.8, p.z);
     }
   }
 
@@ -560,7 +751,8 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
       new MeshStandardMaterial({ color: 0xf4f4f4, roughness: 0.6 }),
     ),
   );
-  pole.position.set(h.pin.x, POLE_H / 2, h.pin.z);
+  const pinY = groundY(h, h.pin.x, h.pin.z);
+  pole.position.set(h.pin.x, pinY + POLE_H / 2, h.pin.z);
   pole.castShadow = shadows;
   const cloth = own(
     new Mesh(
@@ -569,19 +761,19 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
     ),
   );
   cloth.geometry.translate(CLOTH_W / 2, 0, 0);
-  cloth.position.set(h.pin.x, POLE_H - CLOTH_H / 2 - 0.02, h.pin.z);
+  cloth.position.set(h.pin.x, pinY + POLE_H - CLOTH_H / 2 - 0.02, h.pin.z);
   cloth.castShadow = shadows;
   const pin = { x: h.pin.x, z: h.pin.z };
   const cup = own(
-    ellipse({ ...pin, rx: CUP_VISUAL_R, rz: CUP_VISUAL_R }, paint(0x1b1b1b, 5), 0.14),
+    ellipse({ ...pin, rx: CUP_VISUAL_R, rz: CUP_VISUAL_R }, paint(0x1b1b1b, 5), pinY + 0.14),
   );
   cup.name = 'cup';
   const rim = own(flat(new RingGeometry(0.07, 0.09, 24), paint(0xffffff, 5.5), 0.145));
-  rim.position.set(pin.x, 0.145, pin.z);
+  rim.position.set(pin.x, pinY + 0.145, pin.z);
   rim.name = 'rim';
   // The white cup liner, just inside the cup's edge.
   const liner = own(flat(new RingGeometry(0.044, 0.056, 24), paint(0xffffff, 5.2), 0.147));
-  liner.position.set(pin.x, 0.147, pin.z);
+  liner.position.set(pin.x, pinY + 0.147, pin.z);
   liner.name = 'liner';
   const flashMaterial = new MeshBasicMaterial({
     color: 0xffffff,
@@ -592,7 +784,7 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
     depthWrite: false,
   });
   const flash = own(flat(new RingGeometry(FLASH_R - 0.1, FLASH_R, 40), flashMaterial, 0.16));
-  flash.position.set(pin.x, 0.16, pin.z);
+  flash.position.set(pin.x, pinY + 0.16, pin.z);
   flash.renderOrder = 7;
   flash.name = 'flash';
   flash.visible = false;
@@ -613,7 +805,7 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
       for (const r of ripples) {
         const p = (t * 0.5 + r.phase) % 1;
         const s = 1 + 0.15 * p;
-        r.mesh.scale.set(r.at.rx * s, r.at.rz * s, 1);
+        r.mesh.scale.set(s, s, 1);
         r.material.opacity = 0.4 * (1 - p);
       }
       waters.forEach((w) => w.update(t));

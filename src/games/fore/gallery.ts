@@ -20,14 +20,16 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seededRandom } from '../../shared/random';
-import { GREEN_R, type Hole } from './course';
+import { grown, inShape, shapePoint, type Hole } from './course';
 import { litTree, type Look } from './ground';
 import { createSpectator, type Spectator } from './skin';
 import type { Result } from './shot';
 import { groundY } from './terrain';
 
-/** The rope's radius round the pin, yards. */
-export const ROPE_R = GREEN_R + 12;
+/** The rope stands this many yards outside the green's edge. */
+export const ROPE_GROW = 12;
+/** About how far the rope is from the middle of a round 16 yd green (camera spots, tests). */
+export const ROPE_R = 16 + ROPE_GROW;
 /** Half the arc's width, degrees. */
 export const ARC_HALF = 55;
 /** The camera must be this close to the green for the crowd to be drawn, yards. */
@@ -85,35 +87,31 @@ export function arcCentre(groveSide: -1 | 1): number {
 /** Whether a point is on a hazard (with a yard's room) or in the way of a gameplay tree. */
 function blocked(h: Hole, p: XZ): boolean {
   const room = 1.5;
-  const inEllipse = (e: { x: number; z: number; rx: number; rz: number }) =>
-    ((p.x - e.x) / (e.rx + room)) ** 2 + ((p.z - e.z) / (e.rz + room)) ** 2 < 1;
   return (
-    h.hazards.some((hz) => inEllipse(hz.at)) ||
+    h.hazards.some((hz) => inShape(grown(hz.at, room), p.x, p.z)) ||
     h.trees.some((t) => Math.hypot(p.x - t.x, p.z - t.z) < t.r + room)
   );
 }
 
 /** Rope stakes and `count` spectators round the pin; pure and seeded by the hole. */
 export function galleryLayout(h: Hole, groveSide: -1 | 1, count: number): GalleryLayout {
-  const rand = seededRandom(Math.round(h.length * 17 + h.bend * 311 + 4242));
+  const rand = seededRandom(Math.round(h.length * 17 + h.pin.x * 311 + 4242));
   const centre = arcCentre(groveSide);
   const half = (ARC_HALF * Math.PI) / 180;
-  const at = (theta: number, r: number): XZ => ({
-    x: h.pin.x + Math.sin(theta) * r,
-    z: h.pin.z + Math.cos(theta) * r,
-  });
+  /** The point `grow` yd outside the green's edge, `theta` radians from +z towards +x. */
+  const at = (theta: number, grow: number): XZ => shapePoint(h.green, Math.PI / 2 - theta, grow);
 
   const stakeCount = Math.floor((2 * half * ROPE_R) / STAKE_EVERY) + 1;
   const stakes: XZ[] = [];
   for (let i = 0; i < stakeCount; i++) {
-    stakes.push(at(centre - half + (i / (stakeCount - 1)) * 2 * half, ROPE_R));
+    stakes.push(at(centre - half + (i / (stakeCount - 1)) * 2 * half, ROPE_GROW));
   }
 
   const spots: Spot[] = [];
   const step = (2 * half) / Math.max(count, 1);
   for (let i = 0; i < count; i++) {
     const theta = centre - half + (i + 0.5 + (rand() - 0.5) * 0.6) * step;
-    const p = at(theta, ROPE_R + 2 + rand() * 3);
+    const p = at(theta, ROPE_GROW + 2 + rand() * 3);
     if (blocked(h, p)) continue;
     const male = rand() < 0.5;
     const style = STYLES[Math.floor(rand() * STYLES.length)];

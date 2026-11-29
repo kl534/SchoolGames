@@ -22,6 +22,8 @@
  * - `?place=1` holds the higher "place" camera view (as if a finger were down on the picture).
  * - `?intro=1` keeps the hole intro (the flyover) even with `hole`, `lie` or `strokes`.
  * - `?introAt=<0..1>` freezes the hole flyover at that progress (and keeps the intro).
+ * - `?overview=1` holds the camera straight above the middle of the hole, looking down (screen-up
+ *   is +z, screen-left +x), and freezes the game on the intro like `introAt`.
  * - `?gfx=low|medium|high` forces the picture quality tier (and stops it adapting or being saved).
  *   Headless browsers run on a software renderer, so every shot passes it.
  * - `?shadows=off` turns the real shadow map off and brings back the round blobs under the people.
@@ -47,7 +49,7 @@ import {
   type Quality,
   type XZ,
 } from './shot';
-import { centreX, HOLES, surfaceAt, type Hole } from './course';
+import { HOLES, inShape, lineFrame, linePoint, surfaceAt, type Hole } from './course';
 import { startHole, type HoleState } from './rules';
 import type { Gfx } from './quality';
 
@@ -91,9 +93,10 @@ const RAD = Math.PI / 180;
 function treeShot(h: Hole): { at: XZ; lie: Lie; want: XZ } | null {
   const tree = h.trees[0];
   if (!tree) return null;
-  for (let z = Math.max(tree.z - 120, 0); z < tree.z; z += 5) {
-    const at = { x: centreX(h, z), z };
-    const lie: Lie = z > 0 ? 'fairway' : 'tee';
+  const treeS = lineFrame(h, tree.x, tree.z).s;
+  for (let s = Math.max(treeS - 120, 0); s < treeS; s += 5) {
+    const at = linePoint(h, s);
+    const lie: Lie = s > 0 ? 'fairway' : 'tee';
     const base = Math.atan2(h.pin.x - at.x, h.pin.z - at.z);
     for (let dist = 60; dist <= reachFor(lie); dist += 10) {
       for (let a = -35; a <= 35; a += 0.5) {
@@ -117,15 +120,20 @@ export function devHoleState(h: Hole): HoleState {
   const strokes = Number(q.get('strokes'));
   if (Number.isInteger(strokes) && strokes > 0) state.strokes = Math.min(strokes, 6);
   const lie = q.get('lie');
-  const short = (d: number) => h.length - d;
+  const pinS = lineFrame(h, h.pin.x, h.pin.z).s;
+  const short = (d: number) => linePoint(h, pinS - d);
   switch (lie) {
     case 'green':
-      state.at = { x: 4, z: short(12) };
+      // 12 yd short of the pin and 4 across, pulled in until it is on the green.
+      for (let d = 12; d >= 0; d -= 1) {
+        state.at = { x: h.pin.x + 4 * (d / 12), z: h.pin.z - d };
+        if (inShape(h.green, state.at.x, state.at.z)) break;
+      }
       state.lie = 'green';
       break;
     case 'sand': {
       const bunker = h.hazards.find((hz) => hz.kind === 'sand');
-      state.at = bunker ? { x: bunker.at.x, z: bunker.at.z } : { x: 0, z: short(20) };
+      state.at = bunker ? { x: bunker.at.x, z: bunker.at.z } : short(20);
       state.lie = 'sand';
       break;
     }
@@ -138,16 +146,16 @@ export function devHoleState(h: Hole): HoleState {
       break;
     }
     case 'rough':
-      state.at = { x: centreX(h, short(20)) + 25, z: short(20) };
+      state.at = linePoint(h, pinS - 20, 25);
       state.lie = 'rough';
       break;
     case 'water': {
       // Stand 100 yd short of the first pond, on the centre line.
       const pond = h.hazards.find((hz) => hz.kind === 'water');
       if (pond) {
-        const z = Math.max(pond.at.z - 100, 0);
-        state.at = { x: centreX(h, z), z };
-        state.lie = z > 0 ? surfaceAt(h, state.at.x, state.at.z) : 'tee';
+        const s = Math.max(lineFrame(h, pond.at.x, pond.at.z).s - 100, 0);
+        state.at = linePoint(h, s);
+        state.lie = s > 0 ? surfaceAt(h, state.at.x, state.at.z) : 'tee';
       }
       break;
     }
@@ -205,7 +213,10 @@ export function devSkipIntro(): boolean {
   if (!import.meta.env.DEV) return false;
   const q = params();
   return (
-    (q.has('hole') || q.has('lie') || q.has('strokes')) && !q.has('intro') && !q.has('introAt')
+    (q.has('hole') || q.has('lie') || q.has('strokes')) &&
+    !q.has('intro') &&
+    !q.has('introAt') &&
+    !q.has('overview')
   );
 }
 
@@ -268,6 +279,11 @@ export function devIntroAt(): number | null {
   if (raw === null || raw === '') return null;
   const n = Number(raw);
   return Number.isFinite(n) ? Math.min(Math.max(n, 0), 1) : null;
+}
+
+/** True when the address holds the hole from straight above (`?overview=1`), frozen like `introAt`. */
+export function devOverview(): boolean {
+  return import.meta.env.DEV && params().get('overview') === '1';
 }
 
 /** False when the real shadow map is switched off. */

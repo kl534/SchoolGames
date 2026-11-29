@@ -6,10 +6,11 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { runs } from './helpers/full';
 import { NO_ASSETS, type PeopleAssets } from '../src/games/fore/assets';
 import { createCaddie } from '../src/games/fore/caddie';
-import { HOLES } from '../src/games/fore/course';
+import { grown, HOLES, inShape } from '../src/games/fore/course';
 import {
   ARC_HALF,
   CLAP_SECONDS,
+  ROPE_GROW,
   ROPE_R,
   arcCentre,
   clapAmount,
@@ -236,35 +237,33 @@ describe('the gallery', () => {
       expect(spots.length).toBeLessThanOrEqual(24);
       expect(Math.sign(Math.sin(arcCentre(side)))).toBe(-side);
       for (const s of spots) {
-        const r = Math.hypot(s.x - h.pin.x, s.z - h.pin.z);
-        expect(r).toBeGreaterThanOrEqual(ROPE_R + 2 - 1e-6);
-        expect(r).toBeLessThanOrEqual(ROPE_R + 5 + 1e-6);
+        // 2 to 5 yd outside the rope, which runs 12 yd outside the green's edge.
+        expect(inShape(grown(h.green, ROPE_GROW + 2 - 1e-6), s.x, s.z)).toBe(false);
+        expect(inShape(grown(h.green, ROPE_GROW + 5 + 1e-6), s.x, s.z)).toBe(true);
         expect(s.height).toBeGreaterThanOrEqual(1.75);
         expect(s.height).toBeLessThanOrEqual(2);
         for (const hz of h.hazards) {
-          expect(
-            ((s.x - hz.at.x) / hz.at.rx) ** 2 + ((s.z - hz.at.z) / hz.at.rz) ** 2,
-          ).toBeGreaterThan(1);
+          expect(inShape(hz.at, s.x, s.z)).toBe(false);
         }
         const toPin = Math.atan2(h.pin.x - s.x, h.pin.z - s.z);
         expect(Math.cos(s.yaw - toPin)).toBeGreaterThan(0.999);
       }
-      // Stakes every 3 yd along the rope's arc.
+      // Stakes about every 3 yd along the rope (a shaped green stretches the steps a little).
       for (let i = 1; i < stakes.length; i++) {
         const d = Math.hypot(stakes[i].x - stakes[i - 1].x, stakes[i].z - stakes[i - 1].z);
         expect(d).toBeGreaterThan(2.4);
-        expect(d).toBeLessThan(3.2);
+        expect(d).toBeLessThan(3.6);
       }
       const arc = (2 * ARC_HALF * Math.PI) / 180;
       expect(arc * ROPE_R).toBeGreaterThan(40);
     }
   });
 
-  it('is deterministic, and every spectator is at least 28 yd from the pin', () => {
+  it('is deterministic, and every spectator is outside the rope', () => {
     const h = HOLES[3];
     expect(galleryLayout(h, 1, 24)).toEqual(galleryLayout(h, 1, 24));
     for (const s of galleryLayout(h, -1, 24).spots) {
-      expect(Math.hypot(s.x - h.pin.x, s.z - h.pin.z)).toBeGreaterThanOrEqual(28);
+      expect(inShape(grown(h.green, ROPE_GROW + 2 - 1e-6), s.x, s.z)).toBe(false);
     }
   });
 

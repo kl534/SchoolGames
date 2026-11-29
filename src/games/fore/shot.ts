@@ -1,7 +1,16 @@
 /** Clubs, the planned shot, how well it was struck and where the ball ends. Pure. */
-import { centreX, ROUGH_HALF, surfaceAt, type Hole, type Surface } from './course';
+import {
+  lineFrame,
+  linePoint,
+  pathLength,
+  ROUGH_HALF,
+  surfaceAt,
+  type Hole,
+  type Surface,
+  type XZ,
+} from './course';
 
-export type XZ = { x: number; z: number };
+export type { XZ };
 
 export interface Club {
   id: string;
@@ -280,11 +289,9 @@ export type Result =
 
 /** Keeps a ball inside the rough wall and not far behind the tee. */
 export function clampEnd(h: Hole, p: XZ): XZ {
-  const c = centreX(h, p.z);
-  return {
-    x: Math.min(Math.max(p.x, c - ROUGH_HALF), c + ROUGH_HALF),
-    z: Math.max(p.z, -10),
-  };
+  const f = lineFrame(h, p.x, p.z);
+  const at = Math.abs(f.off) > ROUGH_HALF ? linePoint(h, f.s, Math.sign(f.off) * ROUGH_HALF) : p;
+  return { x: at.x, z: Math.max(at.z, -10) };
 }
 
 /** A tree is this tall, yards: a ball flying lower than this through its circle is stopped. */
@@ -409,7 +416,7 @@ function scoreOf(h: Hole, r: Result): number {
 
 /**
  * Where the ring starts each shot. On the green the pin. Else every spot on the line to the pin
- * within 40 yd short of it, and every spot on the fairway's centre line in the club's far half,
+ * within 40 yd short of it, and every spot on the centre line (every 5 yd of it) in the club's far half,
  * is tried with a perfect shot; the best finish wins (a hole, then fairway or green close to the
  * pin, then anything else), ties going to the shorter shot.
  */
@@ -422,8 +429,8 @@ export function suggestTarget(h: Hole, from: XZ, lie: Lie): XZ {
   for (let s = Math.max(MIN_SHOT, d - SUGGEST_BACK); s <= Math.min(d, reach); s += 1) {
     candidates.push({ x: from.x + s * Math.sin(base), z: from.z + s * Math.cos(base) });
   }
-  for (let z = 0; z <= h.length; z += 5) {
-    const p = { x: centreX(h, z), z };
+  for (let s = 0; s <= pathLength(h); s += 5) {
+    const p = linePoint(h, s);
     const away = Math.hypot(p.x - from.x, p.z - from.z);
     if (away >= 0.5 * reach && away <= reach) candidates.push(p);
   }

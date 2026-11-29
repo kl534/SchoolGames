@@ -25,10 +25,23 @@ import {
 import type { CSM } from 'three/addons/csm/CSM.js';
 import * as CSMShaderModule from 'three/addons/csm/CSMShader.js';
 import { seededRandom } from '../../shared/random';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { NO_ASSETS, type ForeAssets } from './assets';
-import { centreX, type Ellipse, type Hole } from './course';
+import {
+  fairwayHalf,
+  fairwaySamples,
+  FIRST_CUT,
+  grown,
+  linePoint,
+  pathOf,
+  shapePoint,
+  shapeQ,
+  type Fairway,
+  type Hole,
+  type Shape,
+} from './course';
 import { GFX_SETTINGS, type GfxSettings } from './quality';
-import { moundY } from './terrain';
+import { groundY, moundY } from './terrain';
 
 const SIZE = 256;
 
@@ -173,25 +186,44 @@ function faceUp(g: BufferGeometry): BufferGeometry {
   return g;
 }
 
+/** Lateral yards between the rows of a ribbon, so it can ride the ground. */
+const RIBBON_ROW = 3;
+
 /**
- * The fairway as a ribbon along the bent centre line from `latA` to `latB` yards off it, a sample
- * every 5 yd. u is the lateral yards over `tileU` and v the distance down the hole over `tileV`
- * (12 and 8 for the old stripe texture).
+ * A ribbon along the centre line over the arc lengths `samples`, from `edge(s)[0]` to `edge(s)[1]`
+ * yards off it (+ is the +x side), in rows 3 yd apart so it can ride `groundY` (every vertex is the
+ * ground height of its spot plus `lift`). u is the lateral yards over `tileU` and v the distance
+ * down the hole over `tileV` (12 and 8 for the old stripe texture).
  */
-export function ribbon(h: Hole, latA: number, latB: number, tileU = 12, tileV = 8): BufferGeometry {
-  const zs: number[] = [];
-  for (let z = 0; z < h.length; z += 5) zs.push(z);
-  zs.push(h.length);
+export function ribbon(
+  h: Hole,
+  edge: (s: number) => readonly [number, number],
+  samples: readonly number[],
+  tileU = 12,
+  tileV = 8,
+  lift = 0,
+): BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
   const index: number[] = [];
-  zs.forEach((z, i) => {
-    const c = centreX(h, z);
-    positions.push(c + latA, 0, z, c + latB, 0, z);
-    uvs.push((latA + 18) / tileU, z / tileV, (latB + 18) / tileU, z / tileV);
+  const rows = samples.map((s) => {
+    const [a, b] = edge(s);
+    return Math.max(1, Math.ceil((b - a) / RIBBON_ROW));
+  });
+  const n = Math.max(...rows);
+  samples.forEach((s, i) => {
+    const [a, b] = edge(s);
+    for (let k = 0; k <= n; k++) {
+      const lat = a + ((b - a) * k) / n;
+      const p = linePoint(h, s, lat);
+      positions.push(p.x, groundY(h, p.x, p.z) + lift, p.z);
+      uvs.push((lat + 18) / tileU, s / tileV);
+    }
     if (i > 0) {
-      const a = (i - 1) * 2;
-      index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      for (let k = 0; k < n; k++) {
+        const q = (i - 1) * (n + 1) + k;
+        index.push(q, q + 1, q + n + 1, q + 1, q + n + 2, q + n + 1);
+      }
     }
   });
   const g = new BufferGeometry();
@@ -201,12 +233,135 @@ export function ribbon(h: Hole, latA: number, latB: number, tileU = 12, tileV = 
   return faceUp(g);
 }
 
+/** The ribbon of one fairway part: out to `half + extra` on both sides. */
+export function fairwayRibbon(
+  h: Hole,
+  fw: Fairway,
+  half: (s: number) => number,
+  tileU?: number,
+  tileV?: number,
+  lift = 0,
+): BufferGeometry {
+  return ribbon(h, (s) => [-half(s), half(s)], fairwaySamples(fw), tileU, tileV, lift);
+}
+
 /**
- * A flat ring around an ellipse, from `inner` to `outer` yards outside its edge, going from height
+ * The first cut along one fairway part: a strip FIRST_CUT yd wide outside each edge, running on
+ * round the caps (the part grown by FIRST_CUT at both ends). Both sides are one geometry.
+ */
+export function cutRibbons(
+  h: Hole,
+  fw: Fairway,
+  tileU?: number,
+  tileV?: number,
+  lift = 0,
+): BufferGeometry {
+  const wide: Fairway = {
+    start: fw.start - FIRST_CUT,
+    end: fw.end + FIRST_CUT,
+    half: fw.half.map(([s, v]) => [s, v + FIRST_CUT] as const),
+  };
+  const samples = fairwaySamples(wide);
+  const inner = (s: number) => fairwayHalf(h, s, fw);
+  const outer = (s: number) => fairwayHalf(h, s, wide);
+  return mergeGeometries([
+    ribbon(h, (s) => [inner(s), outer(s)], samples, tileU, tileV, lift),
+    ribbon(h, (s) => [-outer(s), -inner(s)], samples, tileU, tileV, lift),
+  ])!;
+}
+
+/**
+ * A flat ring round a shape from `inner` to `outer` yards outside its edge, every vertex on the
+ * ground plus `lift`. UVs are world position over `tile`.
+ */
+export function shapeRing(
+  h: Hole,
+  sh: Shape,
+  inner: number,
+  outer: number,
+  lift: number,
+  segments = 56,
+  tile = 3,
+): BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const index: number[] = [];
+  for (const grow of [inner, (inner + outer) / 2, outer]) {
+    for (let i = 0; i < segments; i++) {
+      const p = shapePoint(sh, (i / segments) * Math.PI * 2, grow);
+      positions.push(p.x, groundY(h, p.x, p.z) + lift, p.z);
+      uvs.push(p.x / tile, p.z / tile);
+    }
+  }
+  for (let r = 0; r < 2; r++) {
+    const a = r * segments;
+    const b = a + segments;
+    for (let i = 0; i < segments; i++) {
+      const j = (i + 1) % segments;
+      index.push(a + i, b + i, a + j, a + j, b + i, b + j);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  g.setIndex(index);
+  return faceUp(g);
+}
+
+/**
+ * A flat disc over a shape grown by `grow` yards: the middle and rings at 0.25, 0.5, 0.75 and 1
+ * of the way out, `segments` around, every vertex on the ground plus `lift`. UVs are world
+ * position over `tile` (0: leave 0 to 1 across).
+ */
+export function shapeDisc(
+  h: Hole,
+  sh: Shape,
+  grow: number,
+  lift: number,
+  segments = 56,
+  tile = 0,
+): BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const index: number[] = [];
+  const add = (x: number, z: number) => {
+    positions.push(x, groundY(h, x, z) + lift, z);
+    uvs.push(
+      tile > 0 ? x / tile : 0.5 + (x - sh.x) / (2 * sh.rx),
+      tile > 0 ? z / tile : 0.5 + (z - sh.z) / (2 * sh.rz),
+    );
+  };
+  add(sh.x, sh.z);
+  const rings = 4;
+  for (let r = 1; r <= rings; r++) {
+    for (let i = 0; i < segments; i++) {
+      const p = shapePoint(sh, (i / segments) * Math.PI * 2, grow);
+      const k = r / rings;
+      add(sh.x + (p.x - sh.x) * k, sh.z + (p.z - sh.z) * k);
+    }
+  }
+  for (let i = 0; i < segments; i++) index.push(0, 1 + i, 1 + ((i + 1) % segments));
+  for (let r = 1; r < rings; r++) {
+    const a = 1 + (r - 1) * segments;
+    const b = a + segments;
+    for (let i = 0; i < segments; i++) {
+      const j = (i + 1) % segments;
+      index.push(a + i, b + i, a + j, a + j, b + i, b + j);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  g.setIndex(index);
+  return faceUp(g);
+}
+
+/**
+ * A flat ring around a shape, from `inner` to `outer` yards outside its edge, going from height
  * `yInner` to `yOuter`. In world coordinates.
  */
 export function ellipseRing(
-  e: Ellipse,
+  e: Shape,
   inner: number,
   outer: number,
   yInner: number,
@@ -217,16 +372,9 @@ export function ellipseRing(
   const index: number[] = [];
   for (let i = 0; i <= segments; i++) {
     const a = (i / segments) * Math.PI * 2;
-    const c = Math.cos(a);
-    const s = Math.sin(a);
-    positions.push(
-      e.x + (e.rx + inner) * c,
-      yInner,
-      e.z + (e.rz + inner) * s,
-      e.x + (e.rx + outer) * c,
-      yOuter,
-      e.z + (e.rz + outer) * s,
-    );
+    const p0 = shapePoint(e, a, inner);
+    const p1 = shapePoint(e, a, outer);
+    positions.push(p0.x, yInner, p0.z, p1.x, yOuter, p1.z);
     if (i > 0) {
       const k = (i - 1) * 2;
       index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
@@ -346,7 +494,7 @@ export function unlitMaterial(csm: CSM | null, m: Material): void {
   csm?.shaders.delete(m);
 }
 
-export type TurfKind = 'rough' | 'fairway' | 'fringe' | 'green' | 'tee';
+export type TurfKind = 'rough' | 'fairway' | 'fringe' | 'green' | 'tee' | 'cut';
 
 interface TurfSpec {
   colour: number;
@@ -361,8 +509,17 @@ const TURF: Record<TurfKind, TurfSpec> = {
   fringe: { colour: 0x628c4a, roughness: 0.85, normal: 0.5, tile: 2.5 },
   green: { colour: 0x71a259, roughness: 0.7, normal: 0.3, tile: 1.2 },
   tee: { colour: 0x628a4a, roughness: 0.85, normal: 0.5, tile: 2.5 },
+  // The first cut: a darker, shorter rough round the fairways and aprons.
+  cut: { colour: 0x587a45, roughness: 0.95, normal: 1.3, tile: 3 },
 };
-const KIND_INDEX: Record<TurfKind, number> = { rough: 0, fairway: 1, fringe: 2, green: 3, tee: 4 };
+const KIND_INDEX: Record<TurfKind, number> = {
+  rough: 0,
+  fairway: 1,
+  fringe: 2,
+  green: 3,
+  tee: 4,
+  cut: 5,
+};
 /** The grass picture is evened to 0.92 of white, so the turf is brightened back. */
 const TURF_GAIN = 1.0;
 
@@ -412,24 +569,29 @@ float turfShade() {
 /** How far past a hazard's edge the flat layers (and the rough) are cut away. */
 export const CUT_OUT = { sand: 0.6, water: 1.4 } as const;
 
-/** The ellipses a hole's flat layers must leave open: its bunkers and ponds, a little larger. */
-export function hazardCuts(h: Hole): Ellipse[] {
-  return h.hazards.map((hz) => inflated(hz.at, CUT_OUT[hz.kind]));
+/** The shapes a hole's flat layers must leave open: its bunkers and ponds, a little larger. */
+export function hazardCuts(h: Hole): Shape[] {
+  return h.hazards.map((hz) => grown(hz.at, CUT_OUT[hz.kind]));
 }
 
 /**
  * Makes `material` leave the given ellipses open (a bunker or pond sunk below the layer shows
  * through). The hook runs after any hook the material already has.
  */
-export function cutOut<T extends Material>(material: T, cuts: readonly Ellipse[]): T {
+export function cutOut<T extends Material>(material: T, cuts: readonly Shape[]): T {
   if (cuts.length === 0) return material;
   const own = material.onBeforeCompile;
-  const list = cuts.map((c) => new Vector4(c.x, c.z, c.rx, c.rz));
+  const a = cuts.map((c) => new Vector4(c.x, c.z, c.rx, c.rz));
+  const b = cuts.map((c) => new Vector4(c.wobble[0], c.wobble[1], c.wobble[2], c.wobble[3]));
+  const w = cuts.map((c) => new Vector4(c.wobble[4], c.wobble[5], c.angle, 0));
+  const list = a;
   const key = material.customProgramCacheKey.bind(material);
   material.customProgramCacheKey = () => `${key()}-cut${list.length}`;
   material.onBeforeCompile = (shader, renderer) => {
     own.call(material, shader, renderer);
-    shader.uniforms.uCuts = { value: list };
+    shader.uniforms.uCutA = { value: a };
+    shader.uniforms.uCutB = { value: b };
+    shader.uniforms.uCutC = { value: w };
     shader.vertexShader = shader.vertexShader
       .replace('void main() {', 'varying vec3 vCutW;\nvoid main() {')
       .replace(
@@ -438,7 +600,7 @@ export function cutOut<T extends Material>(material: T, cuts: readonly Ellipse[]
       );
     shader.fragmentShader = shader.fragmentShader.replace(
       'void main() {',
-      `varying vec3 vCutW;\nuniform vec4 uCuts[${list.length}];\nvoid main() {\n  for (int i = 0; i < ${list.length}; i++) {\n    vec2 d = (vCutW.xz - uCuts[i].xy) / uCuts[i].zw;\n    if (dot(d, d) < 1.0) discard;\n  }`,
+      `varying vec3 vCutW;\nuniform vec4 uCutA[${list.length}];\nuniform vec4 uCutB[${list.length}];\nuniform vec4 uCutC[${list.length}];\nvoid main() {\n  for (int i = 0; i < ${list.length}; i++) {\n    vec2 d = vCutW.xz - uCutA[i].xy;\n    float ca = cos(uCutC[i].z);\n    float sa = sin(uCutC[i].z);\n    vec2 l = vec2(d.x * ca + d.y * sa, -d.x * sa + d.y * ca) / uCutA[i].zw;\n    float rho = length(l);\n    float th = atan(l.y, l.x);\n    float rr = 1.0 + uCutB[i].x * cos(th - uCutB[i].y) + uCutB[i].z * cos(2.0 * (th - uCutB[i].w)) + uCutC[i].x * cos(3.0 * (th - uCutC[i].y));\n    if (rho < 1e-5 || rho < rr) discard;\n  }`,
     );
   };
   return material;
@@ -453,7 +615,7 @@ export function cutOut<T extends Material>(material: T, cuts: readonly Ellipse[]
 export function turfMaterial(
   look: Look,
   kind: TurfKind,
-  cuts: readonly Ellipse[] = [],
+  cuts: readonly Shape[] = [],
 ): MeshStandardMaterial {
   const spec = TURF[kind];
   const grass = look.assets.grass;
@@ -478,7 +640,8 @@ export function turfMaterial(
   material.customProgramCacheKey = () => `turf-${kind}-${grass ? 'photo' : 'plain'}`;
   if (grass) {
     // The rough varies more (+-12% in patches 20 to 40 yd), the mown turf less.
-    const rough = kind === 'rough';
+    // The first cut has the rough's macro noise and no stripes.
+    const rough = kind === 'rough' || kind === 'cut';
     material.defines = {
       TURF_KIND: KIND_INDEX[kind],
       TURF_MACRO: rough ? '0.32' : '0.12',
@@ -521,10 +684,11 @@ export const SAND_TILE = 2;
 
 // ---------- Rough, dishes and banks ----------
 
-const inflated = (e: Ellipse, by: number): Ellipse => ({ ...e, rx: e.rx + by, rz: e.rz + by });
+/** Yards from the centre line (and past the tee and green) that the rough has 4 yd cells. */
+const NEAR = 92;
 
 /**
- * The rough: one grid under everything out to the foot of the hills, 4 yd cells within 130 yd of
+ * The rough: one grid under everything out to the foot of the hills, 4 yd cells within NEAR yd of
  * the line and 12 yd beyond, heights from the mounds, smooth normals, UV in tiles of `tile` yards.
  * The grid is cut away where a bunker or pond goes (vertices snap to the cut's edge, whole
  * triangles inside drop out), so the dish and the bank can sit below grade.
@@ -538,23 +702,30 @@ export function roughGeometry(h: Hole, tile: number): BufferGeometry {
     out.push(to);
     return out;
   };
-  const xs = axis(-500, 500, -148, 148);
-  const zs = axis(-300, h.length + 500, -130, h.length + 130);
-  const cuts = h.hazards.map((hz) => inflated(hz.at, CUT_OUT[hz.kind]));
+  // The 4 yd cells cover everything within NEAR yd of the line (its bounding box, grown by that).
+  const path = pathOf(h);
+  const nearX0 = Math.floor((Math.min(...path.map((p) => p.x)) - NEAR) / 4) * 4;
+  const nearX1 = Math.ceil((Math.max(...path.map((p) => p.x)) + NEAR) / 4) * 4;
+  const xs = axis(Math.min(-500, nearX0 - 12), Math.max(500, nearX1 + 12), nearX0, nearX1);
+  const zs = axis(-300, h.length + 500, -NEAR + 10, h.length + NEAR - 10);
+  const cuts = hazardCuts(h);
   const nx = xs.length;
   const positions = new Float32Array(nx * zs.length * 3);
   const normals = new Float32Array(nx * zs.length * 3);
   const uvs = new Float32Array(nx * zs.length * 2);
   const inside = new Uint8Array(nx * zs.length);
-  const EPS = 0.5;
+  // The mound height at every lattice point (one centre-line search each); normals come from
+  // the neighbours' differences, which the broad mounds make as good as a fresh sample.
+  const mound = new Float32Array(nx * zs.length);
+  zs.forEach((z, j) => xs.forEach((x, i) => (mound[j * nx + i] = moundY(h, x, z))));
   zs.forEach((z, j) => {
     xs.forEach((x, i) => {
       const k = j * nx + i;
       let px = x;
       let pz = z;
-      let py = moundY(h, x, z);
+      let py = mound[k];
       for (const c of cuts) {
-        const q = Math.hypot((px - c.x) / c.rx, (pz - c.z) / c.rz);
+        const q = shapeQ(c, px, pz);
         if (q < 1) {
           inside[k] = 1;
           px = c.x + (px - c.x) / Math.max(q, 1e-6);
@@ -565,9 +736,13 @@ export function roughGeometry(h: Hole, tile: number): BufferGeometry {
       }
       positions.set([px, py, pz], k * 3);
       uvs.set([px / tile, pz / tile], k * 2);
-      const dx = moundY(h, x + EPS, z) - moundY(h, x - EPS, z);
-      const dz = moundY(h, x, z + EPS) - moundY(h, x, z - EPS);
-      const n = new Vector3(-dx / (2 * EPS), 1, -dz / (2 * EPS)).normalize();
+      const i0 = Math.max(i - 1, 0);
+      const i1 = Math.min(i + 1, nx - 1);
+      const j0 = Math.max(j - 1, 0);
+      const j1 = Math.min(j + 1, zs.length - 1);
+      const dx = (mound[j * nx + i1] - mound[j * nx + i0]) / (xs[i1] - xs[i0]);
+      const dz = (mound[j1 * nx + i] - mound[j0 * nx + i]) / (zs[j1] - zs[j0]);
+      const n = new Vector3(-dx, 1, -dz).normalize();
       normals.set([n.x, n.y, n.z], k * 3);
     });
   });
@@ -592,11 +767,11 @@ export function roughGeometry(h: Hole, tile: number): BufferGeometry {
 }
 
 /**
- * A ring around an ellipse made of a profile: each `[offset, y]` is a loop `offset` yards outside
+ * A ring around a shape made of a profile: each `[offset, y]` is a loop `offset` yards outside
  * its edge (negative is inside) at height `y`. UVs are world position over `tile`; normals smooth.
  */
 export function profileRing(
-  e: Ellipse,
+  e: Shape,
   profile: readonly (readonly [number, number])[],
   tile: number,
   segments = 48,
@@ -606,11 +781,8 @@ export function profileRing(
   const index: number[] = [];
   for (let i = 0; i <= segments; i++) {
     const a = (i / segments) * Math.PI * 2;
-    const c = Math.cos(a);
-    const s = Math.sin(a);
     for (const [offset, y] of profile) {
-      const x = e.x + (e.rx + offset) * c;
-      const z = e.z + (e.rz + offset) * s;
+      const { x, z } = shapePoint(e, a, offset);
       positions.push(x, y, z);
       uvs.push(x / tile, z / tile);
     }
@@ -632,9 +804,9 @@ export function profileRing(
   return g;
 }
 
-/** A bowl: a polar grid from the middle to the edge of the ellipse, heights from `height(x, z)`. */
+/** A bowl: a polar grid from the middle to the edge of the shape, heights from `height(x, z)`. */
 export function dish(
-  e: Ellipse,
+  e: Shape,
   height: (x: number, z: number) => number,
   tile: number,
   around = 32,
@@ -647,8 +819,9 @@ export function dish(
     const s = r / rings;
     for (let i = 0; i <= around; i++) {
       const a = (i / around) * Math.PI * 2;
-      const x = e.x + e.rx * s * Math.cos(a);
-      const z = e.z + e.rz * s * Math.sin(a);
+      const edge = shapePoint(e, a);
+      const x = e.x + (edge.x - e.x) * s;
+      const z = e.z + (edge.z - e.z) * s;
       positions.push(x, height(x, z), z);
       uvs.push(x / tile, z / tile);
     }

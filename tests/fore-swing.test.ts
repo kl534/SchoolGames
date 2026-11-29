@@ -5,6 +5,7 @@ import { BALL_R } from '../src/games/fore/ball';
 import { createCaddie } from '../src/games/fore/caddie';
 import { createGolfer, REACH } from '../src/games/fore/golfer';
 import { HOLES } from '../src/games/fore/course';
+import { groundY } from '../src/games/fore/terrain';
 import { CUP_VISUAL_R, buildHole } from '../src/games/fore/hole';
 import { neutralPose } from '../src/games/fore/person';
 import { CLUBS, CUP_R } from '../src/games/fore/shot';
@@ -85,7 +86,12 @@ describe('sizes', () => {
     const cup = hole.object.getObjectByName('cup')!;
     expect(Math.abs(cup.scale.x)).toBeCloseTo(CUP_VISUAL_R);
     const pole = new Box3().setFromObject(
-      hole.object.children.find((o) => o.position.y === 1.2 && o.name === '')!,
+      hole.object.children.find(
+        (o) =>
+          o.name === '' &&
+          o.position.x === HOLES[0].pin.x &&
+          Math.abs(o.position.y - 1.2 - groundY(HOLES[0], HOLES[0].pin.x, HOLES[0].pin.z)) < 1e-9,
+      )!,
     );
     expect(pole.max.y - pole.min.y).toBeCloseTo(2.4);
     hole.dispose();

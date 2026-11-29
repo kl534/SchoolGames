@@ -22,7 +22,7 @@ import {
   type Material,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { centreX, HOLES, type Hole } from './course';
+import { HOLES, holeYards, linePoint, lineFrame, type Hole } from './course';
 import { FALLBACK_LOOK, type Look } from './ground';
 import { clubhouseSite } from './scenery';
 import { groundY } from './terrain';
@@ -189,7 +189,7 @@ function signTexture(h: Hole): CanvasTexture | null {
   c.font = 'bold 64px sans-serif';
   c.fillText(`Hole ${HOLES.indexOf(h) + 1}`, 128, 62);
   c.font = 'bold 36px sans-serif';
-  c.fillText(`Par ${h.par} · ${h.length} yd`, 128, 128);
+  c.fillText(`Par ${h.par} · ${holeYards(h)} yd`, 128, 128);
   const t = new CanvasTexture(canvas);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 4;
@@ -268,7 +268,10 @@ export function buildProps(h: Hole, look: Look = FALLBACK_LOOK): Props {
   object.add(sign);
 
   // Sprinkler heads on the fairway's centre line.
-  const heads = SPRINKLER_YARDS.map((yd) => h.length - yd).filter((z) => z >= 0);
+  const pinS = lineFrame(h, h.pin.x, h.pin.z).s;
+  const heads = SPRINKLER_YARDS.map((yd) => pinS - yd)
+    .filter((s) => s >= 0)
+    .map((s) => linePoint(h, s));
   if (heads.length > 0) {
     const geometry = new CylinderGeometry(0.1, 0.1, 0.03, 12);
     const material = new MeshStandardMaterial({ color: 0x26402a, roughness: 0.6 });
@@ -276,8 +279,8 @@ export function buildProps(h: Hole, look: Look = FALLBACK_LOOK): Props {
     materials.push(material);
     const mesh = new InstancedMesh(geometry, material, heads.length);
     const dummy = new Object3D();
-    heads.forEach((z, i) => {
-      dummy.position.set(centreX(h, z), 0.065, z);
+    heads.forEach((p, i) => {
+      dummy.position.set(p.x, groundY(h, p.x, p.z) + 0.065, p.z);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
     });
