@@ -66,6 +66,7 @@ describe('tier settings', () => {
     expect([low.water, medium.water, high.water]).toEqual(['env', 'env', 'mirror']);
     expect([low.treeLeafCards, medium.treeLeafCards, high.treeLeafCards]).toEqual([180, 340, 520]);
     expect([low.sceneryShare, medium.sceneryShare, high.sceneryShare]).toEqual([0.5, 0.8, 1]);
+    expect([low.farTrees, medium.farTrees, high.farTrees]).toEqual(['cards', 'cards', 'full']);
     expect([low.blades, medium.blades, high.blades]).toEqual([0, 15000, 40000]);
     expect([low.tufts, medium.tufts, high.tufts]).toEqual([600, 1500, 3000]);
     expect([low.gallery, medium.gallery, high.gallery]).toEqual([0, 14, 24]);
