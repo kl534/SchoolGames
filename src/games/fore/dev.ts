@@ -49,7 +49,7 @@ import {
   type Quality,
   type XZ,
 } from './shot';
-import { HOLES, inShape, lineFrame, linePoint, surfaceAt, type Hole } from './course';
+import { fairwayEdges, HOLES, inShape, lineFrame, linePoint, surfaceAt, type Hole } from './course';
 import { startHole, type HoleState } from './rules';
 import type { Gfx } from './quality';
 
@@ -146,7 +146,8 @@ export function devHoleState(h: Hole): HoleState {
       break;
     }
     case 'rough':
-      state.at = linePoint(h, pinS - 20, 25);
+      // 6 yd outside the left edge of the fairway there, and at least 25 yd off the line.
+      state.at = linePoint(h, pinS - 20, Math.max(25, (fairwayEdges(h, pinS - 20)?.[1] ?? 0) + 6));
       state.lie = 'rough';
       break;
     case 'water': {
