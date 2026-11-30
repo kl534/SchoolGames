@@ -64,7 +64,7 @@ import {
 } from './ground';
 import { cartPathOf, PATH_EDGE, PATH_WIDTH, placeScenery } from './scenery';
 import { buildHills, HORIZON } from './sky';
-import { groundY, POND_DEPTH, SHORE, TEE_SLOPE } from './terrain';
+import { groundY, LAYER_LIFT, POND_DEPTH, SHORE, TEE_SLOPE } from './terrain';
 import { buildTufts } from './grass';
 import { buildProps } from './props';
 import { buildImpostorLayer } from './impostor';
@@ -288,7 +288,7 @@ function teeGeometry(h: Hole, heading: number, tile: number): BufferGeometry {
   const a0 = -t.back;
   const a1 = t.d - t.back;
   const w = t.w / 2;
-  const top = 0.08 + t.height;
+  const top = LAYER_LIFT.tee + t.height;
   const positions: number[] = [];
   const index: number[] = [];
   const quad = (p: readonly (readonly [number, number, number])[]) => {
@@ -476,7 +476,7 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
       ),
       true,
     );
-    fairway.position.y = 0.04;
+    fairway.position.y = LAYER_LIFT.fairway;
     // The first cut along both edges, a hair below the fairway.
     own(
       new Mesh(
@@ -484,7 +484,7 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
           h,
           fw,
           ...(look.assets.grass ? ([cutTile, cutTile] as const) : ([12, 8] as const)),
-          0.02,
+          LAYER_LIFT.cut,
         ),
         turf('cut', 0.5),
       ),
@@ -495,22 +495,28 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
   // The green: crosshatch-mown, with a fringe and an apron of short grass round it.
   const fringeTile = turfTile(look, 'fringe');
   const apron = own(
-    new Mesh(shapeDisc(h, h.green, APRON, 0.05, 56, fringeTile), turf('fringe', 1.3)),
+    new Mesh(shapeDisc(h, h.green, APRON, LAYER_LIFT.apron, 56, fringeTile), turf('fringe', 1.3)),
     true,
   );
   apron.name = 'apron';
   // The first cut round the apron, a hair below it.
   own(
-    new Mesh(shapeRing(h, h.green, APRON, APRON + FIRST_CUT, 0.02, 56, cutTile), turf('cut', 0.5)),
+    new Mesh(
+      shapeRing(h, h.green, APRON, APRON + FIRST_CUT, LAYER_LIFT.cut, 56, cutTile),
+      turf('cut', 0.5),
+    ),
     true,
   ).name = 'cut';
   const fringe = own(
-    new Mesh(shapeDisc(h, h.green, FRINGE, 0.06, 56, fringeTile), turf('fringe', 1.5)),
+    new Mesh(shapeDisc(h, h.green, FRINGE, LAYER_LIFT.fringe, 56, fringeTile), turf('fringe', 1.5)),
     true,
   );
   fringe.name = 'fringe';
   const green = own(
-    new Mesh(shapeDisc(h, h.green, 0, 0.08, 56, turfTile(look, 'green')), turf('green', 2)),
+    new Mesh(
+      shapeDisc(h, h.green, 0, LAYER_LIFT.green, 56, turfTile(look, 'green')),
+      turf('green', 2),
+    ),
     true,
   );
   green.name = 'green';
