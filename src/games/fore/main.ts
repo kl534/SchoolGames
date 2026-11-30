@@ -27,7 +27,7 @@ import { showPreview } from '../../shared/preview';
 import { showResults } from '../../shared/results';
 import { starsFor } from '../../shared/round';
 import { createProgressBar, type ProgressBar } from '../../shared/assets';
-import { createScene } from '../../shared/scene';
+import { createScene, MAX_DELTA } from '../../shared/scene';
 import { startGameSession, type GameSession } from '../../shared/session';
 import { createTapFlow } from '../../shared/tapflow';
 import { createTimers } from '../../shared/timers';
@@ -330,17 +330,20 @@ function run(session: GameSession): void {
   scene.add(guide.object);
   const arrow = createArrow(glow);
   scene.add(arrow.group);
-  // Close grass blades round the ball, regrown for each shot.
-  const blades = createBlades(settings.blades);
+  // Close grass blades round the ball, regrown for each shot (laid out on a worker, started as
+  // soon as the next lie is known, so landing never stalls the camera).
+  const blades = createBlades(settings.blades, HOLES);
   scene.add(blades.object);
   let bladeKey = '';
+  const bladeSeed = (index: number, at: XZ) =>
+    index * 7919 + Math.round(at.x * 100) * 31 + Math.round(at.z * 100);
+  const prepareBlades = (index: number, at: XZ) =>
+    blades.prepare(index, at, bladeSeed(index, at), settings.blades);
   const growBlades = () => {
-    const key = `${holeIndex}:${hstate.at.x.toFixed(2)},${hstate.at.z.toFixed(2)}`;
+    const key = `${holeIndex}:${hstate.at.x.toFixed(2)},${hstate.at.z.toFixed(2)}:${settings.blades}`;
     if (key === bladeKey) return;
     bladeKey = key;
-    const seed =
-      holeIndex * 7919 + Math.round(hstate.at.x * 100) * 31 + Math.round(hstate.at.z * 100);
-    blades.rebuild(hole, hstate.at, seed);
+    blades.rebuild(holeIndex, hstate.at, bladeSeed(holeIndex, hstate.at), settings.blades);
   };
   const golfer = createGolfer();
   scene.add(golfer.root);
@@ -481,7 +484,8 @@ function run(session: GameSession): void {
   };
   // Timing the first aim decides whether a slow device steps down a tier.
   const samples: number[] = [];
-  let sampled = forcedGfx !== null;
+  /** Whether frames are being timed: never with a forced tier, nor between a step down and the next hole. */
+  let sampling = forcedGfx === null;
   /**
    * Every hole is built once, behind the loading screen, and kept: only one is shown. A step down
    * in quality changes the look, so the kept holes go and are built again as they are reached.
@@ -844,6 +848,9 @@ function run(session: GameSession): void {
   const startHoleAt = (index: number) => {
     holeIndex = index;
     hole = HOLES[index];
+    // Frames are judged afresh on each hole (after a step down, on the holes built at the new tier).
+    samples.length = 0;
+    sampling = forcedGfx === null;
     const previous = holeScene;
     holeScene = sceneForHole(index);
     if (previous && previous !== holeScene) {
@@ -1078,6 +1085,11 @@ function run(session: GameSession): void {
     if (!outcome) return;
     result = finishShot(hole, plan, outcome);
     afterHole = afterShot(hstate, hole, result);
+    // The blades round where the ball will rest, while it flies (and the next tee's after a holed ball).
+    prepareBlades(holeIndex, afterHole.at);
+    if (afterHole.holed && holeIndex < HOLES.length - 1) {
+      prepareBlades(holeIndex + 1, startHole(HOLES[holeIndex + 1]).at);
+    }
     if (result.kind === 'rest' && result.tree !== undefined) {
       // A ball that hits a tree stops flying and drops there.
       flightOutcome = outcome;
@@ -1721,15 +1733,21 @@ function run(session: GameSession): void {
     chest.set(golfer.root.position.x, golfer.root.position.y + 1.2, golfer.root.position.z);
     post?.setDof(close, camera.position.distanceTo(chest));
   };
-  /** Times the first 120 frames of the first aim; a slow median drops the tier one step. */
+  /**
+   * Times the fully drawn frames of play (camera moves and flights included; the frozen arrow
+   * frames and stalls are not), 120 at a time; a slow median drops the tier one step, and the
+   * timing waits for the next hole, built at the new tier, before it judges again.
+   */
   const watchFrames = (delta: number) => {
-    if (sampled || phase !== 'aim') return;
+    if (!sampling || phase === 'preview' || phase === 'done' || phase === 'over') return;
+    if (delta >= MAX_DELTA) return;
     samples.push(delta * 1000);
     if (samples.length < SAMPLE_FRAMES) return;
-    sampled = true;
     const median = [...samples].sort((a, b) => a - b)[SAMPLE_FRAMES / 2];
+    samples.length = 0;
     const next = adaptGfx(median, gfx);
     if (next === gfx) return;
+    sampling = false;
     gfx = next;
     settings = settingsFor(gfx);
     saveGfx(gfx);

@@ -7,6 +7,9 @@ import {
   TUFT_MIN_OFF,
   tuftSpots,
 } from '../src/games/fore/grass';
+import { bladeLayout } from '../src/games/fore/blade-layout';
+import { groundY } from '../src/games/fore/terrain';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { clubhouseSite, CLUBHOUSE_CLEAR, type Species } from '../src/games/fore/scenery';
 import { barkGeometry, buildTreeLayer, leafGeometry, treeBounds } from '../src/games/fore/trees';
 import { BUSH_BOUNDS, cardAxes, growBush, growTree } from '../src/games/fore/trees-grow';
@@ -147,6 +150,28 @@ describe('grass', () => {
     expect(total).toBeGreaterThan(0);
     // The full sweep takes about 2 s on a fast machine, so a busy CI runner needs more than 5 s.
   }, 30_000);
+
+  it('lays the blades out as three would place them, on the ground, between the two colours', () => {
+    const h = HOLES[2];
+    const at = { x: 30, z: 120 };
+    const a = [0.1, 0.2, 0.05] as const;
+    const b = [0.2, 0.3, 0.1] as const;
+    const spots = bladeSpots(h, at, 200, 4);
+    const out = bladeLayout(h, at, 200, 4, a, b);
+    expect(out.count).toBe(spots.length);
+    expect(out.matrices.length).toBe(spots.length * 16);
+    const m = new Matrix4();
+    const q = new Quaternion();
+    spots.forEach((s, i) => {
+      q.setFromAxisAngle(new Vector3(0, 1, 0), s.yaw);
+      m.compose(new Vector3(s.x, groundY(h, s.x, s.z), s.z), q, new Vector3().setScalar(s.height));
+      const got = Array.from(out.matrices.subarray(i * 16, i * 16 + 16));
+      m.elements.forEach((e, k) => expect(got[k]).toBeCloseTo(e, 4));
+      for (let k = 0; k < 3; k++) {
+        expect(out.colours[i * 3 + k]).toBeCloseTo(a[k] + (b[k] - a[k]) * s.mix, 5);
+      }
+    });
+  });
 
   it('puts the tufts 66 to 140 yd off the line, and none by a clubhouse', () => {
     for (const h of HOLES) {

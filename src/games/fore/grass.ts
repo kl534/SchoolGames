@@ -1,3 +1,5 @@
+export { BLADE_RANGE, bladeSpots, type Spot } from './blade-layout';
+
 /**
  * Blades and tufts. The close blades are bent triangles scattered on the rough round the ball and
  * rebuilt for each shot from a seed; the tufts are clumps of tall fescue in the far rough. Both
@@ -17,61 +19,19 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seededRandom } from '../../shared/random';
-import { grown, inShape, linePoint, pathLength, surfaceAt, type Hole } from './course';
-import { clubhouseSite, CLUBHOUSE_CLEAR, nearCartPath } from './scenery';
+import { bladeLayout, type BladeLayout, type Spot } from './blade-layout';
+import type { BladeRequest } from './blades-worker';
+import { grown, inShape, linePoint, pathLength, type Hole } from './course';
+import { clubhouseSite, CLUBHOUSE_CLEAR } from './scenery';
 import { groundY } from './terrain';
 
-/** Blades grow within this many yards of the ball. */
-export const BLADE_RANGE = 22;
-/** Tufts stand between these distances off the centre line. */
 export const TUFT_MIN_OFF = 66;
 export const TUFT_MAX_OFF = 140;
-const BLADE_HEIGHT: readonly [number, number] = [0.05, 0.11];
 const TUFT_HEIGHT: readonly [number, number] = [0.3, 0.6];
 
-export interface Spot {
-  x: number;
-  z: number;
-  yaw: number;
-  /** Height in yards. */
-  height: number;
-  /** 0..1 along the two colours. */
-  mix: number;
-}
-
-/** True when a hazard (a little inflated) or the tee box or the cart path is at (x, z). */
+/** True when a hazard (a little inflated) is at (x, z). */
 const busy = (h: Hole, x: number, z: number, room: number) =>
   h.hazards.some((hz) => inShape(grown(hz.at, room), x, z));
-
-/**
- * Up to `count` blade spots on the rough within `BLADE_RANGE` of `at`: not on a hazard, the tee box,
- * the cart path or the mown apron round the green. Fewer come back where there is little rough.
- */
-export function bladeSpots(
-  h: Hole,
-  at: { x: number; z: number },
-  count: number,
-  seed: number,
-): Spot[] {
-  const rand = seededRandom(seed);
-  const spots: Spot[] = [];
-  for (let tries = 0; spots.length < count && tries < count * 4; tries++) {
-    const a = rand() * Math.PI * 2;
-    const d = BLADE_RANGE * Math.sqrt(rand());
-    const x = at.x + Math.cos(a) * d;
-    const z = at.z + Math.sin(a) * d;
-    const yaw = rand() * Math.PI * 2;
-    const height = BLADE_HEIGHT[0] + (BLADE_HEIGHT[1] - BLADE_HEIGHT[0]) * rand();
-    const mix = rand();
-    if (surfaceAt(h, x, z) !== 'rough') continue;
-    if (busy(h, x, z, 2)) continue;
-    if (Math.abs(x) < 5 && z > -6 && z < 6) continue;
-    if (inShape(grown(h.green, 6), x, z)) continue;
-    if (nearCartPath(h, x, z, 0.5)) continue;
-    spots.push({ x, z, yaw, height, mix });
-  }
-  return spots;
-}
 
 /** `count` tuft spots, `TUFT_MIN_OFF` to `TUFT_MAX_OFF` off the centre line, clear of hazards. */
 export function tuftSpots(h: Hole, count: number, seed = 1): Spot[] {
@@ -224,17 +184,34 @@ export function buildTufts(h: Hole, count: number): Tufts {
 
 export interface Blades {
   object: Group;
-  /** Regrows the blades round `at` (call once per shot). */
-  rebuild(h: Hole, at: { x: number; z: number }, seed: number): void;
+  /**
+   * Starts laying out the blades of hole `hole` (its index) round `at` on the worker, so a later
+   * `rebuild` with the same spot and seed finds them ready (call as soon as the next spot is known).
+   */
+  prepare(hole: number, at: { x: number; z: number }, seed: number, count: number): void;
+  /**
+   * Regrows the blades round `at` (call once per shot): at once from a prepared layout, else when
+   * the worker has it (no blades show meanwhile), else here if there is no worker. At most `count`.
+   */
+  rebuild(hole: number, at: { x: number; z: number }, seed: number, count: number): void;
   update(t: number): void;
   dispose(): void;
 }
 
-/** The close blades round the ball: one instanced mesh of `count` (0: none at all). */
-export function createBlades(count: number): Blades {
+/** Laid-out spots kept for later rebuilds (the next lie, and the next tee after a holed ball). */
+const KEEP_LAYOUTS = 4;
+
+/** The close blades round the ball: one instanced mesh of up to `count` (0: none at all). */
+export function createBlades(count: number, holes: readonly Hole[]): Blades {
   const object = new Group();
   if (count <= 0) {
-    return { object, rebuild() {}, update() {}, dispose: () => object.removeFromParent() };
+    return {
+      object,
+      prepare() {},
+      rebuild() {},
+      update() {},
+      dispose: () => object.removeFromParent(),
+    };
   }
   const time = { value: 0 };
   const geometry = bladeGeometry();
@@ -252,29 +229,117 @@ export function createBlades(count: number): Blades {
   const mesh = new InstancedMesh(geometry, material, count);
   mesh.frustumCulled = false;
   mesh.count = 0;
+  // Made now so the colour buffer has its full size from the first upload.
+  mesh.setColorAt(0, new Color());
   object.add(mesh);
-  const dummy = new Object3D();
   const a = new Color(0x5d7f3c);
   const b = new Color(0x7c9a4a);
-  const colour = new Color();
+  const rgbA: [number, number, number] = [a.r, a.g, a.b];
+  const rgbB: [number, number, number] = [b.r, b.g, b.b];
+
+  const keyOf = (hole: number, at: { x: number; z: number }, seed: number, n: number) =>
+    `${hole}:${at.x},${at.z}:${seed}:${n}`;
+  /** Finished layouts by key, oldest first. */
+  const ready = new Map<string, BladeLayout>();
+  const asked = new Set<string>();
+  /** The layout the mesh should show (applied when it arrives) and what it is for. */
+  let wanted = '';
+  let wantedFor: { hole: number; at: { x: number; z: number }; seed: number; n: number } | null =
+    null;
+  const layOutHere = (
+    key: string,
+    hole: number,
+    at: { x: number; z: number },
+    seed: number,
+    n: number,
+  ) => {
+    const layout = bladeLayout(holes[hole], at, n, seed, rgbA, rgbB);
+    keep(key, layout);
+    show(layout);
+  };
+
+  const show = (layout: BladeLayout) => {
+    const n = Math.min(layout.count, count);
+    mesh.instanceMatrix.array.set(layout.matrices.subarray(0, n * 16));
+    mesh.instanceColor!.array.set(layout.colours.subarray(0, n * 3));
+    mesh.count = n;
+    mesh.instanceMatrix.clearUpdateRanges();
+    mesh.instanceMatrix.addUpdateRange(0, n * 16);
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.instanceColor!.clearUpdateRanges();
+    mesh.instanceColor!.addUpdateRange(0, n * 3);
+    mesh.instanceColor!.needsUpdate = true;
+  };
+  const keep = (key: string, layout: BladeLayout) => {
+    ready.delete(key);
+    ready.set(key, layout);
+    while (ready.size > KEEP_LAYOUTS) ready.delete(ready.keys().next().value!);
+  };
+
+  let worker: Worker | null = null;
+  try {
+    worker = new Worker(new URL('./blades-worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = (e: MessageEvent<BladeLayout & { key: string }>) => {
+      const { key, ...layout } = e.data;
+      asked.delete(key);
+      keep(key, layout);
+      if (key === wanted) show(layout);
+    };
+    worker.onerror = () => {
+      // No worker after all: lay out here from now on (and what was waiting, now).
+      worker?.terminate();
+      worker = null;
+      asked.clear();
+      const w = wantedFor;
+      if (w && !ready.has(wanted)) layOutHere(wanted, w.hole, w.at, w.seed, w.n);
+    };
+  } catch {
+    worker = null;
+  }
+
+  const ask = (hole: number, at: { x: number; z: number }, seed: number, n: number) => {
+    const key = keyOf(hole, at, seed, n);
+    if (!worker || ready.has(key) || asked.has(key)) return key;
+    asked.add(key);
+    const request: BladeRequest = {
+      key,
+      hole,
+      at: { x: at.x, z: at.z },
+      count: n,
+      seed,
+      a: rgbA,
+      b: rgbB,
+    };
+    worker.postMessage(request);
+    return key;
+  };
+
   return {
     object,
-    rebuild(h, at, seed) {
-      const spots = bladeSpots(h, at, count, seed);
-      spots.forEach((s, i) => {
-        dummy.position.set(s.x, groundY(h, s.x, s.z), s.z);
-        dummy.rotation.set(0, s.yaw, 0);
-        dummy.scale.set(s.height, s.height, s.height);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(i, dummy.matrix);
-        mesh.setColorAt(i, lerpColour(colour, a, b, s.mix));
-      });
-      mesh.count = spots.length;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    prepare(hole, at, seed, n) {
+      ask(hole, at, seed, Math.min(n, count));
+    },
+    rebuild(hole, at, seed, n) {
+      const wantN = Math.min(n, count);
+      const key = ask(hole, at, seed, wantN);
+      wanted = key;
+      wantedFor = { hole, at: { x: at.x, z: at.z }, seed, n: wantN };
+      const done = ready.get(key);
+      if (done) {
+        show(done);
+        return;
+      }
+      if (worker) {
+        // Old blades would stand round the last lie: none until the worker answers.
+        mesh.count = 0;
+        return;
+      }
+      layOutHere(key, hole, at, seed, wantN);
     },
     update: (t) => (time.value = t),
     dispose() {
+      worker?.terminate();
+      worker = null;
       object.removeFromParent();
       mesh.dispose();
       geometry.dispose();
