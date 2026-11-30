@@ -18,7 +18,14 @@ export type DanceId =
   | 'chicken'
   | 'raise-the-roof'
   | 'cabbage-patch'
-  | 'twist';
+  | 'twist'
+  | 'dougie'
+  | 'carlton'
+  | 'nae-nae'
+  | 'macarena'
+  | 'griddy'
+  | 'orange-justice'
+  | 'hype';
 
 export const DANCES: readonly DanceId[] = [
   'floss',
@@ -31,6 +38,13 @@ export const DANCES: readonly DanceId[] = [
   'raise-the-roof',
   'cabbage-patch',
   'twist',
+  'dougie',
+  'carlton',
+  'nae-nae',
+  'macarena',
+  'griddy',
+  'orange-justice',
+  'hype',
 ];
 
 /** Seconds of one full loop of each dance. */
@@ -45,6 +59,13 @@ export const DANCE_PERIOD: Record<DanceId, number> = {
   'raise-the-roof': 0.5,
   'cabbage-patch': 0.8,
   twist: 0.5,
+  dougie: 1.0,
+  carlton: 1.2,
+  'nae-nae': 3.2,
+  macarena: 4.5,
+  griddy: 1.6,
+  'orange-justice': 1.0,
+  hype: 1.0,
 };
 
 /** How long the dance shows before the results card. */
@@ -271,6 +292,163 @@ function twist(p: DancePose, t: number) {
   p.roll = 0.05 * s;
 }
 
+const DOUGIE_LOW = limb(0.4, 0.25, 1.2);
+const DOUGIE_HAIR = limb(2.5, 0.3, 2.0);
+
+/** Leaning back and rocking side to side, a hand brushing over the head on each side in turn. */
+function dougie(p: DancePose, t: number) {
+  const w = (TAU / DANCE_PERIOD.dougie) * t;
+  const s = Math.sin(w);
+  const k = ease((s + 1) / 2);
+  mix(p.armL, DOUGIE_LOW, DOUGIE_HAIR, k);
+  mix(p.armR, DOUGIE_LOW, DOUGIE_HAIR, 1 - k);
+  p.roll = 0.12 * s;
+  p.twist = 0.15 * s;
+  p.lean = -0.08;
+  p.headYaw = 0.25 * s;
+  p.headPitch = 0.1;
+  set(p.legL, 0.15, 0.1, 0.3);
+  set(p.legR, 0.15, 0.1, 0.3);
+  p.lift = -0.03 - 0.02 * Math.abs(Math.sin(2 * w));
+}
+
+/** Both arms swing together across the front, the hips sway the other way, a step on each swing. */
+function carlton(p: DancePose, t: number) {
+  const w = (TAU / DANCE_PERIOD.carlton) * t;
+  const s = Math.sin(w);
+  // Swinging to their left: the left arm swings out, the right one crosses in front.
+  set(p.armL, 0.9 + 0.2 * Math.abs(s), 0.1 + 0.7 * s, 0.5);
+  set(p.armR, 0.9 + 0.2 * Math.abs(s), 0.1 - 0.7 * s, 0.5);
+  p.twist = 0.25 * s;
+  p.roll = -0.1 * s;
+  p.headYaw = 0.3 * s;
+  p.headPitch = 0.1;
+  const stepL = Math.max(0, -s);
+  const stepR = Math.max(0, s);
+  set(p.legL, 0.25 * stepL, 0.06, 0.05 + 0.35 * stepL);
+  set(p.legR, 0.25 * stepR, 0.06, 0.05 + 0.35 * stepR);
+  p.lift = 0.02 * Math.abs(Math.sin(2 * w));
+}
+
+const NAE_UP = limb(2.8, 0.2, 0.15);
+const NAE_HIP = limb(0.3, 0.3, 1.4);
+
+/** One hand high and waving, leaning back and rocking on bent knees; the hands swap halfway. */
+function naeNae(p: DancePose, t: number) {
+  const period = DANCE_PERIOD['nae-nae'];
+  const u = loop(t, period) / period;
+  // 1 = right hand up, 0 = left hand up, with a quick swap at each half.
+  const k = u < 0.5 ? ease(u / 0.08) : 1 - ease((u - 0.5) / 0.08);
+  mix(p.armR, NAE_HIP, NAE_UP, k);
+  mix(p.armL, NAE_HIP, NAE_UP, 1 - k);
+  const wave = 0.3 * Math.sin(4 * TAU * u);
+  p.armR.out += wave * k;
+  p.armL.out += wave * (1 - k);
+  const sway = Math.sin(2 * TAU * u);
+  p.lean = -0.15;
+  p.roll = 0.12 * sway;
+  p.headPitch = 0.15;
+  set(p.legL, 0.2, 0.1, 0.4);
+  set(p.legR, 0.2, 0.1, 0.4);
+  p.lift = -0.05 + 0.02 * Math.sin(4 * TAU * u);
+}
+
+const MAC_HIP = limb(0.2, 0.5, 1.8);
+/** The arm poses of the macarena, in order: forward, forward and higher, to the other shoulder, behind the head, on the hip. */
+const MAC_STEPS: readonly DanceLimb[] = [
+  limb(1.57, 0.05, 0),
+  limb(1.75, 0.05, 0.1),
+  limb(1.4, -0.6, 1.8),
+  limb(2.6, 0.4, 2.4),
+  MAC_HIP,
+];
+/** One macarena beat, seconds: the right arm moves on the even beats, the left on the odd. */
+const MAC_BEAT = DANCE_PERIOD.macarena / 10;
+
+function macarenaArm(to: DanceLimb, u: number, first: number) {
+  // The arm's last move at or before `u` (in beats), eased in over a third of a beat; before its
+  // first move of the loop it is still on the hip from the last one.
+  const step = Math.floor((u - first) / 2);
+  if (step < 0) {
+    copy(to, MAC_HIP);
+    return;
+  }
+  const since = u - first - step * 2;
+  const prev = step === 0 ? MAC_HIP : MAC_STEPS[step - 1];
+  mix(to, prev, MAC_STEPS[step], ease(since / 0.35));
+}
+
+function macarena(p: DancePose, t: number) {
+  const u = loop(t, DANCE_PERIOD.macarena) / MAC_BEAT;
+  macarenaArm(p.armR, u, 0);
+  macarenaArm(p.armL, u, 1);
+  p.lift = -0.02 * Math.abs(Math.sin(Math.PI * u));
+  // The hip wiggle on the last two beats, then the quarter jump.
+  const wiggle = u >= 8 ? Math.sin(2 * TAU * (u - 8)) : 0;
+  p.roll = 0.1 * wiggle;
+  p.twist = 0.15 * wiggle;
+  if (u >= 9.6) p.lift = 0.06 * Math.sin((Math.PI * (u - 9.6)) / 0.4);
+  set(p.legL, 0.1, 0.08, 0.2);
+  set(p.legR, 0.1, 0.08, 0.2);
+}
+
+/** Running on the heels with the knees high and the arms pumping, then the hands as goggles. */
+function griddy(p: DancePose, t: number) {
+  const u = loop(t, DANCE_PERIOD.griddy);
+  if (u < 1.2) {
+    const s = Math.sin((TAU * u) / 0.4);
+    const knee = (to: DanceLimb, v: number) =>
+      set(to, 0.9 * Math.max(0, v), 0.08, 0.15 + 1.2 * Math.max(0, v));
+    knee(p.legL, s);
+    knee(p.legR, -s);
+    set(p.armL, 0.6 - 0.6 * s, 0.15, 1.6);
+    set(p.armR, 0.6 + 0.6 * s, 0.15, 1.6);
+    p.lean = 0.15;
+    p.lift = -0.03 + 0.03 * Math.abs(s);
+  } else {
+    // Goggles: both hands round the eyes, a little bounce.
+    const k = ease((u - 1.2) / 0.1);
+    mix(p.armL, limb(0.6, 0.15, 1.6), limb(2.0, 0.35, 2.5), k);
+    mix(p.armR, limb(0.6, 0.15, 1.6), limb(2.0, 0.35, 2.5), k);
+    p.headPitch = 0.1;
+    set(p.legL, 0.2, 0.1, 0.4);
+    set(p.legR, 0.2, 0.1, 0.4);
+    p.lift = -0.05 + 0.02 * Math.sin((TAU * (u - 1.2)) / 0.2);
+  }
+}
+
+/** The arms swing low across the front like a pendulum while the other leg kicks out sideways. */
+function orangeJustice(p: DancePose, t: number) {
+  const w = (TAU / DANCE_PERIOD['orange-justice']) * t;
+  const s = Math.sin(w);
+  set(p.armL, 0.5 + 0.2 * Math.abs(s), 0.15 - 0.7 * s, 0.3);
+  set(p.armR, 0.5 + 0.2 * Math.abs(s), 0.15 + 0.7 * s, 0.3);
+  // Arms to their right, left leg out; and the mirror.
+  set(p.legL, 0.15 * Math.max(0, s), 0.06 + 0.5 * Math.max(0, s), 0.15 + 0.2 * Math.max(0, -s));
+  set(p.legR, 0.15 * Math.max(0, -s), 0.06 + 0.5 * Math.max(0, -s), 0.15 + 0.2 * Math.max(0, s));
+  p.roll = -0.15 * s;
+  p.twist = -0.2 * s;
+  p.lean = 0.1;
+  p.headYaw = -0.2 * s;
+  p.lift = -0.03 + 0.02 * Math.abs(Math.cos(w));
+}
+
+/** Hopping from foot to foot, the other foot kicked up behind, both arms windmilling. */
+function hype(p: DancePose, t: number) {
+  const w = (TAU / DANCE_PERIOD.hype) * t;
+  const s = Math.sin(w);
+  const c = Math.cos(w);
+  set(p.armL, 1.5 + 1.2 * s, 0.3 + 0.2 * c, 0.6);
+  set(p.armR, 1.5 - 1.2 * s, 0.3 - 0.2 * c, 0.6);
+  const kick = (to: DanceLimb, v: number) =>
+    set(to, -0.3 * Math.max(0, v), 0.08, 0.1 + 1.3 * Math.max(0, v));
+  kick(p.legL, s);
+  kick(p.legR, -s);
+  p.lift = 0.06 * Math.abs(s);
+  p.roll = -0.08 * s;
+  p.headPitch = 0.1;
+}
+
 const WRITERS: Record<DanceId, (p: DancePose, t: number) => void> = {
   floss,
   dab,
@@ -282,9 +460,16 @@ const WRITERS: Record<DanceId, (p: DancePose, t: number) => void> = {
   'raise-the-roof': raiseTheRoof,
   'cabbage-patch': cabbagePatch,
   twist,
+  dougie,
+  carlton,
+  'nae-nae': naeNae,
+  macarena,
+  griddy,
+  'orange-justice': orangeJustice,
+  hype,
 };
 
-/** Writes every one of the ten fields of `into` (limbs in place) for `id`, `t` s into the dance. Loops. */
+/** Writes every one of the ten pose fields of `into` (limbs in place) for `id`, `t` s into the dance. Loops. */
 export function writeDance(into: DancePose, id: DanceId, t: number): void {
   rest(into);
   WRITERS[id](into, t);

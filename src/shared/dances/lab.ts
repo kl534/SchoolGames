@@ -1,6 +1,6 @@
 /**
  * Dev-only lab for the victory dances (not part of the build). Query: `dance=<id>` (default
- * `floss`) shows one big dancer looping; `view=all` shows all ten in a 5x2 grid with their names;
+ * `floss`) shows one big dancer looping; `view=all` shows them all in a grid (5 across, 2 on a portrait screen) with their names;
  * `at=<s>` freezes every dancer at that time (else they play); `side=1` turns the camera 90
  * degrees to check front and back depth (the floss).
  */
@@ -26,7 +26,7 @@ scene.add(sun);
 scene.background = new Color(0x2a3560);
 
 const ids: DanceId[] = all ? [...DANCES] : [one];
-// Portrait screens get 2 columns of 5 rows, wide ones 5 columns of 2.
+// Portrait screens get 2 columns, wide ones 5.
 const COLS = all ? (innerWidth < innerHeight ? 2 : 5) : 1;
 const ROWS = Math.ceil(ids.length / COLS);
 const ROW_GAP = 2.3;
