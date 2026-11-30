@@ -608,26 +608,49 @@ export function hazardCuts(h: Hole): Shape[] {
 export function cutOut<T extends Material>(material: T, cuts: readonly Shape[]): T {
   if (cuts.length === 0) return material;
   const own = material.onBeforeCompile;
-  const a = cuts.map((c) => new Vector4(c.x, c.z, c.rx, c.rz));
+  // Per cut: the centre and the 3-lobe wobble (a), the turn and the radii folded into one 2 x 2
+  // matrix (m: world offset to the unit shape), and the 1- and 2-lobe wobble (b).
+  const a = cuts.map((c) => new Vector4(c.x, c.z, c.wobble[4], c.wobble[5]));
+  const m = cuts.map((c) => {
+    const ca = Math.cos(c.angle);
+    const sa = Math.sin(c.angle);
+    return new Vector4(ca / c.rx, sa / c.rx, -sa / c.rz, ca / c.rz);
+  });
   const b = cuts.map((c) => new Vector4(c.wobble[0], c.wobble[1], c.wobble[2], c.wobble[3]));
-  const w = cuts.map((c) => new Vector4(c.wobble[4], c.wobble[5], c.angle, 0));
-  const list = a;
+  const n = cuts.length;
   const key = material.customProgramCacheKey.bind(material);
-  material.customProgramCacheKey = () => `${key()}-cut${list.length}`;
+  material.customProgramCacheKey = () => `${key()}-cut${n}`;
   material.onBeforeCompile = (shader, renderer) => {
     own.call(material, shader, renderer);
     shader.uniforms.uCutA = { value: a };
+    shader.uniforms.uCutM = { value: m };
     shader.uniforms.uCutB = { value: b };
-    shader.uniforms.uCutC = { value: w };
     shader.vertexShader = shader.vertexShader
       .replace('void main() {', 'varying vec3 vCutW;\nvoid main() {')
       .replace(
         '#include <project_vertex>',
         '#include <project_vertex>\n  vCutW = (modelMatrix * vec4(transformed, 1.0)).xyz;',
       );
+    // A pixel outside the wobble's widest reach (1 + the sum of its lobes) skips the trig: most
+    // of the screen is far from every hazard.
     shader.fragmentShader = shader.fragmentShader.replace(
       'void main() {',
-      `varying vec3 vCutW;\nuniform vec4 uCutA[${list.length}];\nuniform vec4 uCutB[${list.length}];\nuniform vec4 uCutC[${list.length}];\nvoid main() {\n  for (int i = 0; i < ${list.length}; i++) {\n    vec2 d = vCutW.xz - uCutA[i].xy;\n    float ca = cos(uCutC[i].z);\n    float sa = sin(uCutC[i].z);\n    vec2 l = vec2(d.x * ca + d.y * sa, -d.x * sa + d.y * ca) / uCutA[i].zw;\n    float rho = length(l);\n    float th = atan(l.y, l.x);\n    float rr = 1.0 + uCutB[i].x * cos(th - uCutB[i].y) + uCutB[i].z * cos(2.0 * (th - uCutB[i].w)) + uCutC[i].x * cos(3.0 * (th - uCutC[i].y));\n    if (rho < 1e-5 || rho < rr) discard;\n  }`,
+      `varying vec3 vCutW;
+uniform vec4 uCutA[${n}];
+uniform vec4 uCutM[${n}];
+uniform vec4 uCutB[${n}];
+void main() {
+  for (int i = 0; i < ${n}; i++) {
+    vec2 d = vCutW.xz - uCutA[i].xy;
+    vec2 l = vec2(dot(uCutM[i].xy, d), dot(uCutM[i].zw, d));
+    float reach = 1.0 + abs(uCutB[i].x) + abs(uCutB[i].z) + abs(uCutA[i].z);
+    float r2 = dot(l, l);
+    if (r2 >= reach * reach) continue;
+    float rho = sqrt(r2);
+    float th = atan(l.y, l.x);
+    float rr = 1.0 + uCutB[i].x * cos(th - uCutB[i].y) + uCutB[i].z * cos(2.0 * (th - uCutB[i].w)) + uCutA[i].z * cos(3.0 * (th - uCutA[i].w));
+    if (rho < 1e-5 || rho < rr) discard;
+  }`,
     );
   };
   return material;

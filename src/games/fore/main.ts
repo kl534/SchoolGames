@@ -861,11 +861,16 @@ function run(session: GameSession): void {
     sampling = forcedGfx === null;
     const previous = holeScene;
     holeScene = sceneForHole(index);
-    if (previous && previous !== holeScene) {
-      previous.object.visible = false;
-      if (![...holeScenes.values()].includes(previous)) previous.dispose();
+    if (previous && previous !== holeScene && ![...holeScenes.values()].includes(previous)) {
+      previous.dispose();
     }
+    // Only the hole in play stays in the scene: a hidden object still has its matrices worked
+    // out every frame, and the other eight holes are some 540 of them. They stay built (and
+    // compiled and uploaded by `warmUp`), so putting one back costs nothing.
+    holeScenes.forEach((h) => h !== holeScene && h.object.removeFromParent());
+    previous?.object.removeFromParent();
     holeScene.object.visible = true;
+    scene.add(holeScene.object);
     caddie.dance(null);
     const first = devPending;
     hstate = first ? devHoleState(hole) : startHole(hole);

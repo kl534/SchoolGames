@@ -14,12 +14,14 @@ import {
   InstancedMesh,
   MeshStandardMaterial,
   Object3D,
+  Sphere,
+  Vector3,
   type Material,
   type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seededRandom } from '../../shared/random';
-import { bladeLayout, type BladeLayout, type Spot } from './blade-layout';
+import { BLADE_RANGE, bladeLayout, type BladeLayout, type Spot } from './blade-layout';
 import type { BladeRequest } from './blades-worker';
 import { grown, inShape, linePoint, pathLength, type Hole } from './course';
 import { clubhouseSite, CLUBHOUSE_CLEAR } from './scenery';
@@ -227,7 +229,9 @@ export function createBlades(count: number, holes: readonly Hole[]): Blades {
     'blade',
   );
   const mesh = new InstancedMesh(geometry, material, count);
-  mesh.frustumCulled = false;
+  // Culled as one disc round the ball (set at each rebuild), so a view of the green or of the
+  // ball in flight skips all of them.
+  mesh.boundingSphere = new Sphere(new Vector3(), 0);
   mesh.count = 0;
   // Made now so the colour buffer has its full size from the first upload.
   mesh.setColorAt(0, new Color());
@@ -324,6 +328,9 @@ export function createBlades(count: number, holes: readonly Hole[]): Blades {
       const key = ask(hole, at, seed, wantN);
       wanted = key;
       wantedFor = { hole, at: { x: at.x, z: at.z }, seed, n: wantN };
+      // Generous: a ball in the far rough may sit among the mounds.
+      const h = holes[hole];
+      mesh.boundingSphere!.set(new Vector3(at.x, groundY(h, at.x, at.z), at.z), BLADE_RANGE + 4);
       const done = ready.get(key);
       if (done) {
         show(done);
