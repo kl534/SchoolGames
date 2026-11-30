@@ -1,5 +1,7 @@
 import {
   AdditiveBlending,
+  BufferAttribute,
+  BufferGeometry,
   CircleGeometry,
   CylinderGeometry,
   Group,
@@ -44,6 +46,33 @@ const MIN_TAIL = 0.5;
 const RED = 0xff4b4b;
 
 const DOTS = 40;
+/** How far the ring, glow and fill sit over the drawn grass (they draw over it regardless). */
+const RING_LIFT = 0.03;
+
+/** A flat disc's geometry laid in the ground plane, with its flat positions kept for draping. */
+function groundDisc(geometry: BufferGeometry): { geometry: BufferGeometry; flat: Float32Array } {
+  geometry.rotateX(-Math.PI / 2);
+  const flat = Float32Array.from(geometry.getAttribute('position').array);
+  return { geometry, flat };
+}
+
+/** Lays a `groundDisc` of radius scale `r` centred on (x, z) over the ground, vertex by vertex. */
+function drape(
+  disc: { geometry: BufferGeometry; flat: Float32Array },
+  x: number,
+  z: number,
+  r: number,
+  ground: (x: number, z: number) => number,
+): void {
+  const pos = disc.geometry.getAttribute('position') as BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const vx = x + disc.flat[i * 3] * r;
+    const vz = z + disc.flat[i * 3 + 2] * r;
+    pos.setXYZ(i, vx, ground(vx, vz) + RING_LIFT, vz);
+  }
+  pos.needsUpdate = true;
+  disc.geometry.computeBoundingSphere();
+}
 
 /**
  * `glow` brightens the colours when a tone-mapping post pass follows (the aids are `toneMapped:
@@ -67,17 +96,19 @@ export function createGuide(glow = 1): Guide {
   const dotMat = material(0.85);
   const tailMat = material(0.9);
 
-  const ring = new Mesh(new RingGeometry(0.82, 1, 40), ringMat);
-  ring.rotation.x = -Math.PI / 2;
+  // The ring, its glow and its fill are draped over the ground (each vertex on the grass), so the
+  // ring hugs a rolling green round the cup instead of floating over it.
+  const ringDisc = groundDisc(new RingGeometry(0.82, 1, 40));
+  const ring = new Mesh(ringDisc.geometry, ringMat);
   ring.renderOrder = 20;
   // A soft glow round the ring: additive, a quarter wider.
   const glowMat = material(0.35);
   glowMat.blending = AdditiveBlending;
-  const halo = new Mesh(new RingGeometry(0.7, 1.25, 40), glowMat);
-  halo.rotation.x = -Math.PI / 2;
+  const haloDisc = groundDisc(new RingGeometry(0.7, 1.25, 40, 2));
+  const halo = new Mesh(haloDisc.geometry, glowMat);
   halo.renderOrder = 19;
-  const fill = new Mesh(new CircleGeometry(0.82, 32), fillMat);
-  fill.rotation.x = -Math.PI / 2;
+  const fillDisc = groundDisc(new RingGeometry(0, 0.82, 32, 4));
+  const fill = new Mesh(fillDisc.geometry, fillMat);
   fill.renderOrder = 19;
   // The dotted line and the tail (and the hollow dot) hide together while the arrow shows.
   const lineGroup = new Group();
@@ -120,12 +151,8 @@ export function createGuide(glow = 1): Guide {
         (m as MeshBasicMaterial).color.setHex(colour);
       const r = plan.ringR;
       const base = ground(plan.landing.x, plan.landing.z);
-      ring.position.set(plan.landing.x, base + 0.35, plan.landing.z);
-      ring.scale.setScalar(r);
-      halo.position.copy(ring.position);
-      halo.scale.setScalar(r);
-      fill.position.copy(ring.position);
-      fill.scale.setScalar(r);
+      for (const disc of [ringDisc, haloDisc, fillDisc])
+        drape(disc, plan.landing.x, plan.landing.z, r, ground);
       const beamH = 3 + r * 0.6;
       beam.scale.set(r * 0.35, beamH, r * 0.35);
       beam.position.set(plan.landing.x, base + beamH / 2, plan.landing.z);
@@ -141,7 +168,7 @@ export function createGuide(glow = 1): Guide {
         const s = ((i + 1) / (shown + 1)) * usable + 1.5;
         const dotX = plan.from.x + (dx / len) * s;
         const dotZ = plan.from.z + (dz / len) * s;
-        dot.position.set(dotX, ground(dotX, dotZ) + 0.3, dotZ);
+        dot.position.set(dotX, ground(dotX, dotZ) + RING_LIFT, dotZ);
         dot.scale.setScalar(0.6 + (s / Math.max(len, 1)) * 1.6);
       });
       // The tail: where the ball runs on to after it lands.
@@ -163,9 +190,10 @@ export function createGuide(glow = 1): Guide {
         const k = s / roll;
         const tx = plan.landing.x + (stop.x - plan.landing.x) * k;
         const tz = plan.landing.z + (stop.z - plan.landing.z) * k;
-        dot.position.set(tx, ground(tx, tz) + 0.3, tz);
+        dot.position.set(tx, ground(tx, tz) + RING_LIFT, tz);
       });
-      if (showTail && stop) restDot.position.set(stop.x, ground(stop.x, stop.z) + 0.3, stop.z);
+      if (showTail && stop)
+        restDot.position.set(stop.x, ground(stop.x, stop.z) + RING_LIFT, stop.z);
     },
     setVisible(visible) {
       object.visible = visible;

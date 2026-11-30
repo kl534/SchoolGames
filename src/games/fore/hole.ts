@@ -924,8 +924,16 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
     depthTest: false,
     depthWrite: false,
   });
-  const flash = own(flat(new RingGeometry(FLASH_R - 0.1, FLASH_R, 40), flashMaterial, 0.16));
-  flash.position.set(pin.x, pinY + 0.16, pin.z);
+  // Draped on the green (each vertex on the grass) so it never floats off a rolling green.
+  const flashRing = new RingGeometry(FLASH_R - 0.1, FLASH_R, 40).rotateX(-Math.PI / 2);
+  const flashPos = flashRing.getAttribute('position');
+  for (let i = 0; i < flashPos.count; i++) {
+    const x = pin.x + flashPos.getX(i);
+    const z = pin.z + flashPos.getZ(i);
+    flashPos.setXYZ(i, x, groundY(h, x, z) + LAYER_LIFT.green + 0.02, z);
+  }
+  flashRing.computeBoundingSphere();
+  const flash = own(new Mesh(flashRing, flashMaterial));
   flash.renderOrder = 7;
   flash.name = 'flash';
   flash.visible = false;
