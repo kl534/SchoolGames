@@ -469,20 +469,20 @@ describe('the swing arrow', () => {
     expect(speeds[0]).toBeCloseTo(2 * max * step, 9);
   });
 
-  it('sweeps 0.9 s after a quick answer, 0.4 s after a slow one, linear between', () => {
-    expect(SWEEP_QUICK).toBe(0.9);
-    expect(SWEEP_SLOW).toBe(0.4);
-    expect(arrowSweep(0, 10)).toBeCloseTo(0.9, 9);
-    expect(arrowSweep(10, 10)).toBeCloseTo(0.4, 9);
-    expect(arrowSweep(5, 10)).toBeCloseTo(0.65, 9);
-    expect(arrowSweep(2.5, 10)).toBeCloseTo(0.775, 9);
-    expect(arrowSweep(30, 10)).toBeCloseTo(0.4, 9);
-    expect(arrowSweep(-1, 10)).toBeCloseTo(0.9, 9);
-    expect(arrowSweep(3, 0)).toBeCloseTo(0.9, 9);
+  it('sweeps 0.7 s after a quick answer, 0.3 s after a slow one, linear between', () => {
+    expect(SWEEP_QUICK).toBe(0.7);
+    expect(SWEEP_SLOW).toBe(0.3);
+    expect(arrowSweep(0, 10)).toBeCloseTo(0.7, 9);
+    expect(arrowSweep(10, 10)).toBeCloseTo(0.3, 9);
+    expect(arrowSweep(5, 10)).toBeCloseTo(0.5, 9);
+    expect(arrowSweep(2.5, 10)).toBeCloseTo(0.6, 9);
+    expect(arrowSweep(30, 10)).toBeCloseTo(0.3, 9);
+    expect(arrowSweep(-1, 10)).toBeCloseTo(0.7, 9);
+    expect(arrowSweep(3, 0)).toBeCloseTo(0.7, 9);
   });
 
   it('passes dead straight once a sweep, half a sweep in', () => {
-    for (const sweep of [0.9, 0.65, 0.4]) {
+    for (const sweep of [0.7, 0.5, 0.3]) {
       expect(arrowAngle(0, 8, sweep)).toBeCloseTo(-8, 9);
       expect(arrowAngle(sweep, 8, sweep)).toBeCloseTo(8, 9);
       for (let k = 0; k < 5; k++) {
@@ -492,7 +492,7 @@ describe('the swing arrow', () => {
   });
 
   it('times every pass over dead straight, and finds the next one from any moment', () => {
-    for (const sweep of [0.9, 0.4]) {
+    for (const sweep of [0.7, 0.3]) {
       for (let k = 0; k < 6; k++) {
         expect(arrowAngle(passTime(k, sweep), 8, sweep)).toBeCloseTo(0, 9);
       }

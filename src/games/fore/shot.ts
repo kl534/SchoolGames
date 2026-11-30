@@ -154,8 +154,8 @@ export const PUTT_AIM_SWING = 4;
  * Seconds for the arrow to go from one side to the other (it crosses dead straight once a sweep):
  * SWEEP_QUICK after an answer at once, SWEEP_SLOW after one that took the whole clock, linear between.
  */
-export const SWEEP_QUICK = 0.9;
-export const SWEEP_SLOW = 0.4;
+export const SWEEP_QUICK = 0.7;
+export const SWEEP_SLOW = 0.3;
 /** A tap within this share of the arrow's widest angle is dead straight (the arrow turns green). */
 export const DEAD_STRAIGHT_SHARE = 0.125;
 /** A wrong answer goes this share of the planned distance... */
