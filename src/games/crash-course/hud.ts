@@ -34,6 +34,7 @@ export const GOAL_ICONS: Record<GoalKey, string> = {
   'inferno-drop': '🔥',
   'ice-slide': '🧊',
   'jungle-dash': '🦖',
+  'rooftop-rush': '🏙️',
 };
 
 function el<K extends keyof HTMLElementTagNameMap>(

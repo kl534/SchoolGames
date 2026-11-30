@@ -18,6 +18,7 @@ import {
 import { ICE_SLIDE } from './ice-slide';
 import { INFERNO_DROP } from './inferno-drop';
 import { JUNGLE_DASH } from './jungle-dash';
+import { ROOFTOP_RUSH } from './rooftop-rush';
 import { SKY_CIRCUS } from './sky-circus';
 import { TRIPLE_LOOP } from './triple-loop';
 import { VOLCANO_RUSH } from './volcano-rush';
@@ -58,6 +59,7 @@ export const MEGA_SPECS: Record<MegaId, MegaSpec> = {
   'inferno-drop': INFERNO_DROP,
   'ice-slide': ICE_SLIDE,
   'jungle-dash': JUNGLE_DASH,
+  'rooftop-rush': ROOFTOP_RUSH,
 };
 
 const specOf = (id: MegaId) => MEGA_SPECS[id];
