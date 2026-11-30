@@ -119,7 +119,9 @@ const clear1: Def = (() => {
 })();
 
 const crash1: Def = (() => {
-  const duration = 4.4;
+  const duration = 4.9;
+  /** The bike has rolled to a stop off the end of the buses (the last second is still). */
+  const tRest = 3.9;
   const tLip = 0.42;
   const tClip = 1.55;
   const tB1 = 2.1;
@@ -140,7 +142,7 @@ const crash1: Def = (() => {
     [tB2, 15.8, roofY, 4.1],
     [tOff, 18.1, roofY, 3.6],
     [tDrop, land.x, land.y, 3.9],
-    [duration, rest.x, rest.y, undefined, 'o'],
+    [tRest, rest.x, rest.y, undefined, 'o'],
   ]);
   const pitch = track([
     [tLip, busLaunch.pitch],
@@ -154,7 +156,7 @@ const crash1: Def = (() => {
     [tOff, -0.15],
     [3.25, -0.6],
     [tDrop, land.pitch],
-    [duration, rest.pitch, 'o'],
+    [tRest, rest.pitch, 'o'],
   ]);
   const clip = hipOf(16.3, roofY, 0.45);
   const hips0 = { x: clip.x, y: clip.y };
@@ -390,7 +392,8 @@ const clear2: Def = (() => {
 })();
 
 const crash2: Def = (() => {
-  const duration = 4.4;
+  // The train brakes to a halt at 3.6 s; the last second is still.
+  const duration = 4.7;
   const tLip = T_HOP_LIP;
   const tHit = 1.1;
   const tApex = 1.7;
@@ -481,7 +484,8 @@ const crash2: Def = (() => {
       [tSit, 'sfx:splat', carLeft(tSit) + riderOn, TRAIN.roof],
       [tSit + 0.1, 'sweat', carLeft(tSit) + riderOn, TRAIN.roof + 1.9],
       [3.0, 'sfx:honk', carLeft(3.0) + 3, TRAIN.roof + 1],
-      [3.2, 'smoke', trainAt('crash', 3.2) + 2.5, 4.2],
+      // The engine's smoke, kept on screen near the element as the train carries the bike off.
+      [3.2, 'smoke', Math.max(trainAt('crash', 3.2) + 2.5, -2.5), 4.2],
     ],
   };
 })();

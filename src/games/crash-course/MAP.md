@@ -1,6 +1,6 @@
 # Crash Course map
 
-A stunt-bike side view: each answer sends the bike at an obstacle (16 kinds, each with a clear and a crash version) and every 8th is a Mega Stunt course of three big elements (6 courses).
+A stunt-bike side view: each answer sends the bike at an obstacle (16 kinds, each with a clear and a crash version) and every 8th is a Mega Stunt course of three big elements (7 courses).
 
 ## Files
 
@@ -32,11 +32,13 @@ A stunt-bike side view: each answer sends the bike at an obstacle (16 kinds, eac
 - `mega/ice-slide-props.ts`: Ice Slide meshes (`buildIceSlideProps`)
 - `mega/jungle-dash.ts`: Mega 6, vine swing with a helmet-stealing monkey, croc river and T. rex backflip (`vineAngle`, `monkeyAt`, `stolenHelmetAt`, `crocDip`, `crocJaw`, `crocX`, `logRamp`, `rexTop`, `rexHead`)
 - `mega/jungle-dash-props.ts`: Jungle Dash meshes and the jungle scenery (`buildJungleDashProps`)
+- `mega/rooftop-rush.ts`: Mega 7, a kicker over three double-decker buses, a hop onto a moving freight train's roof and a flip across a street gap between two rooftops (a crash bounces off an awning into a skip) (`BUS`, `busX`, `TRAIN`, `trainAt`, `roofSpan`, `SKY`, `skylineSurface`, `AWNING`, `SKIP`)
+- `mega/rooftop-rush-props.ts`: Rooftop Rush meshes: the buses with their passengers, the rolling train, the two buildings, the street, awning, skip and searchlight, and the city behind (`buildRooftopRushProps`)
 
 ## Dev hooks
 
 - `?kinds=loop,ramp`: obstacles come in this order and repeat (`loop`, `ramp`, `ring`, `crates`, `bridge`, `seesaw`, `coaster`, `halfpipe`, `penguins`, `wrecker`, `cannon`, `slide`, `trampolines`, `buses`, `windmill`, `jelly`).
-- `?megas=triple-loop,...`: Mega courses come in this order (`triple-loop`, `sky-circus`, `volcano-rush`, `inferno-drop`, `ice-slide`, `jungle-dash`).
+- `?megas=triple-loop,...`: Mega courses come in this order (`triple-loop`, `sky-circus`, `volcano-rush`, `inferno-drop`, `ice-slide`, `jungle-dash`, `rooftop-rush`).
 - `?mega=1`: the first obstacle is a Mega Stunt. `?bikes=1`: start with 1 to 3 bikes.
 - `?lab=<kind>:<clear|crash>:<0|1>`: stunt lab, loops one stunt with the HUD hidden. `?lab=<megaId>:<0-3>`: the same for a Mega course with that many questions right.
 - `&at=<seconds>` freezes the stunt at that time; `&nitro=1` shows a nitro run-up.

@@ -20,6 +20,7 @@ import { MEGA_SPECS, megaCuts, megaLength, megaLocate, megaOffsets } from './meg
 import { buildIceSlideProps } from './ice-slide-props';
 import { buildInfernoDropProps } from './inferno-drop-props';
 import { buildJungleDashProps } from './jungle-dash-props';
+import { buildRooftopRushProps } from './rooftop-rush-props';
 import { buildSkyCircusProps } from './sky-circus-props';
 import { buildTripleLoopProps, type MegaBuilt } from './triple-loop-props';
 import { buildVolcanoRushProps } from './volcano-rush-props';
@@ -38,6 +39,7 @@ const BUILDERS: Record<MegaId, (kit: Kit) => [MegaBuilt, MegaBuilt, MegaBuilt]> 
   'inferno-drop': buildInfernoDropProps,
   'ice-slide': buildIceSlideProps,
   'jungle-dash': buildJungleDashProps,
+  'rooftop-rush': buildRooftopRushProps,
 };
 
 function createMegaCourse(id: MegaId): MegaCourse {
