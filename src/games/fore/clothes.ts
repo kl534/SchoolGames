@@ -20,7 +20,10 @@ export type Accent = 'glove' | 'bib';
 export interface Outfit {
   shirt: number;
   trousers: number;
+  /** The shoes (meshes on the feet, `buildShoes` in skin.ts; the foot under them is painted too). */
   shoes: number;
+  /** The shoes' soles. */
+  soles: number;
   /** The glove or bib colour. */
   accent: number;
   /** Whether the accent is worn at all (the caddie wears none). */

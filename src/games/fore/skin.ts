@@ -1,6 +1,6 @@
 /**
  * A realistic skinned body that follows the hidden jointed rig. `createSkinnedPerson` dresses a
- * Quaternius body (slimmed, shirt, trousers, shoes, cap, glove or bib, hair), hides the rig's
+ * Quaternius body (slimmed, shirt, trousers, shoes on the feet, cap, glove or bib, hair), hides the rig's
  * meshes and, every `update()`, copies the rig's pelvis, chest, neck, head and feet onto the
  * model's bones (rest offsets, `restOffset`) and reaches the model's hands and ankles to the rig's
  * hand and ankle joints with `twoBoneIK`, the rig's elbows and knees as poles. The club stays on
@@ -8,6 +8,7 @@
  */
 import {
   Box3,
+  BufferAttribute,
   CylinderGeometry,
   Group,
   Matrix4,
@@ -38,6 +39,7 @@ export const GOLFER_OUTFIT: Outfit = {
   shirt: 0x1f2f4f,
   trousers: 0xc9b994,
   shoes: 0xf2f2f2,
+  soles: 0x34363b,
   accent: 0xffffff,
   accentOn: true,
 };
@@ -47,6 +49,7 @@ export const CADDIE_OUTFIT: Outfit = {
   // Charcoal: khaki read as bare legs next to the skin.
   trousers: 0x3c414c,
   shoes: 0x4a3f33,
+  soles: 0xd9cfbd,
   accent: 0x1f7a4d,
   accentOn: false,
 };
@@ -83,6 +86,95 @@ export interface Skinned {
   /** Where the model's palm centre is, world, for a side (to check it is on the rig's hand). */
   palm(side: 'L' | 'R', out: Vector3): Vector3;
   dispose(): void;
+}
+
+/** How far a shoe's upper stands out round the bare foot, metres. */
+export const SHOE_ROOM = 0.012;
+/** The sole's thickness and how far it sticks out round the upper, metres. */
+export const SOLE_THICK = 0.022;
+const SOLE_LIP = 0.005;
+/** How far the sole reaches below the bottom of the bare foot, metres. */
+const SOLE_SINK = 0.006;
+/** The upper reaches this share of the way from the sole to the top of the foot (the ankle). */
+const SHOE_TOP = 0.86;
+
+/**
+ * A unit superellipsoid: a sphere pushed out towards its bounding box (`power` < 1 is boxier), so a
+ * shoe is round at the toe and heel but not pinched to a point. `top` keeps only the upper half.
+ */
+export function shoeShape(power: number, top: boolean): SphereGeometry {
+  const g = new SphereGeometry(
+    1,
+    28,
+    top ? 10 : 14,
+    0,
+    Math.PI * 2,
+    0,
+    top ? Math.PI / 2 : Math.PI,
+  );
+  const pos = g.getAttribute('position') as BufferAttribute;
+  const bend = (v: number) => Math.sign(v) * Math.abs(v) ** power;
+  for (let i = 0; i < pos.count; i++) {
+    pos.setXYZ(i, bend(pos.getX(i)), bend(pos.getY(i)), bend(pos.getZ(i)));
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * The bare foot of `side` ('l' or 'r') as a box in the model's own frame (y up, z forward,
+ * metres): every body vertex mostly skinned to that foot's bones, where it stands at rest.
+ */
+export function footBox(mesh: SkinnedMesh, model: Object3D, side: 'l' | 'r'): Box3 {
+  const box = new Box3();
+  const index = mesh.geometry.getAttribute('skinIndex');
+  const weight = mesh.geometry.getAttribute('skinWeight');
+  const bones = mesh.skeleton.bones;
+  const foot = new RegExp(`^(foot|ball|ball_leaf)_${side}$`);
+  const v = new Vector3();
+  mesh.updateMatrixWorld(true);
+  for (let i = 0; i < index.count; i++) {
+    let w = 0;
+    for (let k = 0; k < 4; k++) {
+      if (foot.test(bones[index.getComponent(i, k)]?.name ?? '')) w += weight.getComponent(i, k);
+    }
+    if (w < 0.5) continue;
+    mesh.getVertexPosition(i, v);
+    box.expandByPoint(model.worldToLocal(mesh.localToWorld(v)));
+  }
+  return box;
+}
+
+/**
+ * A shoe round `box` (a bare foot, `footBox`): a rounded leather upper from the sole to most of the
+ * way up the foot and a slightly wider sole under it, in the same frame as the box.
+ */
+export function buildShoe(
+  box: Box3,
+  upper: Material,
+  sole: Material,
+  shapes: { upper: BufferGeometry; sole: BufferGeometry },
+): Group {
+  const shoe = new Group();
+  const size = box.getSize(new Vector3());
+  const mid = box.getCenter(new Vector3());
+  const halfW = size.x / 2 + SHOE_ROOM;
+  const halfL = size.z / 2 + SHOE_ROOM;
+  // The sole stands mostly above the bottom of the foot (which is about on the ground), so it
+  // shows; the upper starts on it.
+  const base = box.min.y;
+  const soleMid = base + SOLE_THICK / 2 - SOLE_SINK;
+  const upperBase = soleMid + SOLE_THICK / 4;
+  const top = base + SHOE_TOP * size.y + SHOE_ROOM;
+  const up = new Mesh(shapes.upper, upper);
+  up.position.set(mid.x, upperBase, mid.z);
+  up.scale.set(halfW, top - upperBase, halfL);
+  const under = new Mesh(shapes.sole, sole);
+  under.position.set(mid.x, soleMid, mid.z);
+  under.scale.set(halfW + SOLE_LIP, SOLE_THICK / 2, halfL + SOLE_LIP);
+  shoe.add(up, under);
+  shoe.name = 'shoe';
+  return shoe;
 }
 
 /** The cap sits this far above the skull, metres. */
@@ -270,6 +362,26 @@ function dressBody(
     }
     head.add(crown, peak);
     geometries.push(dome, peak.geometry);
+  }
+
+  // Shoes ride the foot bones: sized to this body's own feet at rest, then fixed to the bones.
+  const body = meshes.find((m) => /Superhero/i.test((m.material as Material).name));
+  if (body) {
+    const shapes = { upper: shoeShape(0.6, true), sole: shoeShape(0.45, false) };
+    geometries.push(shapes.upper, shapes.sole);
+    const upper = own(
+      new MeshStandardMaterial({ color: options.outfit.shoes, roughness: 0.45, metalness: 0 }),
+    );
+    const sole = own(new MeshStandardMaterial({ color: options.outfit.soles, roughness: 0.8 }));
+    model.updateMatrixWorld(true);
+    for (const side of ['l', 'r'] as const) {
+      const box = footBox(body, model, side);
+      if (box.isEmpty()) continue;
+      const shoe = buildShoe(box, upper, sole, shapes);
+      model.add(shoe);
+      shoe.updateMatrixWorld(true);
+      bone(`foot_${side}`).attach(shoe);
+    }
   }
   return { root, model, k, bone, bones, owned, geometries };
 }
