@@ -1,6 +1,6 @@
 /** Golf scoring, the stored score and every line the announcer says. Pure: no DOM, no three.js. */
 import { centreX, HOLES, surfaceAt, type Hole } from './course';
-import type { Lie, Quality, Result } from './shot';
+import { isDeadStraight, type Lie, type Quality, type Result } from './shot';
 
 export const STROKE_CAP = 7;
 
@@ -204,7 +204,7 @@ export type TapTone = 'good' | 'info';
 /** The word on the banner at a tap (not spoken). `off` and `max` are degrees. */
 export function tapWord(off: number, max: number): { word: string; tone: TapTone } {
   const share = Math.abs(off) / max;
-  if (share <= 0.125) return { word: 'Dead straight!', tone: 'good' };
+  if (isDeadStraight(off, max)) return { word: 'Dead straight!', tone: 'good' };
   if (share <= 0.5) return { word: 'Nice line!', tone: 'good' };
   return { word: off > 0 ? 'Pushed right' : 'Pulled left', tone: 'info' };
 }

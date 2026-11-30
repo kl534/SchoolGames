@@ -150,8 +150,14 @@ export const CUP_R = 1.2;
 /** The arrow's widest angle either side of the aim, degrees. */
 export const AIM_SWING = 8;
 export const PUTT_AIM_SWING = 4;
-/** Seconds for the arrow to go from one side to the other. */
-export const AIM_SWEEP = 1;
+/**
+ * Seconds for the arrow to go from one side to the other (it crosses dead straight once a sweep):
+ * SWEEP_QUICK after an answer at once, SWEEP_SLOW after one that took the whole clock, linear between.
+ */
+export const SWEEP_QUICK = 0.9;
+export const SWEEP_SLOW = 0.4;
+/** A tap within this share of the arrow's widest angle is dead straight (the arrow turns green). */
+export const DEAD_STRAIGHT_SHARE = 0.125;
 /** A wrong answer goes this share of the planned distance... */
 export const MISS_SHARE = 0.2;
 /** ...at this many times the arrow's widest angle. */
@@ -165,12 +171,23 @@ export const PIN_CLEAR = CUP_R + 0.5;
 
 export const aimSwingFor = (plan: Plan): number => (isPutt(plan) ? PUTT_AIM_SWING : AIM_SWING);
 
+/** The arrow's sweep for an answer that took `used` of a `clock` second clock: slower answers, faster arrow. */
+export function arrowSweep(used: number, clock: number): number {
+  const share = clock > 0 ? Math.min(Math.max(used / clock, 0), 1) : 0;
+  return SWEEP_QUICK + (SWEEP_SLOW - SWEEP_QUICK) * share;
+}
+
+/** Whether an angle (degrees) is dead straight for an arrow `max` wide. */
+export const isDeadStraight = (off: number, max: number): boolean =>
+  Math.abs(off) <= DEAD_STRAIGHT_SHARE * max;
+
 /**
  * The arrow's angle `t` seconds after it appeared, degrees (+ is right on screen). A triangle wave:
- * it starts at -max (left edge), reaches +max at t = AIM_SWEEP, back to -max at 2 * AIM_SWEEP.
+ * it starts at -max (left edge), reaches +max at t = sweep, back to -max at 2 * sweep, so it is
+ * dead straight at sweep / 2, 3 sweep / 2, ...
  */
-export function arrowAngle(t: number, max: number): number {
-  const p = (((t / AIM_SWEEP) % 2) + 2) % 2;
+export function arrowAngle(t: number, max: number, sweep: number = SWEEP_QUICK): number {
+  const p = (((t / sweep) % 2) + 2) % 2;
   return max * (p <= 1 ? 2 * p - 1 : 3 - 2 * p);
 }
 
