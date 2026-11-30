@@ -42,7 +42,10 @@ import {
   clampTarget,
   clubFor,
   CUP_R,
-  AIM_SWEEP,
+  SWEEP_QUICK,
+  SWEEP_SLOW,
+  arrowSweep,
+  isDeadStraight,
   AIM_SWING,
   aimSwingFor,
   arrowAngle,
@@ -443,13 +446,13 @@ describe('planShot', () => {
 describe('the swing arrow', () => {
   it('sweeps like a triangle wave between -max and +max', () => {
     const max = 8;
-    expect(arrowAngle(0, max)).toBeCloseTo(-max, 9);
-    expect(arrowAngle(0.5, max)).toBeCloseTo(0, 9);
-    expect(arrowAngle(1, max)).toBeCloseTo(max, 9);
-    expect(arrowAngle(1.5, max)).toBeCloseTo(0, 9);
-    expect(arrowAngle(2, max)).toBeCloseTo(-max, 9);
+    expect(arrowAngle(0, max, 1)).toBeCloseTo(-max, 9);
+    expect(arrowAngle(0.5, max, 1)).toBeCloseTo(0, 9);
+    expect(arrowAngle(1, max, 1)).toBeCloseTo(max, 9);
+    expect(arrowAngle(1.5, max, 1)).toBeCloseTo(0, 9);
+    expect(arrowAngle(2, max, 1)).toBeCloseTo(-max, 9);
     for (let i = 0; i < runs(500, 100); i++) {
-      expect(Math.abs(arrowAngle(Math.random() * 60, max))).toBeLessThanOrEqual(max + 1e-9);
+      expect(Math.abs(arrowAngle(Math.random() * 60, max, 1))).toBeLessThanOrEqual(max + 1e-9);
     }
   });
 
@@ -458,10 +461,40 @@ describe('the swing arrow', () => {
     const step = 0.05;
     const speeds: number[] = [];
     for (let t = 0.06; t < 0.9; t += step) {
-      speeds.push(Math.abs(arrowAngle(t + step, max) - arrowAngle(t, max)));
+      speeds.push(Math.abs(arrowAngle(t + step, max, 1) - arrowAngle(t, max, 1)));
     }
     for (const v of speeds) expect(v).toBeCloseTo(speeds[0], 9);
-    expect(speeds[0]).toBeCloseTo((2 * max * step) / AIM_SWEEP, 9);
+    expect(speeds[0]).toBeCloseTo(2 * max * step, 9);
+  });
+
+  it('sweeps 0.9 s after a quick answer, 0.4 s after a slow one, linear between', () => {
+    expect(SWEEP_QUICK).toBe(0.9);
+    expect(SWEEP_SLOW).toBe(0.4);
+    expect(arrowSweep(0, 10)).toBeCloseTo(0.9, 9);
+    expect(arrowSweep(10, 10)).toBeCloseTo(0.4, 9);
+    expect(arrowSweep(5, 10)).toBeCloseTo(0.65, 9);
+    expect(arrowSweep(2.5, 10)).toBeCloseTo(0.775, 9);
+    expect(arrowSweep(30, 10)).toBeCloseTo(0.4, 9);
+    expect(arrowSweep(-1, 10)).toBeCloseTo(0.9, 9);
+    expect(arrowSweep(3, 0)).toBeCloseTo(0.9, 9);
+  });
+
+  it('passes dead straight once a sweep, half a sweep in', () => {
+    for (const sweep of [0.9, 0.65, 0.4]) {
+      expect(arrowAngle(0, 8, sweep)).toBeCloseTo(-8, 9);
+      expect(arrowAngle(sweep, 8, sweep)).toBeCloseTo(8, 9);
+      for (let k = 0; k < 5; k++) {
+        expect(arrowAngle(sweep / 2 + k * sweep, 8, sweep)).toBeCloseTo(0, 9);
+      }
+    }
+  });
+
+  it('is dead straight within an eighth of the widest angle', () => {
+    expect(isDeadStraight(0, 8)).toBe(true);
+    expect(isDeadStraight(-1, 8)).toBe(true);
+    expect(isDeadStraight(1.01, 8)).toBe(false);
+    expect(isDeadStraight(0.5, 4)).toBe(true);
+    expect(isDeadStraight(0.6, 4)).toBe(false);
   });
 
   it('is narrower on the green', () => {

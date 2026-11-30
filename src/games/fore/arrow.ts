@@ -14,6 +14,8 @@ export interface Arrow {
   place(from: XZ, dir: number, carry: number, ground?: (x: number, z: number) => number): void;
   /** Turns the arrow round the ball, degrees (+ is right on screen). The white line stays put. */
   setAngle(deg: number): void;
+  /** Green while the arrow points dead straight, yellow otherwise. */
+  setStraight(straight: boolean): void;
   setVisible(visible: boolean): void;
   dispose(): void;
 }
@@ -29,6 +31,11 @@ const LINE_HALF = 0.05;
 /** Rides this far above the ground, yards (the green's crown is meshed a little coarser than `groundY`). */
 const LIFT = 0.12;
 const SEGMENTS = 12;
+const FILL_YELLOW = 0xffd21f;
+const OUTLINE_YELLOW = 0x5a4300;
+/** The arrow's colours while it points dead straight. */
+const FILL_GREEN = 0x2fe05a;
+const OUTLINE_GREEN = 0x0b4a1c;
 const HEAD_SEGMENTS = 2;
 
 /** The arrow's length for a carry, yards. */
@@ -106,8 +113,9 @@ export function createArrow(glow = 1): Arrow {
     m.color.multiplyScalar(glow);
     return m;
   };
-  const outlineMat = material(0x5a4300, 0.6);
-  const fillMat = material(0xffd21f, 0.95);
+  const outlineMat = material(OUTLINE_YELLOW, 0.6);
+  const fillMat = material(FILL_YELLOW, 0.95);
+  let straightNow = false;
   const lineMat = material(0xffffff, 0.7);
   const outline = new Mesh(new BufferGeometry(), outlineMat);
   const fill = new Mesh(new BufferGeometry(), fillMat);
@@ -146,6 +154,12 @@ export function createArrow(glow = 1): Arrow {
     },
     setAngle(deg) {
       pivot.rotation.y = (-deg * Math.PI) / 180;
+    },
+    setStraight(straight) {
+      if (straight === straightNow) return;
+      straightNow = straight;
+      fillMat.color.setHex(straight ? FILL_GREEN : FILL_YELLOW).multiplyScalar(glow);
+      outlineMat.color.setHex(straight ? OUTLINE_GREEN : OUTLINE_YELLOW).multiplyScalar(glow);
     },
     setVisible(visible) {
       group.visible = visible;

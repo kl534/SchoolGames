@@ -759,6 +759,12 @@ export const sfx = {
       tone(ctx, 'triangle', 330, 220, t + 0.25, 0.45, 0.3);
     }),
   tick: () => play((ctx, t) => tone(ctx, 'square', 1200, 1200, t, 0.05, 0.08)),
+  /** A crisp wood-block click (Fore's aim arrow passing dead straight). */
+  click: () =>
+    play((ctx, t) => {
+      tone(ctx, 'triangle', 2400, 1600, t, 0.025, 0.35);
+      noise(ctx, 'highpass', 3000, 2000, t, 0.02, 0.15);
+    }),
   /** A right key in a typing game: a short, soft blip. */
   key: () => play((ctx, t) => tone(ctx, 'sine', 900, 900, t, 0.03, 0.06)),
   /** The march of an invader formation: one of four low square notes, by `step % 4`. */

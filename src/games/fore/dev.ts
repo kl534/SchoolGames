@@ -14,6 +14,7 @@
  * - `?quality=perfect|miss|duff` forces the next shot's strike, whatever the answer (`perfect` is a
  *   right answer, then the arrow; `miss` and `duff` are a wrong answer: a topped shot off the
  *   green, a mis-hit putt on it).
+ * - `?sweep=<seconds>` sets the arrow's sweep whatever the answer time.
  * - `?tap=<deg>` freezes the arrow at that angle (clamped to the club's limit); a tap hits at it.
  * - `?side=left|right` is the side a wrong answer goes.
  * - `?strike=arrow|right|wrong`: 1 s after the first aim view is up, with no question asked and no
@@ -216,6 +217,13 @@ export function devTap(): number | null {
   if (raw === null || raw === '') return null;
   const n = Number(raw);
   return Number.isFinite(n) ? n : null;
+}
+
+/** `?sweep=<seconds>`: the arrow's sweep (one side to the other) whatever the answer time, or null. */
+export function devSweep(): number | null {
+  if (!import.meta.env.DEV) return null;
+  const n = Number(params().get('sweep'));
+  return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 /** The side a wrong answer goes (+1 right on screen), or null for random. */

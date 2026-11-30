@@ -59,6 +59,7 @@ import {
   devSkipIntro,
   devStart,
   devSwing,
+  devSweep,
   devTarget,
   type DevCam,
 } from './dev';
@@ -112,6 +113,9 @@ import {
   reachFor,
   aimSwingFor,
   arrowAngle,
+  arrowSweep,
+  isDeadStraight,
+  SWEEP_QUICK,
   mishit,
   strikeShot,
   suggestTarget,
@@ -547,6 +551,9 @@ function run(session: GameSession): void {
   /** The arrow is up and a tap hits (it opens HIDE_QUESTION_AFTER after a right answer). */
   let arrowReady = false;
   let arrowAt = 0;
+  /** This shot's sweep, seconds (from how long the answer took) and the angle last frame. */
+  let arrowSweepS = SWEEP_QUICK;
+  let lastArrow = 0;
   let golfMove: GolfMove = 'address';
   let golfSince = 0;
   let splashAt = -1;
@@ -961,7 +968,6 @@ function run(session: GameSession): void {
     const f = fact;
     if (!f) return;
     const thisTurn = turn;
-    void used; // answer speed never changes the shot
     if (right) {
       feed.recordHit(f);
       hideFactMap();
@@ -980,7 +986,9 @@ function run(session: GameSession): void {
     const strikeRight = forced ? forced === 'perfect' : right;
 
     if (strikeRight) {
-      // The ring stays; the question goes, then the arrow sweeps until a tap.
+      // The ring stays; the question goes, then the arrow sweeps until a tap: the slower the
+      // answer, the faster it sweeps.
+      arrowSweepS = devSweep() ?? arrowSweep(used, clockTotal);
       phase = 'arrow';
       arrowReady = false;
       after(HIDE_QUESTION_AFTER, () => {
@@ -1044,7 +1052,7 @@ function run(session: GameSession): void {
   const arrowNow = (): number => {
     const max = aimSwingFor(plan);
     const tap = devTap();
-    const deg = tap ?? arrowAngle(gameTime - arrowAt, max);
+    const deg = tap ?? arrowAngle(gameTime - arrowAt, max, arrowSweepS);
     return Math.min(Math.max(deg, -max), max);
   };
 
@@ -1053,7 +1061,9 @@ function run(session: GameSession): void {
     arrowReady = true;
     arrowAt = gameTime;
     arrow.place(plan.from, plan.dir, plan.carry, ground);
-    arrow.setAngle(arrowNow());
+    lastArrow = arrowNow();
+    arrow.setAngle(lastArrow);
+    arrow.setStraight(isDeadStraight(lastArrow, aimSwingFor(plan)));
     arrow.setVisible(true);
     guide.setAimLine(false);
     hud.showQuestion(false);
@@ -1064,7 +1074,13 @@ function run(session: GameSession): void {
   };
 
   const updateArrow = () => {
-    if (phase === 'arrow' && arrowReady) arrow.setAngle(arrowNow());
+    if (phase !== 'arrow' || !arrowReady) return;
+    const deg = arrowNow();
+    // A click each time it passes dead straight, so the tap can be timed by ear.
+    if (lastArrow < 0 !== deg < 0) sfx.click();
+    lastArrow = deg;
+    arrow.setAngle(deg);
+    arrow.setStraight(isDeadStraight(deg, aimSwingFor(plan)));
   };
 
   /** The tap: the arrow's angle now sends the full carry off line by that much. */
@@ -1074,6 +1090,7 @@ function run(session: GameSession): void {
     prepareFlight();
     missed = false;
     arrow.setAngle(outcome.off);
+    arrow.setStraight(isDeadStraight(outcome.off, aimSwingFor(plan)));
     hud.hidePill();
     guide.setVisible(false);
     const { word, tone } = tapWord(outcome.off, aimSwingFor(plan));
@@ -1096,6 +1113,7 @@ function run(session: GameSession): void {
     hud.showMap(false);
     hud.hideBigMap();
     holding = false;
+    arrowSweepS = devSweep() ?? SWEEP_QUICK;
     if (kind === 'arrow') {
       openArrow();
     } else if (kind === 'right') {
