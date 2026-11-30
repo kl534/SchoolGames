@@ -375,6 +375,7 @@
 .fg-clock i {
   display: block;
   width: 100%;
+  will-change: transform;
   height: 100%;
   border-radius: 5px;
   background: #5cf2b0;

@@ -104,6 +104,17 @@ function lift<T extends Material>(material: T, level: number): T {
   return material;
 }
 
+/**
+ * The ground draws after everything that stands on it, its top layer first (green before fringe
+ * before fairway before rough), so each pixel of turf is shaded once: the depth test drops what a
+ * higher layer, a tree or a person already covers. A lifted layer comes `level` earlier.
+ */
+const GROUND_ORDER = 3;
+
+function groundOrder(material: Material): number {
+  return GROUND_ORDER + (material.polygonOffset ? material.polygonOffsetFactor : 0);
+}
+
 /** A plain painted layer (path, markers, cup). */
 function paint(color: number, level: number, roughness = 0.9): MeshStandardMaterial {
   return lift(new MeshStandardMaterial({ color, roughness, metalness: 0 }), level);
@@ -448,6 +459,7 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
     geometries.push(mesh.geometry);
     materials.push(mesh.material as Material);
     mesh.receiveShadow = ground && shadows;
+    if (ground) mesh.renderOrder = groundOrder(mesh.material as Material);
     object.add(mesh);
     return mesh;
   };

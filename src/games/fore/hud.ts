@@ -214,6 +214,22 @@ export function createHud(): Hud {
   map.setAttribute('role', 'img');
   map.setAttribute('aria-label', 'Map of the hole');
   const mapSvg = svg('svg', { class: 'fg-map-svg', preserveAspectRatio: 'none' }, map);
+  // The corner map's size, kept up to date by an observer so placing the ring (many times a
+  // second while a finger drags) never asks the page for a fresh layout.
+  let mapBox = { width: 0, height: 0 };
+  const mapSized =
+    typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(([entry]) => {
+          const size = entry.borderBoxSize?.[0];
+          mapBox = size
+            ? { width: size.inlineSize, height: size.blockSize }
+            : { width: entry.contentRect.width, height: entry.contentRect.height };
+          // Shown or resized: draw the dots round again at the new scale.
+          if (lastMap) hudApi.renderMap(...lastMap);
+        });
+  mapSized?.observe(map, { box: 'border-box' });
+  let lastMap: Parameters<Hud['renderMap']> | null = null;
   let mapHole: Hole | null = null;
   let mapLayer: SVGGElement | null = null;
   let ballDot: SVGEllipseElement | null = null;
@@ -423,9 +439,32 @@ export function createHud(): Hud {
   big.addEventListener('pointercancel', bigUp);
   const unpressDone = onPress(bigDone, closeBig);
 
+  /** What the still part of the big map was drawn for; the ring, line and tail redraw alone. */
+  let bigKey = '';
+  let bigHole: Hole | null = null;
+  let bigLive: SVGGElement | null = null;
   const renderBig = (h: Hole, ball: XZ, plan: Plan, rest: Result, lie: Lie) => {
-    bigLandscape = landscape();
-    bigSpan = bigMapSpan(h, ball.z);
+    const wide = landscape();
+    const span = bigMapSpan(h, ball.z);
+    const key = `${ball.x},${ball.z},${lie},${wide},${span.z0},${span.z1}`;
+    if (h !== bigHole || key !== bigKey || !bigLive) {
+      bigHole = h;
+      bigKey = key;
+      bigLive = drawBigStill(h, ball, lie, wide, span);
+    }
+    drawBigLive(bigLive, h, ball, plan, rest);
+  };
+
+  /** The ground, trees, pin, reach arc and ball; returns the empty group for the live part. */
+  const drawBigStill = (
+    h: Hole,
+    ball: XZ,
+    lie: Lie,
+    wide: boolean,
+    span: { z0: number; z1: number },
+  ): SVGGElement => {
+    bigLandscape = wide;
+    bigSpan = span;
     const { z0, z1 } = bigSpan;
     bigFrame = mapFrame(h);
     const { cx, half } = bigFrame;
@@ -466,6 +505,18 @@ export function createHud(): Hud {
       },
       g,
     );
+    const live = svg('g', {}, g);
+    svg(
+      'circle',
+      { cx: ball.x, cy: ball.z, r: 2, fill: '#fff', stroke: '#222', 'stroke-width': 0.6 },
+      g,
+    );
+    return live;
+  };
+
+  /** The ring, the dotted line to it and the tail to where the ball should stop. */
+  const drawBigLive = (live: SVGGElement, h: Hole, ball: XZ, plan: Plan, rest: Result) => {
+    live.replaceChildren();
     const over = surfaceAt(h, plan.landing.x, plan.landing.z);
     const colour = `#${ringColour(over).toString(16).padStart(6, '0')}`;
     svg(
@@ -479,7 +530,7 @@ export function createHud(): Hud {
         'stroke-width': 0.8,
         'stroke-dasharray': '2 2',
       },
-      g,
+      live,
     );
     svg(
       'circle',
@@ -491,7 +542,7 @@ export function createHud(): Hud {
         stroke: colour,
         'stroke-width': 1.2,
       },
-      g,
+      live,
     );
     const stop =
       rest.kind === 'rest' && rest.tree === undefined
@@ -517,19 +568,14 @@ export function createHud(): Hud {
           'stroke-width': 1,
           'stroke-dasharray': '1 2',
         },
-        g,
+        live,
       );
       svg(
         'circle',
         { cx: stop.x, cy: stop.z, r: 1.6, fill: 'none', stroke: tint, 'stroke-width': 0.9 },
-        g,
+        live,
       );
     }
-    svg(
-      'circle',
-      { cx: ball.x, cy: ball.z, r: 2, fill: '#fff', stroke: '#222', 'stroke-width': 0.6 },
-      g,
-    );
   };
 
   let options: string[] = [];
@@ -540,7 +586,7 @@ export function createHud(): Hud {
     document.documentElement.style.setProperty('--fg-card-bottom', `${bottom}px`);
   };
 
-  return {
+  const hudApi: Hud = {
     buttons,
     hear,
     avoid: [card, map, q, banner],
@@ -583,9 +629,10 @@ export function createHud(): Hud {
       lieChip.dataset.surface = next.surface;
     },
     renderMap(h, ball, ring) {
+      lastMap = [h, ball, ring];
       if (mapHole !== h) buildMap(h);
       if (!mapLayer || !ballDot || !aimLine || !ringShape) return;
-      const box = map.getBoundingClientRect();
+      const box = mapSized ? mapBox : map.getBoundingClientRect();
       const sx = (box.width || 84) / (mapFrame(h).half * 2);
       const sy = (box.height || 150) / h.length;
       ballDot.setAttribute('cx', String(ball.x));
@@ -650,7 +697,9 @@ export function createHud(): Hud {
     setClock(left, urgent) {
       clock.classList.toggle('on', left !== null);
       clock.classList.toggle('urgent', urgent);
-      clockFill.style.width = left === null ? '100%' : `${Math.max(0, Math.min(1, left)) * 100}%`;
+      // Slid left inside the clipped track (no layout: only the compositor redraws it).
+      const gone = left === null ? 0 : 1 - Math.max(0, Math.min(1, left));
+      clockFill.style.transform = `translateX(${-gone * 100}%)`;
     },
     lock() {
       lockAnswers(buttons);
@@ -742,7 +791,9 @@ export function createHud(): Hud {
     },
     dispose() {
       unpressDone();
+      mapSized?.disconnect();
       for (const node of [card, map, big, controls, q, answers, banner, pill]) node.remove();
     },
   };
+  return hudApi;
 }
