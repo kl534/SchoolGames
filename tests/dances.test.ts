@@ -42,9 +42,9 @@ const numbers = (p: DancePose): number[] => [
 const inRange = (v: number, lo: number, hi: number) => v >= lo && v <= hi;
 
 describe('dances', () => {
-  it('has ten distinct dances with a period each', () => {
-    expect(DANCES).toHaveLength(10);
-    expect(new Set(DANCES).size).toBe(10);
+  it('has seventeen distinct dances with a period each', () => {
+    expect(DANCES).toHaveLength(17);
+    expect(new Set(DANCES).size).toBe(17);
     for (const id of DANCES) expect(DANCE_PERIOD[id]).toBeGreaterThan(0);
   });
 
@@ -166,10 +166,10 @@ describe('dances', () => {
   });
 
   it('picks every dance and nothing else', () => {
-    const picked = DANCES.map((_, i) => pickDance(() => i / 10 + 0.05));
+    const picked = DANCES.map((_, i) => pickDance(() => (i + 0.5) / DANCES.length));
     expect(picked).toEqual([...DANCES]);
     expect(DANCES).toContain(pickDance());
-    expect(pickDance(() => 0.999999)).toBe('twist');
+    expect(pickDance(() => 0.999999)).toBe(DANCES[DANCES.length - 1]);
   });
 
   it('reads ?dance= in a dev build', () => {

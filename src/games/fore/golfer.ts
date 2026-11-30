@@ -1,3 +1,4 @@
+import { DANCE_EASE, writeDance, type DanceId } from '../../shared/dances';
 import {
   BoxGeometry,
   CylinderGeometry,
@@ -32,7 +33,7 @@ import {
   type SwingKind,
 } from './swing';
 
-export type GolfMove = 'address' | 'swing' | 'top' | 'follow' | 'cheer' | 'groan';
+export type GolfMove = 'address' | 'swing' | 'top' | 'follow' | 'cheer' | 'groan' | 'dance';
 
 export interface ClubSpec {
   id: string;
@@ -52,6 +53,8 @@ export interface Golfer {
    * back. Does nothing twice for the same assets.
    */
   setModel(people: PeopleAssets | null, shadows?: boolean): void;
+  /** The victory dance the `'dance'` move does (the club is put away while he dances). */
+  setDance(id: DanceId): void;
   /** Poses the golfer `t` seconds into a move. */
   play(move: GolfMove, t: number, delta: number): void;
   /**
@@ -225,16 +228,18 @@ const LEAD_REACH = 0.98;
 const ARM0 = -9;
 /** How far the wrists are cocked at address, radians (the angle between the arm and the shaft). */
 const WRIST0 = 0.45;
-/** The forward bend of the spine at address, radians, by club (longer clubs stand taller). */
+/** The forward bend of the spine at address, radians from upright, by club (longer clubs stand taller): a tour player's 38 degrees with the driver to 45 with a wedge. */
 const LEAN: Record<string, number> = {
-  driver: 0.5,
-  iron3: 0.52,
-  iron5: 0.55,
-  iron7: 0.58,
-  wedge: 0.62,
-  sand: 0.62,
-  putter: 0.75,
+  driver: 0.66,
+  iron3: 0.69,
+  iron5: 0.72,
+  iron7: 0.75,
+  wedge: 0.79,
+  sand: 0.79,
+  putter: 0.82,
 };
+/** How hard the address fit holds the spine to the club's bend in `LEAN` (the arms hang to suit). */
+const LEAN_PULL = 2;
 /** The trail hand sits this far below the lead hand on the grip, yards. */
 const HAND_GAP = 0.09;
 
@@ -489,25 +494,28 @@ export function createGolfer(): Golfer {
     const prefer = LEAN[id] ?? 0.58;
     const frame0 = swingFrame(swing, 0);
     const address = solve(
-      ([lean, tiltDeg, shaft]) => {
+      ([lean, tiltDeg, shaft, arm]) => {
         at(frame0, lean);
         setTilt(tiltDeg);
-        handPlace(ARM0, maxReach * LEAD_REACH);
+        handPlace(arm, maxReach * LEAD_REACH);
         headAt(shaft, out);
         target.set(-(BALL_R + 0.012 + head.faceOff), head.sole, reach);
         return [
           out.x - target.x,
           out.y - target.y,
           out.z - target.z,
-          0.15 * ((shaft - ARM0) * RAD - WRIST0),
+          0.15 * ((shaft - arm) * RAD - WRIST0),
+          LEAN_PULL * (lean - prefer),
+          0.02 * (arm - ARM0) * RAD,
         ];
       },
-      [prefer, 55, 8],
+      [prefer, 55, 8, ARM0],
+      40,
     );
     const lean = Math.min(Math.max(address[0], 0.1), 1.3);
     const tiltDeg = Math.min(Math.max(address[1], 20), 80);
     const shaft0 = address[2];
-    const arm0 = ARM0;
+    const arm0 = address[3];
     const cock0 = shaft0 - arm0;
     // Impact: arms and cock that bring the face to the ball, with the body as it is then.
     const frameI = swingFrame(swing, SWING_TIMING[swing].impact);
@@ -672,6 +680,7 @@ export function createGolfer(): Golfer {
 
   let last: GolfMove | null = null;
   let clock = 0;
+  let dance: DanceId = 'floss';
 
   const golfer: Golfer = {
     root,
@@ -680,11 +689,17 @@ export function createGolfer(): Golfer {
       return skinned;
     },
     setClub: attachClub,
+    setDance(id) {
+      dance = id;
+    },
     play(move, t, delta) {
       if (move !== last) {
-        animator.transition(last === null || move === 'address' ? 0.12 : 0.1);
+        animator.transition(
+          move === 'dance' ? DANCE_EASE : last === null || move === 'address' ? 0.12 : 0.1,
+        );
         last = move;
       }
+      model.group.visible = move !== 'dance';
       clock += delta;
       const timing = SWING_TIMING[kind];
       let frame = swingFrame(kind, 0, fit.fix);
@@ -716,6 +731,10 @@ export function createGolfer(): Golfer {
             p.armL.out = p.armR.out = 0.35;
             p.lift += Math.abs(Math.sin(t * 9)) * 0.08;
             p.headPitch = 0.2;
+            break;
+          case 'dance':
+            ikGoal = 0;
+            writeDance(p, dance, t);
             break;
           case 'groan':
             ikGoal = 0;

@@ -25,6 +25,8 @@ import { createFactFeed, type FactFeed } from '../../shared/feed';
 import { createPointerInput, onPress } from '../../shared/input';
 import { showPreview } from '../../shared/preview';
 import { showResults } from '../../shared/results';
+import { DANCE_SECONDS, yawToward } from '../../shared/dances';
+import { chooseDance } from '../../shared/dances/dev';
 import { starsFor } from '../../shared/round';
 import { createProgressBar, type ProgressBar } from '../../shared/assets';
 import { createScene, MAX_DELTA } from '../../shared/scene';
@@ -62,6 +64,7 @@ import {
   devSweep,
   devTarget,
   type DevCam,
+  devWinDance,
 } from './dev';
 import { createCaddie } from './caddie';
 import { bakeImpostors, type ImpostorAtlas } from './impostor';
@@ -563,6 +566,8 @@ function run(session: GameSession): void {
   let bigPending = devBigMap();
   /** `?strike=`: played 1 s after the first aim view. */
   let strikePending = devStrike();
+  /** `?win=dance`: the round-over ending at the first aim, and its dance held for ever. */
+  let winPending = devWinDance();
   let devPending = true;
   let fact: Fact | undefined;
   let options: string[] = [];
@@ -861,6 +866,7 @@ function run(session: GameSession): void {
       if (![...holeScenes.values()].includes(previous)) previous.dispose();
     }
     holeScene.object.visible = true;
+    caddie.dance(null);
     const first = devPending;
     hstate = first ? devHoleState(hole) : startHole(hole);
     devWant = first ? devTarget(hole, hstate) : null;
@@ -930,6 +936,15 @@ function run(session: GameSession): void {
     hud.showMap(true);
     setGolf('address');
     goTo(devPlace() ? 'place' : 'aim', seconds);
+    if (winPending) {
+      // The camera of a finished hole, as at the real end of a round.
+      winPending = false;
+      afterHole = hstate;
+      ball.setAddress(false);
+      goTo('land', 0);
+      finishGame();
+      return;
+    }
     if (strikePending) {
       const kind = strikePending;
       strikePending = null;
@@ -1409,11 +1424,26 @@ function run(session: GameSession): void {
       'aim',
     );
     if (hstate.holed && rel <= -1) sfx.cheer();
-    setGolf(rel <= -1 && hstate.holed ? 'cheer' : rel >= 2 || !hstate.holed ? 'groan' : 'follow');
+    // Holed in par or better: the golfer and the caddie dance.
+    const dance = hstate.holed && rel <= 0;
+    if (dance) celebrate();
+    else setGolf(rel >= 2 || !hstate.holed ? 'groan' : 'follow');
     speechOver = false;
     holdOver = false;
     sayLines([line], thisTurn, () => (speechOver = true));
-    after(HOLE_HOLD, () => (holdOver = true));
+    after(dance ? Math.max(HOLE_HOLD, DANCE_SECONDS) : HOLE_HOLD, () => (holdOver = true));
+  };
+
+  /** The golfer and the caddie do one random victory dance together, turned to face the camera. */
+  const celebrate = () => {
+    const id = chooseDance();
+    golfer.setDance(id);
+    setGolf('dance');
+    caddie.dance(id);
+    // Towards where the camera is going (it may still be easing there).
+    for (const r of [golfer.root, caddie.root]) {
+      r.rotation.y = yawToward({ x: r.position.x, z: r.position.z }, target.pos);
+    }
   };
 
   const nextHole = () => {
@@ -1452,13 +1482,19 @@ function run(session: GameSession): void {
     hud.showQuestion(false);
     guide.setVisible(false);
     const { rel, strokes } = roundTotals();
-    hud.setCardBig(true, `${strokes} strokes · ${relText(rel)}`);
     hud.showBanner('Round over', '', 'info', 'aim');
     const best = storedFor(rel) > bestAtStart;
     speak(best ? NEW_BEST_SPEECH : ROUND_OVER_SPEECH);
     sfx.cheer();
-    after(FINAL_FOR, () => {
-      if (turn === thisTurn && phase === 'over') finishRun();
+    // The golfer and the caddie dance first, then the big card over them, then the results.
+    celebrate();
+    if (devWinDance()) return;
+    after(DANCE_SECONDS, () => {
+      if (turn !== thisTurn || phase !== 'over') return;
+      hud.setCardBig(true, `${strokes} strokes · ${relText(rel)}`);
+      after(FINAL_FOR, () => {
+        if (turn === thisTurn && phase === 'over') finishRun();
+      });
     });
   };
 

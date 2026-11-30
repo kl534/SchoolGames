@@ -36,6 +36,8 @@
  * - `?impostors=atlas` shows the baked tree pictures full screen on grey, over the game.
  * - `?shadows=off` turns the real shadow map off and brings back the round blobs under the people.
  * - `?holes=ok` plays every hole instantly, so the results can be seen at once.
+ * - `?win=dance` skips to the round-over ending as soon as the first aim is up and holds the
+ *   golfer's and caddie's dance for ever (pick it with `?dance=<id>`).
  * - `?swing=<seconds>` freezes the golfer that many seconds into the swing for the club in play
  *   (clamped to the swing's length), and pauses the game's own swing.
  * - `?club=driver|iron3|iron5|iron7|wedge|sand|putter` forces the club (on the green only `putter`
@@ -244,6 +246,12 @@ export function devStrike(): DevStrike | null {
 
 /** Whether the frozen swing (`?swing`) is the topped one. */
 export const devTop = (): boolean => import.meta.env.DEV && params().get('top') === '1';
+
+/** `?win=dance`: the round-over ending at the first aim, dancing for ever. */
+export function devWinDance(): boolean {
+  if (!import.meta.env.DEV) return false;
+  return params().get('win') === 'dance';
+}
 
 /** A dev address that picks a hole, lie or strokes goes straight to the aim, with no intro. */
 export function devSkipIntro(): boolean {

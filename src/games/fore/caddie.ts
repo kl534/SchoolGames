@@ -1,4 +1,5 @@
 import { CylinderGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
+import { DANCE_EASE, writeDance, type DanceId } from '../../shared/dances';
 import type { PeopleAssets } from './assets';
 import { createAnimator, createPerson, type Person } from './person';
 import { CADDIE_OUTFIT, createSkinnedPerson, type Skinned } from './skin';
@@ -14,6 +15,8 @@ export interface Caddie {
   readonly skin: Skinned | null;
   /** Starts a reaction now; `idle` does nothing. It ends by itself after REACTION_SECONDS. */
   react(reaction: Reaction): void;
+  /** Dances `id` (with the golfer) until called with null, which stands him easy again. */
+  dance(id: DanceId | null): void;
   /** Puts the realistic model on the rig (null brings the rig back). */
   setModel(people: PeopleAssets | null, shadows?: boolean): void;
   /** Poses the caddie; call every frame with the frame time. */
@@ -72,7 +75,9 @@ export function createCaddie(): Caddie {
   let move: Reaction = 'idle';
   let since = 0;
   let now = 0;
-  let last: Reaction | null = null;
+  let last: Reaction | DanceId | null = null;
+  let dancing: DanceId | null = null;
+  let danceSince = 0;
 
   return {
     root,
@@ -85,15 +90,25 @@ export function createCaddie(): Caddie {
       move = reaction;
       since = now;
     },
+    dance(id) {
+      dancing = id;
+      danceSince = now;
+      if (id) move = 'idle';
+    },
     update(delta) {
       now += delta;
       if (move !== 'idle' && now - since >= REACTION_SECONDS) move = 'idle';
-      if (move !== last) {
-        animator.transition(0.12);
-        last = move;
+      const doing = dancing ?? move;
+      if (doing !== last) {
+        animator.transition(dancing ? DANCE_EASE : 0.12);
+        last = doing;
       }
       const t = now - since;
       animator.step(delta, (p) => {
+        if (dancing) {
+          writeDance(p, dancing, now - danceSince);
+          return;
+        }
         switch (move) {
           case 'idle':
             p.lift = Math.sin(now * 1.6) * 0.004;
