@@ -77,7 +77,7 @@ import { FALLBACK_LOOK, litTree, useCascadedLightChunk, type Look } from './grou
 import { createBlades } from './grass';
 import { createPost, type Post } from './post';
 import { adaptGfx, gfxSettings, pickGfx, sunSetup, type DeviceInfo, type Gfx } from './quality';
-import { groundY } from './terrain';
+import { standY, surfaceY } from './terrain';
 import { createHud, SURFACE_NAMES, type Bands, type CardCell } from './hud';
 import {
   afterShot,
@@ -534,7 +534,10 @@ function run(session: GameSession): void {
   let holeIndex = 0;
   let hole: Hole = HOLES[0];
   /** The ground's height under a point of this hole (below grade in a bunker). */
-  const ground = (x: number, z: number) => groundY(hole, x, z);
+  /** The drawn ground (with the grass layer on top): everything rests on this. */
+  const ground = (x: number, z: number) => surfaceY(hole, x, z);
+  /** Where a person stands: no foot ever below the drawn ground. */
+  const standGround = (x: number, z: number) => standY(hole, x, z);
   /** Puts the ball at rest (or in flight) at `p`, whose y is its height above the flat ground. */
   const putBall = (
     p: { x: number; y: number; z: number },
@@ -792,8 +795,8 @@ function run(session: GameSession): void {
   const placeGolfer = () => {
     growBlades();
     golfer.setClub(plan.club);
-    golfer.stand(hstate.at, plan.dir, plan.club.id, ground);
-    caddie.stand(golfer.root.position, plan.dir, ground);
+    golfer.stand(hstate.at, plan.dir, plan.club.id, standGround);
+    caddie.stand(golfer.root.position, plan.dir, standGround);
     // The flash ring around the cup shows on the green and when the pin is near.
     const toPin = Math.hypot(hole.pin.x - hstate.at.x, hole.pin.z - hstate.at.z);
     holeScene?.setCupAid(hstate.lie === 'green' || toPin <= CUP_AID_RANGE);

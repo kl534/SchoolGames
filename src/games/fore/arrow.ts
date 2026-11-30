@@ -28,8 +28,8 @@ const SHAFT_HALF = 0.225;
 const HEAD_HALF = 0.65;
 const OUTLINE_GROW = 0.08;
 const LINE_HALF = 0.05;
-/** Rides this far above the ground, yards (the green's crown is meshed a little coarser than `groundY`). */
-const LIFT = 0.12;
+/** Rides this far above the drawn ground, yards. */
+const LIFT = 0.04;
 const SEGMENTS = 12;
 const FILL_YELLOW = 0xffd21f;
 const OUTLINE_YELLOW = 0x5a4300;

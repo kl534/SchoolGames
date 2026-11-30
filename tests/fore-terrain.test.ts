@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   CROWN_SLOPE,
   centreX,
+  inFairway,
+  inTeeBox,
+  pathOf,
   GREEN_DOME,
   GREEN_RISE,
   HOLES,
@@ -17,10 +20,14 @@ import {
   BUNKER_DEPTH,
   FLAT_HALF,
   groundY,
+  LAYER_LIFT,
+  layerLift,
   MOUND_MAX,
   outsideBy,
   POND_DEPTH,
   SHORE,
+  standY,
+  surfaceY,
   TEE_SLOPE,
 } from '../src/games/fore/terrain';
 import { seededRandom } from '../src/shared/random';
@@ -171,6 +178,49 @@ describe('the green crown', () => {
       expect(groundY(h, out.x, out.z)).toBe(0);
       const edge = shapePoint(h.green, 0);
       expect(groundY(h, edge.x, edge.z)).toBeCloseTo(GREEN_RISE, 9);
+    }
+  });
+});
+
+describe('the drawn surface', () => {
+  it('is the ground plus the grass layer drawn there, never below the ground', () => {
+    const random = seededRandom(91);
+    for (let i = 0; i < runs(3000, 600); i++) {
+      const h = HOLES[i % HOLES.length];
+      const at = linePoint(h, random() * (h.length + 10) - 5, (random() - 0.5) * 120);
+      const lift = layerLift(h, at.x, at.z);
+      expect(lift).toBeGreaterThanOrEqual(0);
+      expect(lift).toBeLessThanOrEqual(LAYER_LIFT.tee);
+      expect(surfaceY(h, at.x, at.z)).toBeCloseTo(groundY(h, at.x, at.z) + lift, 12);
+      const surface = surfaceAt(h, at.x, at.z);
+      if (surface === 'sand' || surface === 'water') expect(lift).toBe(0);
+      if (surface === 'green') expect(lift).toBe(LAYER_LIFT.green);
+      if (surface === 'fairway' && inFairway(h, at.x, at.z) && !inTeeBox(h, at.x, at.z)) {
+        expect(lift).toBeGreaterThanOrEqual(LAYER_LIFT.fairway);
+      }
+    }
+  });
+
+  it('is on top of the tee box, where the golfer starts every hole', () => {
+    for (const h of HOLES) {
+      const tee = pathOf(h)[0];
+      expect(inTeeBox(h, tee.x, tee.z)).toBe(true);
+      expect(surfaceY(h, tee.x, tee.z)).toBeCloseTo(h.tee.height + LAYER_LIFT.tee, 9);
+    }
+  });
+
+  it('stands a person no lower than the drawn ground under either foot', () => {
+    const random = seededRandom(17);
+    for (let i = 0; i < runs(800, 200); i++) {
+      const h = HOLES[i % HOLES.length];
+      const at = linePoint(h, random() * h.length, (random() - 0.5) * 80);
+      const y = standY(h, at.x, at.z);
+      expect(y).toBeGreaterThanOrEqual(surfaceY(h, at.x, at.z));
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const foot = surfaceY(h, at.x + 0.35 * Math.cos(a), at.z + 0.35 * Math.sin(a));
+        expect(y).toBeGreaterThanOrEqual(foot - 1e-12);
+      }
     }
   });
 });
