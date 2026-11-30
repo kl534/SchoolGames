@@ -20,7 +20,7 @@ import {
 } from 'three';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { pressAnswers } from '../../shared/answers';
-import { sfx, speak, stopSpeaking, unlockAudio } from '../../shared/audio';
+import { scheduleClick, sfx, speak, stopSpeaking, unlockAudio } from '../../shared/audio';
 import { createFactFeed, type FactFeed } from '../../shared/feed';
 import { createPointerInput, onPress } from '../../shared/input';
 import { showPreview } from '../../shared/preview';
@@ -67,6 +67,7 @@ import { createCaddie } from './caddie';
 import { bakeImpostors, type ImpostorAtlas } from './impostor';
 import { createGolfer, type GolfMove } from './golfer';
 import { createArrow } from './arrow';
+import { createBackdrop } from './backdrop';
 import { createGuide } from './guide';
 import { buildHole, CUP_AID_RANGE, SKY, type HoleScene } from './hole';
 import { createSky, type Sky } from './sky';
@@ -115,6 +116,8 @@ import {
   arrowAngle,
   arrowSweep,
   isDeadStraight,
+  nextPass,
+  passTime,
   SWEEP_QUICK,
   mishit,
   strikeShot,
@@ -152,6 +155,12 @@ const FINAL_FOR = 3.0;
 const PILL_FOR = 1.6;
 /** The question and answers go this long after the answer. */
 const HIDE_QUESTION_AFTER = 0.5;
+/** The camera's move to the aim view as the arrow opens, seconds. */
+const ARROW_VIEW_MOVE = 0.35;
+/** How long after the camera settles the course is frozen behind the arrow, seconds. */
+const FREEZE_AFTER = 0.1;
+/** How far ahead the arrow's clicks are booked on the audio clock, ms. */
+const CLICK_AHEAD_MS = 250;
 /** Seconds after a result is ready before a tap skips ahead. */
 const SKIP_RESULT_AFTER = 0.6;
 /** A tap cuts the hole flyover short once it has been running this long (not by a double tap). */
@@ -361,7 +370,6 @@ function run(session: GameSession): void {
   const buildPost = () => {
     post?.dispose();
     post = null;
-    ctx.setRender(null);
     sizeRenderer();
     if (!settings.post) return;
     post = createPost(
@@ -372,8 +380,31 @@ function run(session: GameSession): void {
       Math.max(container.clientWidth, 1),
       Math.max(container.clientHeight, 1),
     );
-    ctx.setRender(() => post?.render(frameDelta));
   };
+  /** The whole course, through the effects chain when there is one. */
+  const fullRender = () => {
+    if (post) post.render(frameDelta);
+    else renderer.render(scene, camera);
+  };
+  const backdrop = createBackdrop(renderer);
+  /**
+   * While the arrow sweeps over a still course, one full frame (arrow hidden) is held as a picture
+   * and each frame draws only that picture and the arrow.
+   */
+  const renderFrame = () => {
+    if (!freezeFrames) {
+      fullRender();
+      return;
+    }
+    if (!backdrop.ready) {
+      arrow.setVisible(false);
+      fullRender();
+      backdrop.capture();
+      arrow.setVisible(true);
+    }
+    backdrop.draw(arrow.group, camera);
+  };
+  ctx.setRender(renderFrame);
   buildPost();
   // After the shared scene's own resize, so this tier's pixel ratio wins.
   const resizeWatcher = new ResizeObserver(sizeRenderer);
@@ -484,8 +515,12 @@ function run(session: GameSession): void {
     onPause: () => {
       ctx.stop();
       stopSpeaking();
+      pauseArrow();
     },
-    onResume: () => ctx.start(),
+    onResume: () => {
+      resumeArrow();
+      ctx.start();
+    },
   });
 
   // ---------- State ----------
@@ -550,10 +585,21 @@ function run(session: GameSession): void {
   let launched = false;
   /** The arrow is up and a tap hits (it opens HIDE_QUESTION_AFTER after a right answer). */
   let arrowReady = false;
-  let arrowAt = 0;
-  /** This shot's sweep, seconds (from how long the answer took) and the angle last frame. */
+  /**
+   * The arrow runs on the real clock, not the frame clock: `performance.now()` when it started
+   * (moved on by any pause), so a slow frame never slows it and a tap reads it at the tap's own time.
+   */
+  let arrowStartMs = 0;
+  let arrowPausedMs = -1;
+  /** This shot's sweep, seconds (from how long the answer took). */
   let arrowSweepS = SWEEP_QUICK;
-  let lastArrow = 0;
+  /** The clicks booked on the audio clock, and which pass over dead straight is booked next. */
+  let clicks: { at: number; cancel: (() => void) | null }[] = [];
+  let nextClick = 0;
+  /** From this game time on the arrow is drawn over a frozen picture of the course. */
+  let frozenAt = Infinity;
+  /** Whether this frame draws the frozen picture and the arrow only. */
+  let freezeFrames = false;
   let golfMove: GolfMove = 'address';
   let golfSince = 0;
   let splashAt = -1;
@@ -682,10 +728,11 @@ function run(session: GameSession): void {
   /** Re-aims the target of the view we are in (the aim moved) without restarting the ease. */
   const retarget = (seconds: number) => goTo(goal, seconds);
 
-  const layout = (force = false) => {
+  /** Fits the view to the page; true when the size changed. */
+  const layout = (force = false): boolean => {
     const w = container.clientWidth;
     const h = container.clientHeight;
-    if (!force && w === viewW && h === viewH) return;
+    if (!force && w === viewW && h === viewH) return false;
     viewW = w;
     viewH = h;
     bands = hud.measureBands();
@@ -693,6 +740,7 @@ function run(session: GameSession): void {
     target = buildView(goal);
     from = target;
     moveT = 1;
+    return true;
   };
 
   const applyCamera = () => {
@@ -861,6 +909,7 @@ function run(session: GameSession): void {
     guide.setAimLine(true);
     arrow.setVisible(false);
     arrowReady = false;
+    stopArrowClock();
     ball.setVisible(true);
     ball.splash(null);
     putBall({ x: hstate.at.x, y: BALL_R, z: hstate.at.z }, hstate.lie);
@@ -1049,43 +1098,92 @@ function run(session: GameSession): void {
   };
 
   // ---------- The arrow ----------
-  const arrowNow = (): number => {
+  /** The arrow's angle at `ms` on the `performance.now()` clock, degrees. */
+  const arrowAt = (ms: number): number => {
     const max = aimSwingFor(plan);
     const tap = devTap();
-    const deg = tap ?? arrowAngle(gameTime - arrowAt, max, arrowSweepS);
+    const deg = tap ?? arrowAngle((ms - arrowStartMs) / 1000, max, arrowSweepS);
     return Math.min(Math.max(deg, -max), max);
+  };
+
+  /** Books a click for each pass over dead straight in the next CLICK_AHEAD_MS. */
+  const bookClicks = () => {
+    if (devTap() !== null) return;
+    const now = performance.now();
+    clicks = clicks.filter((c) => c.at > now - 200);
+    for (;;) {
+      const at = arrowStartMs + passTime(nextClick, arrowSweepS) * 1000;
+      if (at > now + CLICK_AHEAD_MS) break;
+      if (at >= now - 5) clicks.push({ at, cancel: scheduleClick((at - now) / 1000) });
+      nextClick++;
+    }
+  };
+
+  const cancelClicks = () => {
+    const now = performance.now();
+    for (const c of clicks) if (c.at > now) c.cancel?.();
+    clicks = [];
+  };
+
+  /** The arrow is gone: no clicks left, the course drawn in full again. */
+  const stopArrowClock = () => {
+    cancelClicks();
+    frozenAt = Infinity;
+    freezeFrames = false;
+    backdrop.drop();
+  };
+
+  const pauseArrow = () => {
+    if (phase !== 'arrow' || !arrowReady) return;
+    arrowPausedMs = performance.now();
+    cancelClicks();
+  };
+
+  const resumeArrow = () => {
+    if (arrowPausedMs < 0) return;
+    const now = performance.now();
+    arrowStartMs += now - arrowPausedMs;
+    arrowPausedMs = -1;
+    // The next pass over dead straight after now.
+    nextClick = nextPass((now - arrowStartMs) / 1000, arrowSweepS);
   };
 
   const openArrow = () => {
     phase = 'arrow';
     arrowReady = true;
-    arrowAt = gameTime;
+    arrowStartMs = performance.now();
+    arrowPausedMs = -1;
+    nextClick = 0;
+    clicks = [];
     arrow.place(plan.from, plan.dir, plan.carry, ground);
-    lastArrow = arrowNow();
-    arrow.setAngle(lastArrow);
-    arrow.setStraight(isDeadStraight(lastArrow, aimSwingFor(plan)));
+    const deg = arrowAt(arrowStartMs);
+    arrow.setAngle(deg);
+    arrow.setStraight(isDeadStraight(deg, aimSwingFor(plan)));
     arrow.setVisible(true);
     guide.setAimLine(false);
     hud.showQuestion(false);
     hud.showControls(false);
     hud.showMap(false);
     hud.showPill('Tap to hit!', true);
-    goTo('aim', 0.35);
+    goTo('aim', ARROW_VIEW_MOVE);
+    // Once the camera has settled, the course is drawn once and held.
+    frozenAt = gameTime + ARROW_VIEW_MOVE + FREEZE_AFTER;
+    bookClicks();
   };
 
   const updateArrow = () => {
     if (phase !== 'arrow' || !arrowReady) return;
-    const deg = arrowNow();
-    // A click each time it passes dead straight, so the tap can be timed by ear.
-    if (lastArrow < 0 !== deg < 0) sfx.click();
-    lastArrow = deg;
+    const deg = arrowAt(performance.now());
     arrow.setAngle(deg);
     arrow.setStraight(isDeadStraight(deg, aimSwingFor(plan)));
+    // A click on the audio clock each time it passes dead straight, so the tap can be timed by ear.
+    bookClicks();
   };
 
-  /** The tap: the arrow's angle now sends the full carry off line by that much. */
+  /** The tap: the arrow's angle then sends the full carry off line by that much. */
   const strikeAt = (off: number) => {
     arrowReady = false;
+    stopArrowClock();
     outcome = strikeShot(plan, off);
     prepareFlight();
     missed = false;
@@ -1098,11 +1196,24 @@ function run(session: GameSession): void {
     startSwing();
   };
 
-  const hit = () => {
+  /** `stamp` is when the finger or key went down (an event's timeStamp, the `performance.now()` clock). */
+  const hit = (stamp?: number) => {
     if (phase !== 'arrow' || !arrowReady) return;
+    const now = performance.now();
+    const at = stamp !== undefined && stamp <= now && stamp > now - 500 ? stamp : now;
+    const off = arrowAt(at);
     unlockAudio();
-    strikeAt(arrowNow());
+    strikeAt(off);
   };
+
+  /** A finger down anywhere but a button hits, on the way down (before anything else sees it). */
+  const onArrowDown = (e: PointerEvent) => {
+    if (phase !== 'arrow' || !arrowReady || pause.isPaused) return;
+    const target = e.target as Element | null;
+    if (target?.closest?.('button, a')) return;
+    hit(e.timeStamp);
+  };
+  window.addEventListener('pointerdown', onArrowDown, { capture: true });
 
   /** `?strike=`: a shot with no question, 1 s after the first aim view. */
   const strikeDev = (kind: 'arrow' | 'right' | 'wrong') => {
@@ -1118,8 +1229,8 @@ function run(session: GameSession): void {
       openArrow();
     } else if (kind === 'right') {
       phase = 'arrow';
-      arrowAt = gameTime;
-      strikeAt(arrowNow());
+      arrowStartMs = performance.now();
+      strikeAt(arrowAt(arrowStartMs));
     } else {
       guide.setVisible(false);
       topShot();
@@ -1539,10 +1650,6 @@ function run(session: GameSession): void {
   const stopPointer = createPointerInput(ctx.renderer.domElement, {
     onDragStart: (state) => {
       unlockAudio();
-      if (phase === 'arrow') {
-        hit();
-        return;
-      }
       if (phase !== 'aim') return;
       holding = true;
       finger = { x: state.x, y: state.y };
@@ -1571,7 +1678,7 @@ function run(session: GameSession): void {
     }
     if (phase === 'arrow' && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
-      hit();
+      hit(e.timeStamp);
       return;
     }
     if (phase !== 'aim') return;
@@ -1632,7 +1739,23 @@ function run(session: GameSession): void {
 
   // ---------- Loop ----------
   ctx.onUpdate((delta) => {
-    layout();
+    const resized = layout();
+    if (resized) {
+      // A new size: draw the course in full again and hold a new picture once it settles.
+      backdrop.drop();
+      if (frozenAt !== Infinity) frozenAt = gameTime + FREEZE_AFTER;
+    }
+    freezeFrames =
+      phase === 'arrow' && arrowReady && gameTime >= frozenAt && !resized && devCam() === null;
+    if (freezeFrames) {
+      // The course is held still: only the clocks and the arrow move.
+      gameTime += delta;
+      frameDelta = delta;
+      tapFlow.update(delta);
+      timers.update(delta);
+      updateArrow();
+      return;
+    }
     gameTime += delta;
     tapFlow.update(delta);
     timers.update(delta);
@@ -1728,6 +1851,7 @@ function run(session: GameSession): void {
     if (post) post.render(frameDelta);
     else ctx.renderer.render(scene, camera);
     hidden.forEach((o) => (o.visible = false));
+    backdrop.warm(arrow.group, camera);
     loading.progress(1);
     await nextFrame();
     loading.done();
@@ -1745,6 +1869,9 @@ function run(session: GameSession): void {
     disposed = true;
     stopSpeaking();
     window.removeEventListener('keydown', onKey);
+    window.removeEventListener('pointerdown', onArrowDown, { capture: true });
+    stopArrowClock();
+    backdrop.dispose();
     window.removeEventListener('pointercancel', letGo);
     stopPointer();
     tapFlow.dispose();

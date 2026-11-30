@@ -683,6 +683,37 @@ function play(fn: (ctx: AudioContext, now: number) => void): void {
   fn(ctx, ctx.currentTime);
 }
 
+/**
+ * Schedules a crisp wood-block click `delay` seconds from now on the audio clock (so it lands on
+ * time however busy the page is), heard then: the output latency is taken off. Returns a function
+ * that cancels it, or null when nothing will sound (muted, no audio yet).
+ */
+export function scheduleClick(delay: number): (() => void) | null {
+  if (muted) return null;
+  const ctx = audioContext();
+  if (!ctx || ctx.state !== 'running') return null;
+  const latency = ctx.outputLatency || ctx.baseLatency || 0;
+  const t = ctx.currentTime + Math.max(0, delay - latency);
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(2400, t);
+  osc.frequency.exponentialRampToValueAtTime(1600, t + 0.025);
+  gain.gain.setValueAtTime(0.35, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(t);
+  osc.stop(t + 0.05);
+  return () => {
+    try {
+      osc.stop();
+      osc.disconnect();
+    } catch {
+      // Already over.
+    }
+  };
+}
+
 // ---------- Recorded sound effects ----------
 
 /**
@@ -760,11 +791,9 @@ export const sfx = {
     }),
   tick: () => play((ctx, t) => tone(ctx, 'square', 1200, 1200, t, 0.05, 0.08)),
   /** A crisp wood-block click (Fore's aim arrow passing dead straight). */
-  click: () =>
-    play((ctx, t) => {
-      tone(ctx, 'triangle', 2400, 1600, t, 0.025, 0.35);
-      noise(ctx, 'highpass', 3000, 2000, t, 0.02, 0.15);
-    }),
+  click: () => {
+    scheduleClick(0);
+  },
   /** A right key in a typing game: a short, soft blip. */
   key: () => play((ctx, t) => tone(ctx, 'sine', 900, 900, t, 0.03, 0.06)),
   /** The march of an invader formation: one of four low square notes, by `step % 4`. */

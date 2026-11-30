@@ -106,6 +106,8 @@ export function createArrow(glow = 1): Arrow {
       opacity,
       depthWrite: false,
       toneMapped: false,
+      // No fog, so the same shader draws it over the frozen backdrop (which has no scene fog).
+      fog: false,
       polygonOffset: true,
       polygonOffsetFactor: -4,
       polygonOffsetUnits: -4,

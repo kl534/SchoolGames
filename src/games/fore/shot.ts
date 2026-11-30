@@ -177,6 +177,13 @@ export function arrowSweep(used: number, clock: number): number {
   return SWEEP_QUICK + (SWEEP_SLOW - SWEEP_QUICK) * share;
 }
 
+/** When the arrow passes dead straight for the `k`th time (k = 0, 1, ...), seconds after it appeared. */
+export const passTime = (k: number, sweep: number): number => sweep / 2 + k * sweep;
+
+/** The first pass over dead straight at `t` seconds or later. */
+export const nextPass = (t: number, sweep: number): number =>
+  Math.max(0, Math.ceil((t - sweep / 2) / sweep - 1e-9));
+
 /** Whether an angle (degrees) is dead straight for an arrow `max` wide. */
 export const isDeadStraight = (off: number, max: number): boolean =>
   Math.abs(off) <= DEAD_STRAIGHT_SHARE * max;
