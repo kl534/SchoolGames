@@ -46,6 +46,8 @@ import {
   SWEEP_SLOW,
   arrowSweep,
   isDeadStraight,
+  nextPass,
+  passTime,
   AIM_SWING,
   aimSwingFor,
   arrowAngle,
@@ -485,6 +487,23 @@ describe('the swing arrow', () => {
       expect(arrowAngle(sweep, 8, sweep)).toBeCloseTo(8, 9);
       for (let k = 0; k < 5; k++) {
         expect(arrowAngle(sweep / 2 + k * sweep, 8, sweep)).toBeCloseTo(0, 9);
+      }
+    }
+  });
+
+  it('times every pass over dead straight, and finds the next one from any moment', () => {
+    for (const sweep of [0.9, 0.4]) {
+      for (let k = 0; k < 6; k++) {
+        expect(arrowAngle(passTime(k, sweep), 8, sweep)).toBeCloseTo(0, 9);
+      }
+      expect(nextPass(0, sweep)).toBe(0);
+      expect(nextPass(passTime(2, sweep), sweep)).toBe(2);
+      expect(nextPass(passTime(2, sweep) + 0.001, sweep)).toBe(3);
+      for (let i = 0; i < runs(300, 60); i++) {
+        const t = Math.random() * 20;
+        const k = nextPass(t, sweep);
+        expect(passTime(k, sweep)).toBeGreaterThanOrEqual(t - 1e-9);
+        if (k > 0) expect(passTime(k - 1, sweep)).toBeLessThan(t);
       }
     }
   });
