@@ -4,13 +4,19 @@
  * Pure: no DOM, no three.js.
  */
 import {
+  APRON,
   CROWN_SLOPE,
+  FIRST_CUT,
+  FRINGE,
+  inFairway,
+  inTeeBox,
   GREEN_DOME,
   GREEN_RISE,
   HOLES,
   lineFrame,
   pathLength,
   shapeQ,
+  surfaceAt,
   type Hole,
   type Shape,
 } from './course';
@@ -128,6 +134,56 @@ export function groundY(h: Hole, x: number, z: number): number {
       if (shapeQ(hz.at, x, z) < 1) y = Math.min(y, -POND_DEPTH);
       else if (out < SHORE) y = Math.min(y, -POND_DEPTH * (1 - out / SHORE));
     }
+  }
+  return y;
+}
+
+// ---------- The drawn surface ----------
+
+/**
+ * How far each grass layer is drawn above `groundY` (hole.ts lifts them so they never fight the
+ * rough): the tee box top, the green, its fringe and apron, the fairway, and the first cuts.
+ */
+export const LAYER_LIFT = {
+  tee: 0.08,
+  green: 0.08,
+  fringe: 0.06,
+  apron: 0.05,
+  fairway: 0.04,
+  cut: 0.02,
+} as const;
+
+/** How far the drawn grass at (x, z) sits above `groundY` (sand and water are drawn at it). */
+export function layerLift(h: Hole, x: number, z: number): number {
+  const surface = surfaceAt(h, x, z);
+  if (surface === 'sand' || surface === 'water') return 0;
+  if (inTeeBox(h, x, z)) return LAYER_LIFT.tee;
+  const out = outsideBy(h.green, x, z);
+  if (out === 0) return LAYER_LIFT.green;
+  if (out <= FRINGE) return LAYER_LIFT.fringe;
+  if (out <= APRON) return LAYER_LIFT.apron;
+  if (inFairway(h, x, z)) return LAYER_LIFT.fairway;
+  if (out <= APRON + FIRST_CUT) return LAYER_LIFT.cut;
+  return 0;
+}
+
+/**
+ * The height of the drawn ground at (x, z): `groundY` plus the grass layer drawn there. Whatever
+ * stands or rests on the ground (the golfer, the caddie, the ball, the ring) goes on this, so it
+ * is never sunk into the tee box, the green or the fairway.
+ */
+export const surfaceY = (h: Hole, x: number, z: number): number =>
+  groundY(h, x, z) + layerLift(h, x, z);
+
+/**
+ * The height for someone standing with their feet within `spread` yd of (x, z): the highest drawn
+ * ground under them, so neither foot is ever below it (on a slope one foot may float a little).
+ */
+export function standY(h: Hole, x: number, z: number, spread = 0.35): number {
+  let y = surfaceY(h, x, z);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    y = Math.max(y, surfaceY(h, x + spread * Math.cos(a), z + spread * Math.sin(a)));
   }
   return y;
 }
