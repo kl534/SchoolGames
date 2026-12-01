@@ -6,7 +6,7 @@ Baseball over six innings: answer right, then time a tap on the power bar to hit
 
 - `main.ts`: the game loop, learning loop, batting half and wiring of everything below
 - `rules.ts`: pure game state, hits, outs, base running, calls and spoken lines (`swingResult`, `pitchResult`, `makeOut`, `groundPlay` (the ground ball table), `chainLabel`, `thrownLineStep` (the thrown-out call waits for the hit's own call and the play waits for it), `advance`, `applyHit`, `applyOut`, `newGame`, `HIT_KINDS`)
-- `advance.ts`: which runners take the extra base on a hit and whether a throw gets one (`sendRunners`, `throwTime` with `FIELD_SLACK` and `GATHER_SPREAD`, `runnerTime`)
+- `advance.ts`: which runners take the extra base on a hit and whether a throw gets one (`sendRunners`, `throwTime`, `runnerTime`): judged by the same throw that is acted out (`throwArrival` in `choreo.ts`), with nothing hidden added
 - `power.ts`: the power bar's maths and zones (`barPower`, `barSweep`, `batZone`, `pitchZone`, `passTime`)
 - `powerbar.ts`: the power bar on screen and its tap (`createPowerBar`, `barWord`, `barZones`)
 - `gait.ts`: how people speed up from standing (`runTime`, `runDistance`, `speedToCover`)
@@ -48,6 +48,7 @@ Baseball over six innings: answer right, then time a tap on the power bar to hit
 - Idle infielders the ball goes past (dive-miss, leap) and the batter on a ball in the air: `planHit` and `planOut` in `choreo.ts`. `checkScript` also fails two fielders closer than 0.8 on any play (hits too), and a fielder who dives or leaps within 0.8 of the ball or in a throw's way.
 - Which ground play a fielder makes for the bases and outs: `groundPlay` in `rules.ts` (a table of the textbook plays, with `GroundPlay.steps` that `applyOut` and `planOut` follow). Whether a runner takes an extra base or is thrown out: `sendRunners` in `advance.ts`.
 - A new fielder action or pose: `actions.ts` (and `person.ts` if a limb needs it); the script says `scoop`, `settle` or `receive` and `refinePose` in `play.ts` picks the pose that fits the ball. How people move (head, first step, bank, gather, slide, peel off): `mover.ts` and `characters.ts`; none of it changes when anyone arrives (`gait.ts` keeps that), and `via` only bends the way there.
+- How close a play at a base is: the ball's path and its `kick` off the wall in `batted.ts` (it decides when the fielder has it), the gathers (`GATHER`, `GATHER_WALL`, `GATHER_FLY`), `MOST_DELAY` and `throwArrival` in `choreo.ts`. A triple is always a throw to third the batter just beats; `checkScript` fails a hit where a throw could have beaten a runner, or the ball goes to the pitcher while one is running.
 - Innings, mercy rule or base running: `rules.ts`. The odds of a swing or pitch by bar height: `swingResult` and `pitchResult` in `rules.ts`, the zones in `power.ts`.
 - How fast people run or balls fly: `gait.ts`, the speed constants in `defense.ts` and `flight.ts`, `BATTED_SLOWER` in `batted.ts`.
 - Camera or screen fit: `layout.ts`.

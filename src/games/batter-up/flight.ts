@@ -51,6 +51,8 @@ export const CONTACT: Vec = { x: 0, y: 1.0, z: 0.05 };
 export const GLOVE: Vec = { x: 0.04, y: 0.85, z: 1.0 };
 /** How fast base runners run (units per second), and how fast a home run trot goes. */
 export const RUN_SPEED = 6.6;
+/** A runner already on base goes faster on a hit: he has his lead and leaves on the crack. */
+export const LEAD_SPEED = 7;
 export const TROT_SPEED = 9;
 /** The ball goes just over the bat when the swing misses. */
 export const MISS_POINT: Vec = { x: 0.05, y: CONTACT.y + 0.42, z: CONTACT.z };

@@ -3,7 +3,7 @@
  * or relay man, who covers each base and who backs up whom. Pure numbers, so it is easy to test.
  */
 import type { BattedBall } from './batted';
-import { runTime } from './gait';
+import { runDistance, runTime, travelTime } from './gait';
 import {
   BASE_SPOTS,
   fieldAngle,
@@ -86,17 +86,34 @@ export function intercept(
   ball: BattedBall,
   from: Vec,
   speed: number,
+  startAt = REACTION,
+  running = false,
 ): { t: number; p: Vec; reached: boolean } {
   const out: Vec = { x: 0, y: 0, z: 0 };
-  for (let t = ball.firstTouch.t; t <= ball.end + 1e-9; t += 0.02) {
+  for (let t = Math.max(ball.firstTouch.t, ball.kick?.t ?? 0); t <= ball.end + 1e-9; t += 0.02) {
     ball.position(t, out);
     // A ball above his head is not one to pick up.
     if (out.y > 1.6) continue;
-    const arrives = REACTION + runTime(dist(from, out), speed);
+    const arrives = startAt + travelTime(dist(from, out), speed, running);
     if (arrives <= t) return { t, p: { x: out.x, y: 0, z: out.z }, reached: true };
   }
   const p = { x: ball.rest.x, y: 0, z: ball.rest.z };
-  return { t: Math.max(ball.end, REACTION + runTime(dist(from, p), speed)), p, reached: false };
+  const there = startAt + travelTime(dist(from, p), speed, running);
+  return { t: Math.max(ball.end, there), p, reached: false };
+}
+
+/** How long a fielder takes to turn after a ball that kicks away from him. */
+export const KICK_TURN = 0.25;
+
+/** A fielder after a ball that kicks off the wall: he runs to where it hits, then turns after it. */
+function chaseKick(ball: BattedBall, kick: { t: number; p: Vec }, from: Vec, speed: number) {
+  // Not into the wall: he pulls up a little short.
+  const d = Math.max(dist(from, kick.p) - 2, 0);
+  const p = along(from, unit(from, kick.p), d);
+  const until = kick.t + KICK_TURN;
+  const running = until <= REACTION + runTime(d, speed) + 1e-9;
+  const pos = along(from, unit(from, kick.p), runDistance(until - REACTION, d, speed));
+  return { ...intercept(ball, pos, speed, until, running), chase: { p, pos, until } };
 }
 
 /** The fielder who plays a hit that stays in the park, and where and when he picks it up. */
@@ -104,10 +121,18 @@ export function pickFielder(
   kind: HitKind,
   ball: BattedBall,
   spots: Record<Position, Vec> = POSITION_SPOTS,
-): { fielder: Position; p: Vec; t: number } {
+): {
+  fielder: Position;
+  p: Vec;
+  t: number;
+  /** Where he runs first, and where he is when he turns after a ball that kicked away. */
+  chase?: { p: Vec; pos: Vec; until: number };
+} {
   const take = (fielder: Position) => ({
     fielder,
-    ...intercept(ball, spots[fielder], speedOf(fielder)),
+    ...(ball.kick
+      ? chaseKick(ball, ball.kick, spots[fielder], speedOf(fielder))
+      : { ...intercept(ball, spots[fielder], speedOf(fielder)), chase: undefined }),
   });
   if (kind === 'single-chopper') {
     // A chopper is fielded by the infielder it is hit at; over the mound, by the shortstop.
@@ -343,8 +368,11 @@ export function assignDefense(input: DefenseInput): Record<Position, Assignment>
 
   // --- Outfield backups ---
   if (!infield) {
-    const back = along(pickup, unit({ x: 0, y: 0, z: 0 }, pickup), 5);
     const adjacent: Position = fielder === 'CF' ? (theta < 0 ? 'LF' : 'RF') : 'CF';
+    // Behind him, or on his own side of him when there is no room before the wall.
+    const behind = along(pickup, unit({ x: 0, y: 0, z: 0 }, pickup), 5);
+    const room = Math.hypot(behind.x, behind.z) <= wallRadius(fieldAngle(behind)) - 1;
+    const back = room ? behind : along(pickup, unit(pickup, POSITION_SPOTS[adjacent]), 4.5);
     set(adjacent, { role: 'backupFielder', at: back });
     // The far corner outfielder backs up throws to the base on his side.
     if (target === 3 && isRightSide(zoneOf(fieldAngle(pickup)))) {
@@ -569,7 +597,7 @@ function assignOutDefense(input: DefenseInput): Record<Position, Assignment> {
 const cutoffOut = (base: number, pickup: Vec) => {
   const d = dist(baseSpot(base), pickup);
   // Never so close to the fielder that they would run into each other.
-  return Math.max(0, Math.min(9, d * 0.5, d - 2.5));
+  return Math.max(0, Math.min(9, d * 0.5, d - 3.5));
 };
 
 const near2 = (p: Position, to: Vec) => dist(POSITION_SPOTS[p], to);

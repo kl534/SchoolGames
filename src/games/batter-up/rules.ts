@@ -642,6 +642,8 @@ export interface OutCall {
 export const TAG_SURE = 28;
 /** Shallower than `TAG_SURE` but not shallower than this he may try; nearer, he holds. */
 export const TAG_TRY = 26;
+/** From second he goes to third on a fly to centre or right-centre only when it is this deep. */
+export const TAG_THIRD_DEEP = 32;
 /** A depth within this of a limit counts as on it (a catch clamped to 26 is not 25.9999). */
 const EPS = 1e-6;
 /** One try in this many is thrown out. */
@@ -1003,7 +1005,12 @@ export function applyOut(
           }
         }
       }
-      if (on2 && !next[2] && ['CF', 'RC', 'RF', 'RL'].includes(call.zone)) {
+      const depth2 = call.depth ?? Infinity;
+      const longThrow =
+        call.zone === 'CF' || call.zone === 'RC'
+          ? depth2 >= TAG_THIRD_DEEP - EPS
+          : isRightSide(call.zone) && depth2 >= TAG_SURE - EPS;
+      if (on2 && !next[2] && longThrow) {
         moves.push({ from: 2, to: 3 });
         next[1] = false;
         next[2] = true;
