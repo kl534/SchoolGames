@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { RAMP } from './gait';
 import type { Vec } from './flight';
 import { createAnimator, runPose, type Animator, type Person, type Pose } from './person';
 
@@ -70,6 +71,10 @@ export function createMover(
   let amount = 0;
   let facing: Vec | null = null;
   let slowEnd = 0;
+  /** How fast he is going now: he speeds up evenly to his top speed (see `gait.ts`). */
+  let current = 0;
+  /** Seconds he has had nowhere to go; a run that starts after a moment starts from standing. */
+  let idleFor = 0;
 
   const mover: Mover = {
     person,
@@ -117,7 +122,15 @@ export function createMover(
           }
           if (remaining < slowEnd) now = speed * (0.45 + 0.55 * (remaining / slowEnd));
         }
-        let left = now * delta;
+        // From standing he speeds up for RAMP seconds; a run that carries on keeps its speed.
+        idleFor = 0;
+        const accel = speed / RAMP;
+        const before = Math.min(current, now);
+        const rise = Math.min(now - before, accel * delta);
+        current = before + rise;
+        const speedingUp = rise / accel;
+        let left =
+          before * speedingUp + 0.5 * accel * speedingUp ** 2 + current * (delta - speedingUp);
         while (path.length && left > 0) {
           const next = path[0];
           const dx = next.x - pos.x;
@@ -144,8 +157,8 @@ export function createMover(
             heading = toFace;
           }
         }
-        phase += (((backward ? -now : now) * delta) / STRIDE) * Math.PI * 2;
-        amount = Math.min(1, speed / 9);
+        phase += (((backward ? -current : current) * delta) / STRIDE) * Math.PI * 2;
+        amount = Math.min(1, current / 9);
         if (!path.length) {
           moving = false;
           facing = null;
@@ -154,6 +167,8 @@ export function createMover(
         }
       } else {
         moving = false;
+        idleFor += delta;
+        if (idleFor > 0.12) current = 0;
       }
       if (moving !== wasMoving) anim.transition(0.18);
       if (heading !== null) faceYaw = heading;

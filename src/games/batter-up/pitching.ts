@@ -1,7 +1,7 @@
 /**
  * The bottom half of an inning: we pitch. The question is read while the pitcher stands set, then
- * the clock runs. A right answer is a pop fly, a ground out or a strike by how fast it came; a
- * wrong one (or none) is a hit for the rival. A ball in play is a planned play on the field, seen
+ * the clock runs. A right answer opens the power bar and the height it is tapped at sets the odds
+ * of a strike, an out or a hit for the rival; a wrong answer (or none) is a hit for the rival. A ball in play is a planned play on the field, seen
  * from a camera that swoops up to a high wide shot behind the plate.
  */
 import { Vector3 } from 'three';
@@ -12,9 +12,11 @@ import type { Ball, Batter, Catcher, Pitcher, Prop, Umpire } from './characters'
 import type { Effects } from './effects';
 import { planBatted, type BattedBall } from './batted';
 import { planPlay, type PlayEvent, type PlayScript } from './choreo';
-import { forcedPlay } from './dev';
+import { devBar, devRandom, devSweep, devSwing, forcedPlay } from './dev';
 import { CONTACT, GLOVE, GLOVE_TIME, MISS_POINT, ZIP_TIME, arcPosition, type Vec } from './flight';
 import type { Hud } from './hud';
+import { barSweep } from './power';
+import type { PowerBar } from './powerbar';
 import {
   applyHit,
   applyOut,
@@ -23,12 +25,13 @@ import {
   cpuHitSpeech,
   hitKindWord,
   hitOfKind,
+  makeOut,
   outPopText,
   outSpeech,
   pickHitKind,
-  pickOut,
-  pitchOutcomeFor,
+  pitchResult,
   pitchStrikeCall,
+  rivalHitWaitsForTap,
   type GameState,
   type Hit,
   type HitKind,
@@ -48,12 +51,16 @@ const CALL_FOR = 1.0;
 /** How often the rival swings and misses a strike, rather than letting it go by. */
 const SWING_AND_MISS = 0.4;
 
+/** Seconds after a right answer before the question gives way to the power bar. */
+const BAR_DELAY = 0.25;
+/** A wrong answer or a time-out: the pitcher winds up this long before he lets go. */
+const MISS_WIND = 0.3;
+
 /** What the rival's at-bat comes to on this pitch. */
 type Call =
   | { kind: 'strike' }
-  | { kind: 'popout'; seconds: number; forced?: OutKind }
-  | { kind: 'groundout'; seconds: number; forced?: OutKind }
-  | { kind: 'hit'; hit: Hit; forced?: HitKind };
+  | { kind: 'out'; out: OutKind }
+  | { kind: 'hit'; hit: Hit; forced?: HitKind; right?: boolean };
 
 /** What the pitching needs from the game: the people and the ball, and the game's own state. */
 export interface PitchingHost {
@@ -61,6 +68,8 @@ export interface PitchingHost {
   /** Waits for a tap on the green answer after the rival hits our pitch. */
   tapFlow: TapFlow;
   pitcher: Pitcher;
+  /** The power bar a right answer opens (the game feeds it taps and frames). */
+  bar: PowerBar;
   catcher: Catcher;
   umpire: Umpire;
   ball: Ball;
@@ -117,6 +126,8 @@ export interface Pitching {
   update(delta: number): void;
   /** An answer button (or key): answers the question, or skips ahead during a good call. */
   press(index: number): void;
+  /** The power bar was tapped at this height: the pitch goes. */
+  barTapped(power: number): void;
   /** The player tapped the green answer after a hit: finishes the play and moves on. */
   proceed(): void;
   /** The hear button: reads the question again, or the fact during a call. */
@@ -137,8 +148,9 @@ interface Leg {
 }
 
 export function createPitching(host: PitchingHost): Pitching {
-  const { hud, pitcher, catcher, umpire, ball, effects, shown, tapFlow } = host;
-  type Phase = 'idle' | 'set' | 'live' | 'delivery' | 'play';
+  const { hud, pitcher, catcher, umpire, ball, effects, shown, tapFlow, bar } = host;
+  let devBarShown = false;
+  type Phase = 'idle' | 'set' | 'live' | 'bar' | 'delivery' | 'play';
   let phase: Phase = 'idle';
   /** Ticks up for each pitch, so late callbacks can tell they are stale. */
   let turn = 0;
@@ -191,8 +203,9 @@ export function createPitching(host: PitchingHost): Pitching {
     host.clearTimers();
     tapFlow.disarm();
     stopSpeaking();
+    bar.close();
     hud.hideBanner();
-    turn++;
+    const thisTurn = ++turn;
     ({ fact, options, seconds: total } = host.ask());
     chosen = -1;
     elapsed = 0;
@@ -210,6 +223,15 @@ export function createPitching(host: PitchingHost): Pitching {
     pitcher.reset();
     phase = 'set';
     readQuestion();
+    if (devBar() === 'pitch' && !devBarShown) {
+      devBarShown = true;
+      host.after(1, () => {
+        if (turn !== thisTurn || (phase !== 'set' && phase !== 'live')) return;
+        stopSpeaking();
+        speechToken++;
+        openBar(0);
+      });
+    }
   };
 
   // ---------- Answering ----------
@@ -233,22 +255,52 @@ export function createPitching(host: PitchingHost): Pitching {
     hud.lock();
     hud.buttons[index].classList.add('chosen');
     host.answered(fact, correct);
-    deliver(correct ? goodPitch(used) : rivalHit());
+    if (!correct) {
+      deliver(rivalHit());
+      return;
+    }
+    // A right answer opens the power bar; how long it took only sets the bar's speed.
+    hud.markHit(chosen);
+    phase = 'bar';
+    const thisTurn = turn;
+    host.after(BAR_DELAY, () => {
+      if (turn === thisTurn && phase === 'bar') openBar(used);
+    });
   };
 
-  /** A right answer: an out by how fast it came, or the kind of out the dev address forces. */
-  const goodPitch = (used: number): Call => {
-    const forced = forcedPlay().out;
-    if (forced) {
-      const air = ['pop', 'foul-pop', 'fly', 'liner', 'diving'].includes(forced);
-      return { kind: air ? 'popout' : 'groundout', seconds: used, forced };
+  /** The question gives way to the bar: the pitcher holds at the top of his wind-up. */
+  const openBar = (used: number) => {
+    phase = 'bar';
+    hud.hideQuestion(true);
+    pitcher.windUp();
+    bar.open(devSweep() ?? barSweep(used, total), 'pitch');
+    if (devSwing()) {
+      const thisTurn = turn;
+      host.after(0.5, () => {
+        if (turn === thisTurn && phase === 'bar') bar.tapAt(performance.now());
+      });
     }
-    return { kind: pitchOutcomeFor(used), seconds: used } as Call;
+  };
+
+  /** The tap on the bar: the dice decide the pitch, then it is thrown and played out. */
+  const barTapped = (power: number) => {
+    if (phase !== 'bar') return;
+    deliver(goodPitch(power));
+  };
+
+  /** A right answer tapped at a height: what the dice say, or the kind the dev address forces. */
+  const goodPitch = (power: number): Call => {
+    const forced = forcedPlay();
+    if (forced.out) return { kind: 'out', out: forced.out };
+    if (forced.hit)
+      return { kind: 'hit', hit: hitOfKind(forced.hit), forced: forced.hit, right: true };
+    const result = pitchResult(power, host.state(), devRandom);
+    return result.kind === 'hit' ? { ...result, right: true } : result;
   };
 
   const rivalHit = (): Call => {
     const forced = forcedPlay().hit;
-    return { kind: 'hit', hit: forced ? hitOfKind(forced) : cpuHitFor(Math.random()), forced };
+    return { kind: 'hit', hit: forced ? hitOfKind(forced) : cpuHitFor(devRandom()), forced };
   };
 
   /** The clock ran out: the pitch is a gift. */
@@ -261,35 +313,42 @@ export function createPitching(host: PitchingHost): Pitching {
     deliver(rivalHit());
   };
 
-  /** The pitcher throws, and the ball zips to the plate. */
+  /** The pitcher throws (winding up a moment first if he is not up), and the ball zips to the plate. */
   const deliver = (call: Call) => {
     phase = 'delivery';
     const thisTurn = turn;
-    pitcher.release(() => {
-      if (turn !== thisTurn || phase !== 'delivery') return;
-      host.pitchReleased();
-      pitcher.handPosition(handPoint);
-      put(handPoint);
-      ball.setVisible(true);
-      ball.setGlow(false);
-      sfx.whoosh();
-      const batter = host.batter();
-      const swings = call.kind !== 'strike' || Math.random() < SWING_AND_MISS;
-      if (swings) batter.swing();
-      if (call.kind === 'strike') {
-        // Past the bat, or past a batter who lets it go.
-        const legs: Leg[] = swings
-          ? [
-              { to: MISS_POINT, seconds: ZIP_TIME },
-              { to: GLOVE, seconds: GLOVE_TIME },
-            ]
-          : [{ to: GLOVE, seconds: ZIP_TIME + GLOVE_TIME }];
-        legs[legs.length - 1].onEnd = () => strike();
-        fly(legs);
-      } else {
-        fly([{ to: CONTACT, seconds: ZIP_TIME, onEnd: () => contact(call) }]);
-      }
-    });
+    const release = () =>
+      pitcher.release(() => {
+        if (turn !== thisTurn || phase !== 'delivery') return;
+        host.pitchReleased();
+        pitcher.handPosition(handPoint);
+        put(handPoint);
+        ball.setVisible(true);
+        ball.setGlow(false);
+        sfx.whoosh();
+        const batter = host.batter();
+        const swings = call.kind !== 'strike' || devRandom() < SWING_AND_MISS;
+        if (swings) batter.swing();
+        if (call.kind === 'strike') {
+          // Past the bat, or past a batter who lets it go.
+          const legs: Leg[] = swings
+            ? [
+                { to: MISS_POINT, seconds: ZIP_TIME },
+                { to: GLOVE, seconds: GLOVE_TIME },
+              ]
+            : [{ to: GLOVE, seconds: ZIP_TIME + GLOVE_TIME }];
+          legs[legs.length - 1].onEnd = () => strike();
+          fly(legs);
+        } else {
+          fly([{ to: CONTACT, seconds: ZIP_TIME, onEnd: () => contact(call) }]);
+        }
+      });
+    if (pitcher.windTime > 0) {
+      release();
+    } else {
+      pitcher.windUp();
+      host.after(MISS_WIND, release);
+    }
   };
 
   // ---------- Results ----------
@@ -393,35 +452,43 @@ export function createPitching(host: PitchingHost): Pitching {
     else outPlay(call);
   };
 
-  const rolls = () => ({ side: Math.random(), a: Math.random(), b: Math.random() });
+  const rolls = () => ({ side: devRandom(), a: devRandom(), b: devRandom() });
 
   /** A wrong answer: the rival hits it. The right answer and why are shown. */
   const rivalHits = (call: Extract<Call, { kind: 'hit' }>) => {
     if (!fact) return;
     const current = fact;
-    const kind = call.forced ?? pickHitKind(call.hit, Math.random());
+    const kind = call.forced ?? pickHitKind(call.hit, devRandom());
     const hit = hitOfKind(kind);
     const path = planBatted(kind, rolls());
     const before = host.state();
     const outcome = applyHit(before, hit, { kind, zone: path.zone });
     host.commit(outcome.state);
     host.refresh();
-    hud.mark(chosen, options.indexOf(current.answer), false);
-    hud.showBanner(
-      rivalHitTitle(host.rival(), hitKindWord(kind)),
-      current.statement,
-      'miss',
-      'aside',
-    );
-    sfx.miss();
-    const mark = startResult(true, false, true);
-    // The green answer pulses at once; the game waits for a tap on it, however long it takes.
-    // The hit is called, then the fact is read out.
-    tapFlow.reveal(hud.buttons, options, current, {
-      avoid: hud.avoid,
-      lead: cpuHitSpeech(hit),
-      chosen: options[chosen],
-    });
+    const waits = rivalHitWaitsForTap(call.right === true);
+    const mark = startResult(true, false, waits);
+    if (waits) {
+      hud.mark(chosen, options.indexOf(current.answer), false);
+      hud.showBanner(
+        rivalHitTitle(host.rival(), hitKindWord(kind)),
+        current.statement,
+        'miss',
+        'aside',
+      );
+      sfx.miss();
+      // The green answer pulses at once; the game waits for a tap on it, however long it takes.
+      // The hit is called, then the fact is read out.
+      tapFlow.reveal(hud.buttons, options, current, {
+        avoid: hud.avoid,
+        lead: cpuHitSpeech(hit),
+        chosen: options[chosen],
+      });
+    } else {
+      // A right answer with a poor pitch: the rival's hit is only called, and the play ends by itself.
+      hud.showBanner(rivalHitTitle(host.rival(), hitKindWord(kind)), '', 'info', 'top');
+      speak(cpuHitSpeech(hit), () => mark('speech'));
+      host.after(CALL_FOR, () => mark('hold'));
+    }
     const { spots, leads } = host.snapshot();
     const script = planPlay({
       ball: path,
@@ -438,24 +505,9 @@ export function createPitching(host: PitchingHost): Pitching {
     host.startPlay(script, path, outcome.moves, [], undefined, () => mark('play'));
   };
 
-  /** A forced kind of out, or one the rules pick for this answer. */
-  const chooseOut = (call: Extract<Call, { kind: 'popout' | 'groundout' }>): OutCall => {
-    const outcome = call.kind;
-    for (let i = 0; i < 400; i++) {
-      const pick = pickOut(outcome, call.seconds, host.state(), Math.random);
-      if (!call.forced || pick.kind === call.forced) return pick;
-    }
-    // Not possible in this game state (a double play with nobody on): make one up.
-    const kind = call.forced ?? 'ground';
-    const chain = kind === 'double-play' ? '6-4-3' : kind === 'force-second' ? '6-4' : '6-3';
-    const air = kind === 'fly' || kind === 'diving';
-    const fielder: Position = kind === 'foul-pop' ? 'C' : air ? 'CF' : 'SS';
-    return { kind, fielder, zone: air ? 'CF' : 'LC', chain };
-  };
-
-  /** A right answer in time: the rival's batter is out, one way or another. */
-  const outPlay = (call: Extract<Call, { kind: 'popout' | 'groundout' }>) => {
-    const picked = chooseOut(call);
+  /** A right pitch: the rival's batter is out, one way or another. */
+  const outPlay = (call: Extract<Call, { kind: 'out' }>) => {
+    const picked = makeOut(call.out, host.state(), devRandom);
     const { spots, leads } = host.snapshot();
     const path = planBatted(picked.kind, rolls(), spots[picked.fielder]);
     // Where the ball really comes down is the zone that counts for the runners.
@@ -466,7 +518,6 @@ export function createPitching(host: PitchingHost): Pitching {
     hud.markHit(chosen);
     const spoken = outSpeech(out, result.sacFly);
     const text = outPopText(out, result.sacFly);
-    const batterOut = result.retired.includes(0);
     // The batter who is out leaves by himself (the play sends him off); a forced one runs on.
     const mark = startResult(true, false);
     const script = planPlay({
@@ -484,7 +535,6 @@ export function createPitching(host: PitchingHost): Pitching {
     const outsInPlay = result.retired.length;
     let seen = 0;
     played = true;
-    void batterOut;
     host.startPlay(
       script,
       path,
@@ -567,6 +617,7 @@ export function createPitching(host: PitchingHost): Pitching {
   };
 
   const reset = () => {
+    bar.close();
     tapFlow.disarm();
     turn++;
     speechToken++;
@@ -578,5 +629,5 @@ export function createPitching(host: PitchingHost): Pitching {
     replaying = 0;
   };
 
-  return { begin, update, press, proceed, hear, skip, reset };
+  return { begin, update, press, barTapped, proceed, hear, skip, reset };
 }

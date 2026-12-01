@@ -591,3 +591,159 @@
     animation: none;
   }
 }
+
+/* ---------- The power bar ---------- */
+.bu-bar {
+  --bu-bar-h: clamp(170px, 40vh, 360px);
+  position: fixed;
+  right: calc(18px + env(safe-area-inset-right));
+  /* Centred between the top buttons (72px) and the bottom edge, with the pill's room under it. */
+  top: calc(72px + (100vh - 72px - var(--bu-bar-h) - 60px) / 2);
+  z-index: 11;
+  width: 36px;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  color: #fff;
+  pointer-events: none;
+}
+
+.bu-bar[hidden] {
+  display: none;
+}
+
+.bu-bar-track {
+  position: relative;
+  width: 36px;
+  height: var(--bu-bar-h);
+  border-radius: 12px;
+  border: 3px solid rgba(255, 255, 255, 0.9);
+  background: rgba(12, 28, 56, 0.85);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.bu-bar-zones {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.bu-bar-zone {
+  flex-basis: 0;
+}
+
+.bu-bar-zone.gold {
+  background: #ffd23f;
+}
+.bu-bar-zone.orange {
+  background: #ff9a3c;
+}
+.bu-bar-zone.green {
+  background: #3fbf5f;
+}
+.bu-bar-zone.grey {
+  background: #7d8590;
+}
+.bu-bar-zone.blue {
+  background: #3d8bff;
+}
+.bu-bar-zone.brown {
+  background: #8a5a3c;
+}
+
+/* The top zone pulses when the bar is full (opacity only). */
+.bu-bar-zone.gold.full {
+  animation: bu-bar-pulse 0.18s ease-in-out infinite alternate;
+}
+
+@keyframes bu-bar-pulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.55;
+  }
+}
+
+/* The fill rises from the bottom and dims the zones above the bar's height. */
+.bu-bar-fill {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.28);
+  transform-origin: bottom;
+  transform: scaleY(0);
+}
+
+.bu-bar-marker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 100%;
+}
+
+.bu-bar-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -2px;
+  height: 4px;
+  background: #fff;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.6);
+}
+
+.bu-bar-notch {
+  position: absolute;
+  left: -2px;
+  top: -7px;
+  width: 0;
+  height: 0;
+  border-top: 7px solid transparent;
+  border-bottom: 7px solid transparent;
+  border-left: 9px solid #fff;
+}
+
+.bu-bar-word {
+  position: absolute;
+  right: 44px;
+  top: 8px;
+  font-size: clamp(20px, 5vmin, 28px);
+  font-weight: 900;
+  white-space: nowrap;
+  text-shadow:
+    0 2px 0 rgba(12, 28, 56, 0.9),
+    0 0 8px rgba(12, 28, 56, 0.8);
+}
+
+.bu-bar-pill {
+  position: absolute;
+  top: calc(var(--bu-bar-h) + 10px);
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: rgba(12, 28, 56, 0.88);
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  font-size: 22px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+.bu-bar.frozen .bu-bar-pill {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bu-bar-zone.gold.full {
+    animation: none;
+  }
+}

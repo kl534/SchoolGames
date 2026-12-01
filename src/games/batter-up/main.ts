@@ -32,7 +32,16 @@ import { planBatted, type BattedBall } from './batted';
 import { planPlay, type PlayEvent, type PlayScript } from './choreo';
 import { fieldingSpots, leadSpot, POSITIONS } from './defense';
 import { createPlayRunner } from './play';
-import { devStart, forcedPlay } from './dev';
+import {
+  devBar,
+  devPlayAt,
+  devPower,
+  devRandom,
+  devStart,
+  devSweep,
+  devSwing,
+  forcedPlay,
+} from './dev';
 import { createEffects, fireworkColour } from './effects';
 import { buildField } from './field';
 import {
@@ -43,8 +52,6 @@ import {
   GLOVE,
   GLOVE_TIME,
   MISS_POINT,
-  pitchPosition,
-  RELEASE,
   ZIP_TIME,
   type Vec,
 } from './flight';
@@ -72,9 +79,12 @@ import {
   type Rect,
   type ViewFit,
 } from './layout';
+import { barSweep } from './power';
+import { createPowerBar } from './powerbar';
 import { createPitching, HALF_END_FOR, SKIP_BANNER_AFTER } from './pitching';
 import {
   applyHit,
+  applyOut,
   applyStrike,
   easeToward,
   EXTRA_INNINGS,
@@ -82,7 +92,6 @@ import {
   halfEndSpeech,
   halfEndTitle,
   halfOver,
-  hitFor,
   hitKindSpeech,
   hitLabel,
   hitOfKind,
@@ -91,18 +100,24 @@ import {
   inningSpeech,
   INNINGS,
   isBatting,
+  makeOut,
   leadSpeech,
   lineScore,
   newGame,
   nextHalf,
   PLAY_BALL,
+  outPopText,
+  outSpeech,
   pickHitKind,
   runsText,
+  swingResult,
+  type OutCall,
+  type OutKind,
+  type SwingResult,
   strikeCall,
   totals,
   YOU_WIN,
   type GameState,
-  type Hit,
   type Move,
   type Position,
 } from './rules';
@@ -124,8 +139,10 @@ const GAME_ID = 'batter-up';
 
 /** Seconds the name of a hit stays up while the ball is in the air. */
 const BANNER_FOR = 1.4;
-/** The pitcher winds up at least this long, however quickly the question is read. */
-const MIN_WIND = 0.9;
+/** Seconds after a right answer before the question gives way to the power bar. */
+const BAR_DELAY = 0.25;
+/** A wrong answer or a time-out: the pitcher winds up this long before he lets go. */
+const MISS_WIND = 0.3;
 /** Seconds into a hit before a tap can skip the rest of it. */
 const HIT_FAST_FORWARD_AFTER = 1.4;
 /** Seconds an announcement (a new inning, the end of one) stays up at least. */
@@ -134,9 +151,9 @@ const ANNOUNCE_FOR = 1.8;
 type Phase =
   | 'preview'
   | 'announce'
-  | 'windup'
-  | 'release'
-  | 'pitch'
+  | 'set'
+  | 'live'
+  | 'bar'
   | 'swing'
   | 'result'
   | 'hit'
@@ -182,9 +199,23 @@ function run(session: GameSession): void {
     onPause: () => {
       ctx.stop();
       stopSpeaking();
+      bar.pause();
     },
-    onResume: () => ctx.start(),
+    onResume: () => {
+      ctx.start();
+      bar.resume();
+    },
   });
+  /** The power bar after a right answer, in both halves; a tap goes to the half being played. */
+  const bar = createPowerBar({
+    onTap: (power) => (phase === 'pitching' ? pitching.barTapped(power) : barTapped(power)),
+    fixed: devPower(),
+  });
+  const onVisibility = () => {
+    if (document.hidden) bar.pause();
+    else if (!pause.isPaused) bar.resume();
+  };
+  document.addEventListener('visibilitychange', onVisibility);
 
   // ---------- State ----------
   let phase: Phase = 'preview';
@@ -203,16 +234,15 @@ function run(session: GameSession): void {
   /** Ticks up for each pitch, so late callbacks can tell they are stale. */
   let turn = 0;
 
-  // The pitch in flight.
-  let speechDone = false;
+  // The question and its clock.
   let speechToken = 0;
-  let flightTotal = 10;
+  /** Seconds the clock runs for this question, and how many of them have gone since it was read. */
+  let clockTotal = 10;
   let elapsed = 0;
-  /** Seconds since the question finished being read, which runs on through the wind-up and flight. */
-  let answerTime = 0;
-  const pitchStart: Vec = { ...RELEASE };
-  const ballPos: Vec = { ...RELEASE };
+  const ballPos: Vec = { ...GLOVE };
   let lastTick = 0;
+  /** Dev only: the power bar has been opened by `?bar=bat` already. */
+  let devBarShown = false;
   /** The ball's current dash (zipping to the bat, then the mitt), if any. */
   let dash: {
     from: Vec;
@@ -471,18 +501,17 @@ function run(session: GameSession): void {
     return { fact, options, seconds: session.timerSecondsFor(fact) };
   };
 
-  /** Starts a new pitch: the question, the answers, and the pitcher winding up as it is read. */
+  /** Starts a new pitch: the question and the answers up, the pitcher set while it is read. */
   const nextPitch = () => {
     if (state.over || phase === 'done') return;
     timers.clear();
     tapFlow.disarm();
     stopSpeaking();
+    bar.close();
     hud.hideBanner();
     const thisTurn = ++turn;
-    ({ seconds: flightTotal } = ask());
+    ({ seconds: clockTotal } = ask());
     elapsed = 0;
-    answerTime = 0;
-    speechDone = false;
     dash = null;
     hud.setClock(1);
     hud.hideQuestion(false);
@@ -490,63 +519,48 @@ function run(session: GameSession): void {
     ball.setGlow(false);
     umpire.reset();
     batter.ready();
-    pitcher.windUp();
-    phase = 'windup';
+    pitcher.reset();
+    phase = 'set';
     refresh();
     readQuestion(thisTurn);
+    if (devBar() === 'bat' && !devBarShown) {
+      devBarShown = true;
+      after(1, () => {
+        if (turn !== thisTurn || (phase !== 'set' && phase !== 'live')) return;
+        stopSpeaking();
+        speechToken++;
+        openBar(0);
+      });
+    }
   };
 
-  /** Reads the question out. The pitcher lets go once it is finished. */
+  /** Reads the question out. The clock starts once it is finished. */
   const readQuestion = (thisTurn: number) => {
     if (!fact) return;
     const token = ++speechToken;
     speak(promptSpeech(fact), () => {
-      if (token !== speechToken || turn !== thisTurn || phase !== 'windup') return;
-      speechDone = true;
-    });
-  };
-
-  /** The question has been read and the wind-up held long enough: let it go. */
-  const throwPitch = () => {
-    const thisTurn = turn;
-    phase = 'release';
-    pitcher.release(() => {
-      if (turn !== thisTurn || phase !== 'release') return;
-      pitchReleased();
-      pitcher.handPosition(handPoint);
-      pitchStart.x = handPoint.x;
-      pitchStart.y = handPoint.y;
-      pitchStart.z = handPoint.z;
-      putBall(pitchStart);
-      ball.setVisible(true);
-      phase = 'pitch';
+      if (token !== speechToken || turn !== thisTurn || phase !== 'set') return;
+      phase = 'live';
       elapsed = 0;
-      lastTick = Math.ceil(flightTotal);
+      lastTick = Math.ceil(clockTotal);
     });
   };
 
-  const updatePitch = (delta: number) => {
-    if (speechDone && (phase === 'windup' || phase === 'release' || phase === 'pitch')) {
-      answerTime += delta;
-    }
-    if (phase === 'windup' && speechDone && pitcher.windTime >= MIN_WIND) throwPitch();
-    if (phase !== 'pitch') return;
+  /** The clock runs while the question is waiting for an answer. */
+  const updateClock = (delta: number) => {
+    if (phase !== 'live') return;
     elapsed += delta;
-    const u = elapsed / flightTotal;
-    putBall(pitchPosition(u, { x: 0, y: 0, z: 0 }, pitchStart));
-    ball.spin(delta, 9);
-    effects.halo(ballPos, 0.75, delta * 2.5);
-    hud.setClock(1 - u);
-    const seconds = Math.ceil(flightTotal - elapsed);
+    hud.setClock(1 - elapsed / clockTotal);
+    const seconds = Math.ceil(clockTotal - elapsed);
     if (seconds < lastTick && seconds > 0 && seconds <= 3) sfx.tick();
     lastTick = seconds;
-    if (elapsed >= flightTotal) timeUp();
+    if (elapsed >= clockTotal) timeUp();
   };
 
   // ---------- Answering ----------
-  /** The player picks an answer, in the windup or while the ball floats in. */
+  /** The player picks an answer, while the question is being read or the clock runs. */
   const select = (index: number) => {
-    if ((phase !== 'windup' && phase !== 'release' && phase !== 'pitch') || !fact) return;
+    if ((phase !== 'set' && phase !== 'live') || !fact) return;
     if (options[index] === undefined) return;
     try {
       unlockAudio();
@@ -556,40 +570,87 @@ function run(session: GameSession): void {
     }
     speechToken++;
     // A tap before the question has been read out counts as no time used at all.
-    const used = speechDone ? answerTime : 0;
-    if (phase === 'windup') {
-      pitcher.release(() => pitchReleased());
-    }
-    if (phase !== 'pitch') {
-      pitcher.handPosition(handPoint);
-      putBall(handPoint);
-      ball.setVisible(true);
-    }
+    const used = phase === 'live' ? elapsed : 0;
     const correct = options[index] === fact.answer;
     chosen = index;
-    phase = 'swing';
     hud.lock();
     hud.buttons[index].classList.add('chosen');
-    batter.swing();
-    sfx.whoosh();
     if (correct) {
       feed.recordHit(fact);
       hideFactMap();
       session.recordAnswer(fact, true);
-      const hit = hitFor(used);
-      startDash([{ to: CONTACT, dur: ZIP_TIME, onEnd: () => contact(hit) }]);
+      hud.markHit(chosen);
+      // A right answer opens the power bar; how long the answer took only sets its speed.
+      phase = 'bar';
+      const thisTurn = turn;
+      after(BAR_DELAY, () => {
+        if (turn === thisTurn && phase === 'bar') openBar(used);
+      });
     } else {
+      phase = 'swing';
       feed.recordMiss(fact);
       hideFactMap();
       session.recordAnswer(fact, false);
-      startDash([
-        { to: MISS_POINT, dur: ZIP_TIME },
-        { to: GLOVE, dur: GLOVE_TIME, onEnd: () => strike(false) },
-      ]);
+      throwPitch(() => {
+        batter.swing();
+        startDash([
+          { to: MISS_POINT, dur: ZIP_TIME },
+          { to: GLOVE, dur: GLOVE_TIME, onEnd: () => strike(false) },
+        ]);
+      });
     }
   };
 
-  /** The ball reaches the plate with nobody having answered: a called strike. */
+  /** The question gives way to the bar: the pitcher holds at the top of his wind-up. */
+  const openBar = (used: number) => {
+    phase = 'bar';
+    hud.hideQuestion(true);
+    pitcher.windUp();
+    bar.open(devSweep() ?? barSweep(used, clockTotal), 'bat');
+    if (devSwing()) {
+      const thisTurn = turn;
+      after(0.5, () => {
+        if (turn === thisTurn && phase === 'bar') bar.tapAt(performance.now());
+      });
+    }
+  };
+
+  /** The tap on the bar: the pitcher throws, the bat meets the ball on time. */
+  const barTapped = (power: number) => {
+    if (phase !== 'bar') return;
+    phase = 'swing';
+    throwPitch(() => {
+      batter.swing();
+      startDash([{ to: CONTACT, dur: ZIP_TIME, onEnd: () => contact(power) }]);
+    });
+  };
+
+  /**
+   * The pitcher throws (after winding up a moment if he is not already up); `thrown` runs as the
+   * ball leaves his hand, which is put there.
+   */
+  const throwPitch = (thrown: () => void) => {
+    const thisTurn = turn;
+    const release = () =>
+      pitcher.release(() => {
+        if (turn !== thisTurn) return;
+        pitchReleased();
+        pitcher.handPosition(handPoint);
+        putBall(handPoint);
+        ball.setVisible(true);
+        ball.setGlow(false);
+        sfx.whoosh();
+        thrown();
+      });
+    if (pitcher.windTime > 0) {
+      release();
+    } else {
+      pitcher.windUp();
+      after(MISS_WIND, release);
+    }
+  };
+
+  /** The clock runs out with nobody having answered: a called strike. */
   const timeUp = () => {
     if (!fact) return;
     phase = 'swing';
@@ -599,7 +660,9 @@ function run(session: GameSession): void {
     feed.recordMiss(fact);
     hideFactMap();
     session.recordAnswer(fact, false);
-    startDash([{ to: GLOVE, dur: GLOVE_TIME, onEnd: () => strike(true) }], CONTACT);
+    throwPitch(() =>
+      startDash([{ to: GLOVE, dur: ZIP_TIME + GLOVE_TIME, onEnd: () => strike(true) }]),
+    );
   };
 
   // ---------- Strikes ----------
@@ -736,24 +799,41 @@ function run(session: GameSession): void {
     },
   });
 
-  /** The bat meets the ball. */
-  const contact = (answered: Hit) => {
+  /** The three dice of a ball's path (from the seed in dev, else random). */
+  const rolls = () => ({ side: devRandom(), a: devRandom(), b: devRandom() });
+
+  /** What the swing does: the dev address may force a kind of hit or out. */
+  const swingFor = (power: number): SwingResult => {
+    const forced = forcedPlay();
+    if (forced.hit) return { kind: 'hit', hit: hitOfKind(forced.hit) };
+    if (forced.out) return { kind: 'out', out: forced.out };
+    return swingResult(power, state, devRandom);
+  };
+
+  /** The bat meets the ball at the power the bar was tapped at. */
+  const contact = (power: number) => {
     sfx.bat();
     measureHit();
     effects.crack(CONTACT);
-    // The answer's speed picks the hit; a random kind of that hit is the play.
-    const forced = forcedPlay().hit;
-    const kind = forced ?? pickHitKind(answered, Math.random());
+    const result = swingFor(power);
+    const dropped = batter.dropBat();
+    if (dropped) {
+      props.push(dropped);
+      spawn(dropped.object);
+    }
+    if (result.kind === 'out') {
+      batOut(result.out);
+      return;
+    }
+    // The power picks the hit; a random kind of that hit is the play.
+    const kind = forcedPlay().hit ?? pickHitKind(result.hit, devRandom(), result.kinds);
     const hit = hitOfKind(kind);
-    const ballPlan = planBatted(kind, { side: Math.random(), a: Math.random(), b: Math.random() });
+    const ballPlan = planBatted(kind, rolls());
     const before = state;
     const outcome = applyHit(state, hit, { kind, zone: ballPlan.zone });
     state = outcome.state;
     saveProgress();
     refresh();
-    hud.markHit(chosen);
-    // The question gives way to the view of the field.
-    after(0.25, () => hud.hideQuestion(true));
 
     // The play: where everybody is, and what the rules decided.
     plan = ballPlan;
@@ -783,11 +863,56 @@ function run(session: GameSession): void {
     after(BANNER_FOR, () => hud.hideBanner());
     speak(hitKindSpeech(kind));
     after(0.35, hit === 'homer' ? sfx.bigCheer : sfx.cheer);
-    const dropped = batter.dropBat();
-    if (dropped) {
-      props.push(dropped);
-      spawn(dropped.object);
-    }
+  };
+
+  /** A right answer, a weak swing: the ball is caught. Plain baseball, the announcer says so. */
+  const batOut = (kind: OutKind) => {
+    const picked = makeOut(kind, state, devRandom);
+    const { spots, leads } = snapshotField();
+    const path = planBatted(picked.kind, rolls(), spots[picked.fielder]);
+    // Where the ball really comes down is the zone that counts for the runners.
+    const out: OutCall = { ...picked, zone: path.zone };
+    const before = state;
+    const result = applyOut(before, out);
+    state = result.state;
+    saveProgress();
+    refresh();
+    plan = path;
+    script = planPlay({
+      ball: path,
+      moves: result.moves,
+      retired: result.retired,
+      bases: before.bases,
+      outs: before.outs,
+      call: out,
+      spots,
+      leads,
+      runs: result.runs,
+    });
+    fireworksFrom = Infinity;
+    phase = 'hit';
+    camMode = 'follow';
+    dash = null;
+    ball.setVisible(true);
+    let seen = 0;
+    let called = false;
+    startPlay(
+      script,
+      result.moves,
+      result.retired,
+      (e) => {
+        if (e.type !== 'out') return;
+        seen++;
+        // The call comes with the last out of the play: "Double play!" after both.
+        if (seen >= result.retired.length && !called) {
+          called = true;
+          hud.showBanner(outPopText(out, result.sacFly), '', 'info', 'top');
+          after(BANNER_FOR, () => hud.hideBanner());
+          speak(outSpeech(out, result.sacFly));
+        }
+      },
+      endPlay,
+    );
   };
 
   /** Where every fielder stands and where each runner stands now. */
@@ -979,6 +1104,12 @@ function run(session: GameSession): void {
 
   const updateHit = (delta: number) => {
     if (!plan) return;
+    // Dev only: `?playAt=` holds the play at that time, for a look at one moment of it.
+    const holdAt = devPlayAt();
+    if (holdAt !== null) {
+      delta = Math.min(delta, holdAt - playRunner.time);
+      if (delta <= 0) return;
+    }
     playRunner.update(delta);
     if (!plan) return;
     const hitT = playRunner.time;
@@ -1005,6 +1136,7 @@ function run(session: GameSession): void {
     hud,
     tapFlow,
     pitcher,
+    bar,
     catcher,
     umpire,
     ball,
@@ -1348,7 +1480,7 @@ function run(session: GameSession): void {
       return;
     }
     if (phase === 'pitching') pitching.press(index);
-    else if (phase === 'windup' || phase === 'release' || phase === 'pitch') select(index);
+    else if (phase === 'set' || phase === 'live') select(index);
     else skip();
   };
   const unpress = pressAnswers(hud.buttons, onAnswer);
@@ -1364,8 +1496,10 @@ function run(session: GameSession): void {
       const token = ++speechToken;
       const thisTurn = turn;
       speak(promptSpeech(fact), () => {
-        if (token !== speechToken || turn !== thisTurn || phase !== 'windup') return;
-        speechDone = true;
+        if (token !== speechToken || turn !== thisTurn || phase !== 'set') return;
+        phase = 'live';
+        elapsed = 0;
+        lastTick = Math.ceil(clockTotal);
       });
     }
   });
@@ -1405,7 +1539,8 @@ function run(session: GameSession): void {
     });
 
     // --- The pitch, the swing and the hit ---
-    updatePitch(delta);
+    updateClock(delta);
+    bar.update(performance.now());
     updateDash(delta);
     pitching.update(delta);
     if (phase === 'hit' || playRunner.active) updateHit(delta);
@@ -1515,6 +1650,8 @@ function run(session: GameSession): void {
   window.addEventListener('pagehide', () => {
     stopSpeaking();
     window.removeEventListener('keydown', onKey);
+    document.removeEventListener('visibilitychange', onVisibility);
+    bar.dispose();
     stopPointer();
     tapFlow.dispose();
     unpress();

@@ -29,9 +29,11 @@ import {
   fieldAngle,
   MOUND_HEIGHT,
   RUN_SPEED,
+  TROT_SPEED,
   wallRadius,
   type Vec,
 } from './flight';
+import { runDistance, runTime, speedToCover, travelTime } from './gait';
 import {
   hitOfKind,
   type Bases,
@@ -42,7 +44,7 @@ import {
 } from './rules';
 
 export { REACTION, OF_SPEED, IF_SPEED, PC_SPEED } from './defense';
-export { RUN_SPEED } from './flight';
+export { RUN_SPEED, TROT_SPEED } from './flight';
 
 // ---------- Timing constants ----------
 
@@ -73,8 +75,13 @@ export const SAFE_MARGIN = 0.2;
 export const SLIDE_IF_WITHIN = 0.6;
 /** On an out the ball beats the runner by at least this. */
 export const OUT_MARGIN = 0.2;
+/** The slowest a batter runs to first on a chopper, so that he is not seen to dawdle. */
+const CHOPPER_SLOWEST = 5.5;
+/** The slowest and the fastest a runner who is put out is made to run. */
+const OUT_RUN_SLOWEST = 4.2;
+const OUT_RUN_FASTEST = 7.4;
 /** The longest a play that stays in the park runs. */
-export const PLAY_MAX = 5.0;
+export const PLAY_MAX = 8.0;
 
 // ---------- The script ----------
 
@@ -249,9 +256,15 @@ interface Segment {
   from: Vec;
   to: Vec;
   t1: number;
+  /** Already running when it began (no speeding up). */
+  running: boolean;
+  speed: number;
 }
 
-/** A fielder's positions over time, replaying his `run` actions from where he starts. */
+/**
+ * A fielder's positions over time, replaying his `run` actions from where he starts. A run that
+ * begins from standing speeds up first (see `gait.ts`); one that begins as the last ended does not.
+ */
 export function fielderTrack(actions: FielderAction[], start: Vec): (t: number) => Vec {
   const segments: Segment[] = [];
   const positionAt = (t: number): Vec => {
@@ -260,7 +273,9 @@ export function fielderTrack(actions: FielderAction[], start: Vec): (t: number) 
       if (t < s.t0) break;
       if (t >= s.t1) pos = s.to;
       else {
-        const k = (t - s.t0) / Math.max(s.t1 - s.t0, 1e-6);
+        const d = dist(s.from, s.to);
+        const gone = s.running ? s.speed * (t - s.t0) : runDistance(t - s.t0, d, s.speed);
+        const k = Math.min(gone / Math.max(d, 1e-6), 1);
         return at(s.from.x + (s.to.x - s.from.x) * k, s.from.z + (s.to.z - s.from.z) * k);
       }
     }
@@ -269,7 +284,16 @@ export function fielderTrack(actions: FielderAction[], start: Vec): (t: number) 
   for (const a of [...actions].sort((x, y) => x.at - y.at)) {
     if (a.do !== 'run') continue;
     const from = positionAt(a.at);
-    segments.push({ t0: a.at, from, to: a.to, t1: a.at + dist(from, a.to) / a.speed });
+    const previous = segments.at(-1);
+    const running = previous !== undefined && a.at <= previous.t1 + 1e-6;
+    segments.push({
+      t0: a.at,
+      from,
+      to: a.to,
+      t1: a.at + travelTime(dist(from, a.to), a.speed, running),
+      running,
+      speed: a.speed,
+    });
   }
   return positionAt;
 }
@@ -319,13 +343,17 @@ function runRunner(r: RunnerBuild): RunnerScript {
   let pos = r.start;
   const touches: { base: number; at: number }[] = [];
   if (r.hold) {
-    t = Math.max(t + dist(pos, r.hold.p) / r.speed, r.hold.until);
+    t = Math.max(t + runTime(dist(pos, r.hold.p), r.speed), r.hold.until);
     pos = r.hold.p;
   }
   const baseIndex = Object.fromEntries(Object.entries(info.baseAt).map(([b, i]) => [i, Number(b)]));
+  // He sets off from standing, so the clock along the route is the run's, not the legs'.
+  const set = t;
+  let gone = 0;
   route.forEach((p, i) => {
-    t += dist(pos, p) / r.speed;
+    gone += dist(pos, p);
     pos = p;
+    t = set + runTime(gone, r.speed);
     if (baseIndex[i] !== undefined) touches.push({ base: baseIndex[i], at: t });
   });
   const arriveAt = t;
@@ -393,7 +421,7 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
     const d = dist(from, to);
     if (d < 0.05) return Math.max(begin, a.t);
     const speed = speedOf(p);
-    const arrive = begin + d / speed;
+    const arrive = begin + travelTime(d, speed, a.t > 0 && begin <= a.t + 1e-9);
     fielders[p].push({ at: begin, do: 'run', to: at(to.x, to.z), speed, face });
     a.pos = at(to.x, to.z);
     a.t = arrive;
@@ -427,7 +455,7 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
         move,
         start,
         leaveAt: batter ? batterTiming.start : RUNNER_START,
-        speed: batter ? batterTiming.speed : RUN_SPEED,
+        speed: batter ? batterTiming.speed : homer ? TROT_SPEED : RUN_SPEED,
         hold,
         tail: move.to >= 4 ? 'none' : (tails.get(move.from) ?? 'turn'),
       });
@@ -435,7 +463,7 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
 
   // ---------- Home runs: nobody throws ----------
   if (homer) {
-    const runners = buildRunners({ start: BATTER_START, speed: RUN_SPEED }, new Map());
+    const runners = buildRunners({ start: BATTER_START, speed: TROT_SPEED }, new Map());
     const fieldMan = wallFielder(ball.zone, ball.theta);
     const wall = wallSpot(ball.theta);
     const crossing = (() => {
@@ -665,12 +693,12 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
     const natural = chain({ through: true, delayF: 0, delayR: 0 }).arriveTarget ?? tp + 1;
     const wantedBatter = natural - SAFE_MARGIN;
     let speed = RUN_SPEED;
-    let start = Math.min(Math.max(wantedBatter - lenToFirst / speed, 0.15), 0.45);
-    if (wantedBatter - start > lenToFirst / 10) {
+    let start = Math.min(Math.max(wantedBatter - runTime(lenToFirst, speed), 0.15), 0.45);
+    if (wantedBatter - start > runTime(lenToFirst, CHOPPER_SLOWEST)) {
       // Slower, not later: a batter who dawdles looks wrong.
-      speed = Math.max(lenToFirst / (wantedBatter - start), 10);
+      speed = Math.max(speedToCover(lenToFirst, wantedBatter - start), CHOPPER_SLOWEST);
     }
-    start = Math.min(Math.max(wantedBatter - lenToFirst / speed, 0.15), 0.45);
+    start = Math.min(Math.max(wantedBatter - runTime(lenToFirst, speed), 0.15), 0.45);
     batterTiming = { start, speed };
     tails = new Map([[0, 'overrun']]);
     runners = buildRunners(batterTiming, tails);
@@ -817,8 +845,7 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
     // Those who have run somewhere face the play when they get there.
     const last = fielders[p].filter((a) => a.do === 'run').at(-1);
     if (last && last.do === 'run' && p !== F) {
-      const arrive =
-        last.at + dist(fielderTrack(fielders[p], spots[p])(last.at), last.to) / last.speed;
+      const arrive = agent[p].t;
       const done = fielders[p].some((a) => a.do === 'pose' && a.at >= arrive - 1e-6);
       if (!done) {
         const role = assignedNow[p].role;
@@ -878,7 +905,7 @@ function outRunner(
   return { ...r, finish: 'out' };
 }
 
-/** Speed that gets a runner from `start` along a route to a base at `arrive`, between 3 and 12. */
+/** Speed that gets a runner from `start` along a route to a base at `arrive`, between 4.2 and 7.4. */
 function speedFor(
   from: number,
   toBase: number,
@@ -886,9 +913,23 @@ function speedFor(
   leaveAt: number,
   arrive: number,
 ): number {
-  const probe = runRunner({ move: { from, to: toBase }, start, leaveAt, speed: 12, tail: 'none' });
-  const length = (probe.arriveAt - leaveAt) * 12;
-  return Math.min(Math.max(length / Math.max(arrive - leaveAt, 0.05), 3), 12);
+  const probe = runRunner({
+    move: { from, to: toBase },
+    start,
+    leaveAt,
+    speed: RUN_SPEED,
+    tail: 'none',
+  });
+  let length = 0;
+  let from_ = start;
+  for (const p of probe.route) {
+    length += dist(from_, p);
+    from_ = p;
+  }
+  return Math.min(
+    Math.max(speedToCover(length, Math.max(arrive - leaveAt, 0.05)), OUT_RUN_SLOWEST),
+    OUT_RUN_FASTEST,
+  );
 }
 
 /** Plans an out when we pitch: the catch or the throws, the runners tagging or forced. */
@@ -908,7 +949,7 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
     const speed = Math.max(speedOf(p), minSpeed);
     fielders[p].push({ at: begin, do: 'run', to: at(to.x, to.z), speed });
     a.pos = at(to.x, to.z);
-    a.t = begin + d / speed;
+    a.t = begin + travelTime(d, speed, a.t > 0 && begin <= a.t + 1e-9);
     return a.t;
   };
   const pose = (p: Position, time: number, which: FielderPose, towardPoint?: Vec, side?: -1 | 1) =>
@@ -942,7 +983,7 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
       ? at(pickup.x - (dir.x - from.x) * stopShort, pickup.z - (dir.z - from.z) * stopShort)
       : pickup;
     const lead = call.kind === 'diving' ? 0.4 : 0.1;
-    const needed = dist(from, stop) / Math.max(tp - lead - REACTION, 0.2);
+    const needed = speedToCover(dist(from, stop), Math.max(tp - lead - REACTION, 0.2));
     const arrive = run(F, stop, REACTION, needed);
     const ready = Math.min(arrive, tp - lead);
     if (call.kind === 'pop') {
@@ -974,9 +1015,9 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
       route: [stopAt],
       leaveAt: BATTER_START,
       speed: RUN_SPEED,
-      arriveAt: BATTER_START + dist(plate, stopAt) / RUN_SPEED,
+      arriveAt: BATTER_START + runTime(dist(plate, stopAt), RUN_SPEED),
       touches: [],
-      doneAt: BATTER_START + dist(plate, stopAt) / RUN_SPEED,
+      doneAt: BATTER_START + runTime(dist(plate, stopAt), RUN_SPEED),
       finish: 'out',
     });
     events.push({ at: tp, type: 'out', who: 0 });
@@ -1104,7 +1145,7 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
       F,
       pickup,
       REACTION,
-      dist(spots[F], pickup) / Math.max(tp - 0.1 - REACTION, 0.2),
+      speedToCover(dist(spots[F], pickup), Math.max(tp - 0.1 - REACTION, 0.2)),
     );
     pose(F, Math.max(Math.min(arrive, tp - 0.1), 0), 'scoop', pickup);
     legs.push({ kind: 'batted', start: 0, end: tp, ball });
@@ -1168,9 +1209,8 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
     if (unassisted) {
       // He takes it to the bag himself.
       const bag = coverSpot(1);
-      const reach = tp + 0.15 + dist(pickup, bag) / speedOf(F);
       agent[F] = { pos: pickup, t: tp };
-      run(F, bag, tp + 0.15);
+      const reach = run(F, bag, tp + 0.15);
       pose(F, tp + 0.15, 'stretch', bag);
       lastOut = reach;
       t = reach;
@@ -1186,7 +1226,7 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
     for (const who of input.retired) {
       if (who === 0) {
         const speed = speedFor(0, 1, plate, BATTER_START, lastOut + OUT_MARGIN);
-        runners.push(outRunner(0, 1, plate, BATTER_START, Math.min(speed, 12)));
+        runners.push(outRunner(0, 1, plate, BATTER_START, Math.min(speed, OUT_RUN_FASTEST)));
         events.push({ at: lastOut, type: 'out', who: 0 });
       } else {
         const start = input.leads[who] ?? baseSpot(who);
@@ -1356,19 +1396,21 @@ export function checkScript(script: PlayScript, input: PlayInput): string[] {
     let travelled = r.from * BASE_SIDE;
     let pos = input.leads[r.from] ?? baseSpot(r.from);
     let clock = r.leaveAt;
-    const pts = r.holdAt ? [r.holdAt.p, ...r.route] : r.route;
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i];
-      const d = dist(pos, p);
-      const dur = d / r.speed;
-      if (r.holdAt && i === 1) clock = Math.max(clock, r.holdAt.until);
-      if (t <= clock) return travelled;
-      if (t < clock + dur) return travelled + (d * (t - clock)) / dur;
-      clock += dur;
+    if (r.holdAt) {
+      const d = dist(pos, r.holdAt.p);
+      const there = clock + runTime(d, r.speed);
+      if (t <= there) return travelled + runDistance(t - clock, d, r.speed);
       travelled += d;
+      pos = r.holdAt.p;
+      clock = Math.max(there, r.holdAt.until);
+    }
+    if (t <= clock) return travelled;
+    let length = 0;
+    for (const p of r.route) {
+      length += dist(pos, p);
       pos = p;
     }
-    return travelled;
+    return travelled + runDistance(t - clock, length, r.speed);
   };
   for (const a of runners) {
     for (const b of runners) {

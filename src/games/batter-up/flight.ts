@@ -46,34 +46,20 @@ export const POSITION_SPOTS: Record<Position, Vec> = {
   RF: { x: 14, y: 0, z: -22.5 },
 };
 
-/** Where the pitcher lets go, where the bat meets the ball, and where the catcher's glove is. */
-export const RELEASE: Vec = { x: 0, y: 2.2, z: -7.4 };
+/** Where the bat meets the ball, and where the catcher's glove is. */
 export const CONTACT: Vec = { x: 0, y: 1.0, z: 0.05 };
 export const GLOVE: Vec = { x: 0.04, y: 0.85, z: 1.0 };
-/** How fast base runners run (units per second). */
-export const RUN_SPEED = 12;
+/** How fast base runners run (units per second), and how fast a home run trot goes. */
+export const RUN_SPEED = 6.6;
+export const TROT_SPEED = 9;
 /** The ball goes just over the bat when the swing misses. */
 export const MISS_POINT: Vec = { x: 0.05, y: CONTACT.y + 0.42, z: CONTACT.z };
-/** How high the pitch rises above the straight line between release and the plate. */
-export const PITCH_ARC = 0.9;
 /** Seconds the ball takes to zip in once an answer is chosen, and from the plate to the glove. */
 export const ZIP_TIME = 0.3;
 export const GLOVE_TIME = 0.09;
 
 const clamp01 = (n: number) => Math.min(Math.max(n, 0), 1);
 const lerp = (a: number, b: number, t: number) => a * (1 - t) + b * t;
-
-/**
- * The ball on its slow pitch, `u` of the way through its flight (0 at the pitcher's hand, 1 at
- * the plate).
- */
-export function pitchPosition(u: number, out: Vec, start: Vec = RELEASE): Vec {
-  const t = clamp01(u);
-  out.x = lerp(start.x, CONTACT.x, t);
-  out.z = lerp(start.z, CONTACT.z, t);
-  out.y = lerp(start.y, CONTACT.y, t) + 4 * PITCH_ARC * t * (1 - t);
-  return out;
-}
 
 /** A straight dash from `from` to `to`, `s` of the way (0 to 1). */
 export function dashPosition(from: Vec, to: Vec, s: number, out: Vec): Vec {

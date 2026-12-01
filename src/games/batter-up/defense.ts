@@ -3,6 +3,7 @@
  * or relay man, who covers each base and who backs up whom. Pure numbers, so it is easy to test.
  */
 import type { BattedBall } from './batted';
+import { runTime } from './gait';
 import {
   BASE_SPOTS,
   fieldAngle,
@@ -28,9 +29,9 @@ import {
 /** Fielders start moving this long after contact. */
 export const REACTION = 0.15;
 /** Fielder run speeds, in units per second. */
-export const OF_SPEED = 9;
-export const IF_SPEED = 10;
-export const PC_SPEED = 8;
+export const OF_SPEED = 6.6;
+export const IF_SPEED = 6.6;
+export const PC_SPEED = 5.4;
 
 export const POSITIONS: readonly Position[] = ['P', 'C', '1B', '2B', 'SS', '3B', 'LF', 'CF', 'RF'];
 export const INFIELDERS: readonly Position[] = ['1B', '2B', 'SS', '3B'];
@@ -91,11 +92,11 @@ export function intercept(
     ball.position(t, out);
     // A ball above his head is not one to pick up.
     if (out.y > 1.6) continue;
-    const arrives = REACTION + dist(from, out) / speed;
+    const arrives = REACTION + runTime(dist(from, out), speed);
     if (arrives <= t) return { t, p: { x: out.x, y: 0, z: out.z }, reached: true };
   }
   const p = { x: ball.rest.x, y: 0, z: ball.rest.z };
-  return { t: Math.max(ball.end, REACTION + dist(from, p) / speed), p, reached: false };
+  return { t: Math.max(ball.end, REACTION + runTime(dist(from, p), speed)), p, reached: false };
 }
 
 /** The fielder who plays a hit that stays in the park, and where and when he picks it up. */
