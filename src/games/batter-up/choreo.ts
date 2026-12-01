@@ -112,10 +112,16 @@ export type FielderPose =
   | 'tag'
   | 'watch'
   | 'let-go'
-  | 'mask-off';
+  | 'mask-off'
+  // The people refine a script's 'scoop', 'settle' and 'receive' into these as they act it out.
+  | 'charge'
+  | 'short-hop'
+  | 'over-shoulder'
+  | 'slide-catch'
+  | 'block';
 
 export type FielderAction =
-  | { at: number; do: 'run'; to: Vec; speed: number; face?: Vec }
+  | { at: number; do: 'run'; to: Vec; speed: number; face?: Vec; via?: Vec[] }
   | { at: number; do: 'pose'; pose: FielderPose; toward?: Vec; side?: -1 | 1 }
   | { at: number; do: 'face'; point: Vec };
 
