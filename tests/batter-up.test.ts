@@ -3931,3 +3931,87 @@ describe('the call of a runner thrown out', () => {
     expect(goes(28 - 1e-9)).toBe(1);
   });
 });
+
+describe('infielders the ball goes past', () => {
+  const planKind = (kind: HitKind, seed: number, mask: number) => {
+    let n = seed * 7919 + 13;
+    const next = () => (n = (n * 1664525 + 1013904223) % 4294967296) / 4294967296;
+    const ball = planBatted(kind, { side: next(), a: next(), b: next() });
+    const bases: Bases = [Boolean(mask & 1), Boolean(mask & 2), Boolean(mask & 4)];
+    const adv = advanceOnHit(bases, kind, ball.zone);
+    const input: PlayInput = {
+      ball,
+      moves: adv.moves,
+      retired: [],
+      bases,
+      outs: 0,
+      call: kind,
+      spots: POSITION_SPOTS,
+      leads: [null, BASE_SPOTS[1], BASE_SPOTS[2], BASE_SPOTS[3]],
+      runs: adv.runs,
+    };
+    return { ball, input, script: planPlay(input) };
+  };
+  /** Closest the ball comes to a spot on the ground before it is fielded, and when. */
+  const closest = (ball: BattedBall, spot: Vec, until: number) => {
+    const p = at(0, 0, 0);
+    let best = { d: Infinity, t: 0, y: 0 };
+    for (let t = 0.05; t <= Math.min(until, ball.end); t += 0.05) {
+      ball.position(t, p);
+      const d = Math.hypot(p.x - spot.x, p.z - spot.z);
+      if (d < best.d) best = { d, t, y: p.y };
+    }
+    return best;
+  };
+  const misses = (script: ReturnType<typeof planPlay>, pose: 'dive-miss' | 'leap') =>
+    (['1B', '2B', 'SS', '3B'] as Position[]).filter((p) =>
+      script.fielders[p].some((a) => a.do === 'pose' && a.pose === pose),
+    );
+
+  it('has an idle infielder within 3.5 of a ground ball chase it and dive and miss', () => {
+    let seen = 0;
+    for (const kind of ['single-grounder', 'single-chopper'] as const) {
+      for (let seed = 0; seed < runs(60, 20); seed++) {
+        for (let mask = 0; mask < 8; mask++) {
+          const { ball, input, script } = planKind(kind, seed, mask);
+          expect(checkScript(script, input), `${kind} ${seed} ${mask}`).toEqual([]);
+          for (const p of misses(script, 'dive-miss')) {
+            seen++;
+            expect(p).not.toBe(script.fielder);
+            expect(script.roles[p]).toBe('watch');
+            const c = closest(ball, POSITION_SPOTS[p], ball.end);
+            expect(c.d).toBeLessThanOrEqual(3.5);
+            const pose = script.fielders[p].find((a) => a.do === 'pose' && a.pose === 'dive-miss')!;
+            expect(Math.abs(pose.at - c.t)).toBeLessThan(0.45);
+          }
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('has an idle infielder within 2.5 sideways of a line drive leap and miss, and nobody farther', () => {
+    let seen = 0;
+    for (let seed = 0; seed < runs(80, 30); seed++) {
+      for (let mask = 0; mask < 8; mask++) {
+        const { ball, input, script } = planKind('single-liner', seed, mask);
+        expect(checkScript(script, input), `liner ${seed} ${mask}`).toEqual([]);
+        for (const p of misses(script, 'leap')) {
+          seen++;
+          const c = closest(ball, POSITION_SPOTS[p], ball.end);
+          expect(c.d).toBeLessThanOrEqual(2.5);
+          expect(c.d).toBeGreaterThanOrEqual(1.2);
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('does nothing for a fly, a double or a home run', () => {
+    for (const kind of ['double-gap', 'triple-gap', 'homer-liner', 'single-bloop'] as const) {
+      const { script } = planKind(kind, 3, 0);
+      expect(misses(script, 'dive-miss')).toEqual([]);
+      expect(misses(script, 'leap').filter((p) => p !== script.fielder)).toEqual([]);
+    }
+  });
+});
