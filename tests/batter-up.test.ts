@@ -3263,8 +3263,16 @@ describe('the script of every situation play', () => {
     return { input, script: planPlay(input), result, call };
   };
 
-  it('breaks no rule for any ground ball, base state, outs or seed', () => {
-    for (const kind of ['ground', 'double-play'] as const) {
+  it('breaks no rule for any ball, base state, outs or seed', () => {
+    for (const kind of [
+      'ground',
+      'double-play',
+      'pop',
+      'foul-pop',
+      'fly',
+      'liner',
+      'diving',
+    ] as const) {
       for (let seed = 0; seed < runs(40, 6); seed++) {
         for (let mask = 0; mask < 8; mask++) {
           for (const outs of [0, 1, 2]) {
