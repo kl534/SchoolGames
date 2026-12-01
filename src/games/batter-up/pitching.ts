@@ -31,6 +31,7 @@ import {
   pickHitKind,
   pitchResult,
   pitchStrikeCall,
+  rivalHitWaitsForTap,
   type GameState,
   type Hit,
   type HitKind,
@@ -57,7 +58,9 @@ const MISS_WIND = 0.3;
 
 /** What the rival's at-bat comes to on this pitch. */
 type Call =
-  { kind: 'strike' } | { kind: 'out'; out: OutKind } | { kind: 'hit'; hit: Hit; forced?: HitKind };
+  | { kind: 'strike' }
+  | { kind: 'out'; out: OutKind }
+  | { kind: 'hit'; hit: Hit; forced?: HitKind; right?: boolean };
 
 /** What the pitching needs from the game: the people and the ball, and the game's own state. */
 export interface PitchingHost {
@@ -289,8 +292,10 @@ export function createPitching(host: PitchingHost): Pitching {
   const goodPitch = (power: number): Call => {
     const forced = forcedPlay();
     if (forced.out) return { kind: 'out', out: forced.out };
-    if (forced.hit) return { kind: 'hit', hit: hitOfKind(forced.hit), forced: forced.hit };
-    return pitchResult(power, host.state(), devRandom);
+    if (forced.hit)
+      return { kind: 'hit', hit: hitOfKind(forced.hit), forced: forced.hit, right: true };
+    const result = pitchResult(power, host.state(), devRandom);
+    return result.kind === 'hit' ? { ...result, right: true } : result;
   };
 
   const rivalHit = (): Call => {
@@ -460,22 +465,30 @@ export function createPitching(host: PitchingHost): Pitching {
     const outcome = applyHit(before, hit, { kind, zone: path.zone });
     host.commit(outcome.state);
     host.refresh();
-    hud.mark(chosen, options.indexOf(current.answer), false);
-    hud.showBanner(
-      rivalHitTitle(host.rival(), hitKindWord(kind)),
-      current.statement,
-      'miss',
-      'aside',
-    );
-    sfx.miss();
-    const mark = startResult(true, false, true);
-    // The green answer pulses at once; the game waits for a tap on it, however long it takes.
-    // The hit is called, then the fact is read out.
-    tapFlow.reveal(hud.buttons, options, current, {
-      avoid: hud.avoid,
-      lead: cpuHitSpeech(hit),
-      chosen: options[chosen],
-    });
+    const waits = rivalHitWaitsForTap(call.right === true);
+    const mark = startResult(true, false, waits);
+    if (waits) {
+      hud.mark(chosen, options.indexOf(current.answer), false);
+      hud.showBanner(
+        rivalHitTitle(host.rival(), hitKindWord(kind)),
+        current.statement,
+        'miss',
+        'aside',
+      );
+      sfx.miss();
+      // The green answer pulses at once; the game waits for a tap on it, however long it takes.
+      // The hit is called, then the fact is read out.
+      tapFlow.reveal(hud.buttons, options, current, {
+        avoid: hud.avoid,
+        lead: cpuHitSpeech(hit),
+        chosen: options[chosen],
+      });
+    } else {
+      // A right answer with a poor pitch: the rival's hit is only called, and the play ends by itself.
+      hud.showBanner(rivalHitTitle(host.rival(), hitKindWord(kind)), '', 'info', 'top');
+      speak(cpuHitSpeech(hit), () => mark('speech'));
+      host.after(CALL_FOR, () => mark('hold'));
+    }
     const { spots, leads } = host.snapshot();
     const script = planPlay({
       ball: path,

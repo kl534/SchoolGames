@@ -439,6 +439,12 @@ export const PERFECT_DP_CHANCE = 0.7;
 /** Chance the rival's hit off a low pitch is a hit and not a hard-hit out. */
 export const LOW_PITCH_HIT_CHANCE = 0.5;
 
+/**
+ * Whether the rival's hit off our pitch waits for a tap on the green answer: only after a wrong
+ * answer or a time-out. After a right answer (a poor pitch) the hit is just called.
+ */
+export const rivalHitWaitsForTap = (answeredRight: boolean): boolean => !answeredRight;
+
 const WEAK_SINGLES: HitKind[] = ['single-grounder', 'single-bloop', 'single-chopper'];
 
 /** A ground ball, or a double play when one is possible and the dice say so. */

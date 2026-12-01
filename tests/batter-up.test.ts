@@ -138,6 +138,7 @@ import {
   pickHitKind,
   makeOut,
   pitchResult,
+  rivalHitWaitsForTap,
   swingResult,
   zoneOf,
   easeToward,
@@ -3012,6 +3013,11 @@ describe('the odds of a swing and a pitch', () => {
       expect(two.kind === 'out' && ['ground', 'pop'].includes(two.out)).toBe(true);
     }
     expect(dps / n).toBeCloseTo(0.7, 1);
+  });
+
+  it('waits for the green answer after a rival hit only when the answer was wrong', () => {
+    expect(rivalHitWaitsForTap(false)).toBe(true);
+    expect(rivalHitWaitsForTap(true)).toBe(false);
   });
 
   it('makes a high pitch an easy out and a middle one always a strike', () => {
