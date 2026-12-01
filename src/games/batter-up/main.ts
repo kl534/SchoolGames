@@ -114,7 +114,10 @@ import {
   runsText,
   swingResult,
   type OutCall,
-  THROWN_OUT_SPEECH,
+  newThrownLine,
+  thrownLineDone,
+  thrownLineStep,
+  type ThrownEvent,
   type OutKind,
   type SwingResult,
   strikeCall,
@@ -815,6 +818,10 @@ function run(session: GameSession): void {
     return swingResult(power, state, devRandom);
   };
 
+  /** Counts plays, so a late end of a line belongs to its own play. */
+  let thrownPlay = 0;
+  let callEnded: () => void = () => {};
+
   /** The bat meets the ball at the power the bar was tapped at. */
   const contact = (power: number) => {
     sfx.bat();
@@ -862,17 +869,35 @@ function run(session: GameSession): void {
     camMode = 'follow';
     dash = null;
     ball.setVisible(true);
+    // A runner thrown out is called after the hit's own call, never over it, and the play
+    // waits for it to be said (a tap still skips it).
+    let thrownLine = newThrownLine();
+    let waitingToEnd = false;
+    const playId = ++thrownPlay;
+    const thrownStep = (event: ThrownEvent) => {
+      if (playId !== thrownPlay) return;
+      const next = thrownLineStep(thrownLine, event);
+      thrownLine = next.state;
+      if (next.say) speak(next.say, () => thrownStep({ type: 'lineEnded' }));
+      if (waitingToEnd && thrownLineDone(thrownLine)) {
+        waitingToEnd = false;
+        endPlay();
+      }
+    };
+    callEnded = () => thrownStep({ type: 'callEnded' });
     startPlay(
       script,
       outcome.moves,
       outcome.retired,
       (e) => {
-        // A runner thrown out: the call follows the hit's.
         if (e.type === 'out' && e.base !== undefined && e.base >= 2) {
-          speak(THROWN_OUT_SPEECH[e.base as 2 | 3 | 4]);
+          thrownStep({ type: 'out', base: e.base, waitsForTap: false });
         }
       },
-      endPlay,
+      () => {
+        if (thrownLineDone(thrownLine)) endPlay();
+        else waitingToEnd = true;
+      },
     );
     const detail = [hitSubtitle(kind, plan.zone, script.fielder), runsText(outcome.runs)]
       .filter(Boolean)
@@ -880,7 +905,7 @@ function run(session: GameSession): void {
     hud.showBanner(hitLabel(hit), detail, 'hit', 'top');
     // The callout has been seen and heard; it comes down so it never hides the ball.
     after(BANNER_FOR, () => hud.hideBanner());
-    speak(hitKindSpeech(kind));
+    speak(hitKindSpeech(kind), () => callEnded());
     after(0.35, hit === 'homer' ? sfx.bigCheer : sfx.cheer);
   };
 
@@ -1034,6 +1059,7 @@ function run(session: GameSession): void {
   /** The play is over: back to the batting view and the next batter. */
   const endPlay = () => {
     if (phase !== 'hit') return;
+    thrownPlay++;
     playRunner.settle();
     playFigures = [null, null, null, null];
     shown.runs = state.runs;

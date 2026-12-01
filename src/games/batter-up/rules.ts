@@ -642,6 +642,8 @@ export interface OutCall {
 export const TAG_SURE = 28;
 /** Shallower than `TAG_SURE` but not shallower than this he may try; nearer, he holds. */
 export const TAG_TRY = 26;
+/** A depth within this of a limit counts as on it (a catch clamped to 26 is not 25.9999). */
+const EPS = 1e-6;
 /** One try in this many is thrown out. */
 export const THROWN_OUT = 1 / 8;
 
@@ -988,10 +990,10 @@ export function applyOut(
       if (on3) {
         // From third he tags up on a deep catch, tries on a middling one and holds on a short one.
         const depth = call.depth ?? Infinity;
-        const goes = depth >= TAG_SURE || (depth >= TAG_TRY && random() < 0.5);
+        const goes = depth >= TAG_SURE - EPS || (depth >= TAG_TRY - EPS && random() < 0.5);
         if (goes) {
           next[2] = false;
-          if (depth < TAG_SURE && random() < THROWN_OUT) {
+          if (depth < TAG_SURE - EPS && random() < THROWN_OUT) {
             // Thrown out at the plate: the catch and the tag are two outs.
             retired = [0, 3];
           } else {
@@ -1213,6 +1215,57 @@ export function outSpeech(call: OutCall, sacFly: boolean, thrown = false): strin
       return DOUBLE_OFF_SPEECH;
   }
 }
+
+/**
+ * The "Thrown out at second!" line of a hit. It must never cut off the hit's own call (or the
+ * fact read after a miss), so it waits for the call to end, and the play does not finish while it
+ * is being said. `waitsForTap` is a miss, where the green answer is being read: then it is only
+ * shown as words at the base and never spoken.
+ */
+export interface ThrownLine {
+  callEnded: boolean;
+  /** Seen at the out, still to be said once the call has ended. */
+  pending: string | null;
+  speaking: boolean;
+}
+
+export const newThrownLine = (): ThrownLine => ({
+  callEnded: false,
+  pending: null,
+  speaking: false,
+});
+
+export type ThrownEvent =
+  | { type: 'out'; base: number; waitsForTap: boolean }
+  | { type: 'callEnded' }
+  | { type: 'lineEnded' };
+
+/** The next state, what to say now (if anything) and what to show as words at the base. */
+export function thrownLineStep(
+  state: ThrownLine,
+  event: ThrownEvent,
+): { state: ThrownLine; say: string | null; show: string | null } {
+  if (event.type === 'lineEnded')
+    return { state: { ...state, speaking: false }, say: null, show: null };
+  if (event.type === 'callEnded') {
+    if (state.pending) {
+      return {
+        state: { callEnded: true, pending: null, speaking: true },
+        say: state.pending,
+        show: null,
+      };
+    }
+    return { state: { ...state, callEnded: true }, say: null, show: null };
+  }
+  const line = THROWN_OUT_SPEECH[event.base as 2 | 3 | 4];
+  if (!line) return { state, say: null, show: null };
+  if (event.waitsForTap) return { state, say: null, show: line };
+  if (state.callEnded) return { state: { ...state, speaking: true }, say: line, show: null };
+  return { state: { ...state, pending: line }, say: null, show: null };
+}
+
+/** Whether the play may finish: nothing is waiting to be said or being said. */
+export const thrownLineDone = (state: ThrownLine): boolean => !state.pending && !state.speaking;
 
 /** The word that pops over the plate for an out. */
 export function outPopText(call: OutCall, sacFly = false, thrown = false): string {

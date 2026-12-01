@@ -5,8 +5,8 @@ Baseball over six innings: answer right, then time a tap on the power bar to hit
 ## Files
 
 - `main.ts`: the game loop, learning loop, batting half and wiring of everything below
-- `rules.ts`: pure game state, hits, outs, base running, calls and spoken lines (`swingResult`, `pitchResult`, `makeOut`, `groundPlay` (the ground ball table), `chainLabel`, `advance`, `applyHit`, `applyOut`, `newGame`, `HIT_KINDS`)
-- `advance.ts`: which runners take the extra base on a hit and whether a throw gets one (`sendRunners`, `throwTime`, `runnerTime`)
+- `rules.ts`: pure game state, hits, outs, base running, calls and spoken lines (`swingResult`, `pitchResult`, `makeOut`, `groundPlay` (the ground ball table), `chainLabel`, `thrownLineStep` (the thrown-out call waits for the hit's own call and the play waits for it), `advance`, `applyHit`, `applyOut`, `newGame`, `HIT_KINDS`)
+- `advance.ts`: which runners take the extra base on a hit and whether a throw gets one (`sendRunners`, `throwTime` with `FIELD_SLACK` and `GATHER_SPREAD`, `runnerTime`)
 - `power.ts`: the power bar's maths and zones (`barPower`, `barSweep`, `batZone`, `pitchZone`, `passTime`)
 - `powerbar.ts`: the power bar on screen and its tap (`createPowerBar`, `barWord`, `barZones`)
 - `gait.ts`: how people speed up from standing (`runTime`, `runDistance`, `speedToCover`)
@@ -45,6 +45,7 @@ Baseball over six innings: answer right, then time a tap on the power bar to hit
 
 - A new kind of hit or out: type and weights in `rules.ts`, path in `batted.ts`, fielder script in `choreo.ts` and `defense.ts`, hook name in `dev.ts`.
 - Who covers or relays a ball: `defense.ts` (`assignDefense`, hits and outs; `checkScript` in `choreo.ts` fails a play where a position idles, two fielders run into each other or a tag has no ball first).
+- Idle infielders the ball goes past (dive-miss, leap) and the batter on a ball in the air: `planHit` and `planOut` in `choreo.ts`. `checkScript` also fails two fielders closer than 0.8 on any play (hits too), and a fielder who dives or leaps within 0.8 of the ball or in a throw's way.
 - Which ground play a fielder makes for the bases and outs: `groundPlay` in `rules.ts` (a table of the textbook plays, with `GroundPlay.steps` that `applyOut` and `planOut` follow). Whether a runner takes an extra base or is thrown out: `sendRunners` in `advance.ts`.
 - A new fielder action or pose: `actions.ts` (and `person.ts` if a limb needs it).
 - Innings, mercy rule or base running: `rules.ts`. The odds of a swing or pitch by bar height: `swingResult` and `pitchResult` in `rules.ts`, the zones in `power.ts`.

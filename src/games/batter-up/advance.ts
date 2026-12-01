@@ -32,10 +32,23 @@ export { THROWN_OUT } from './rules';
 
 /**
  * Seconds a fielder takes beyond the bare pickup before the throw gets going (he gathers, looks
- * the runners back and sets his feet), so that tries are not always beaten. **(default)**, tuned so
- * singles are mostly taken and doubles are a close call.
+ * the runners back and sets his feet), by the size of the hit. **(default)**, tuned so that over
+ * many hits about half of a single's extra-base chances are safe, a third are tries and the rest
+ * are held, and a double's are a mix of all three.
  */
-export const FIELD_SLACK = 1.7;
+export const FIELD_SLACK: Record<'single' | 'double', number> = { single: 1.12, double: 1.85 };
+/**
+ * How much a fielder's gather varies from ball to ball, in seconds from the quickest to the
+ * slowest: a ball he has to run down or that bounces awkwardly takes longer than one hit at him.
+ * It is worked out from where the ball stops, so the same ball always gives the same answer.
+ */
+export const GATHER_SPREAD: Record<'single' | 'double', number> = { single: 1.6, double: 1.4 };
+
+/** A number from 0 to 1 that depends only on where the ball comes to rest. */
+function whereItStops(ball: BattedBall): number {
+  const x = Math.sin(ball.rest.x * 12.9898 + ball.rest.z * 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
 
 /** The throw is this much earlier than the runner or more: he goes and is safe. */
 export const SEND_SAFE = 0.25;
@@ -65,7 +78,8 @@ export function throwTime(
   const total = dist(pick.p, target);
   const hit = hitOfKind(kind);
   const outfield = pick.fielder === 'LF' || pick.fielder === 'CF' || pick.fielder === 'RF';
-  const gathered = pick.t + FIELD_SLACK;
+  const size = hit === 'single' ? 'single' : 'double';
+  const gathered = pick.t + FIELD_SLACK[size] + (whereItStops(ball) - 0.5) * GATHER_SPREAD[size];
   if (!outfield) return gathered + RELEASE_IF + total / THROW_SPEED_IF;
   if (hit === 'single') return gathered + RELEASE_OF + total / THROW_SPEED_OF;
   const first = Math.min(0.45 * total, 14);

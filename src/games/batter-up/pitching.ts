@@ -14,7 +14,16 @@ import { sendRunners } from './advance';
 import { planBatted, type BattedBall } from './batted';
 import { planPlay, type PlayEvent, type PlayScript } from './choreo';
 import { devBar, devChain, devRandom, devSweep, devSwing, forcedPlay } from './dev';
-import { CONTACT, GLOVE, GLOVE_TIME, MISS_POINT, ZIP_TIME, arcPosition, type Vec } from './flight';
+import {
+  BASE_SPOTS,
+  CONTACT,
+  GLOVE,
+  GLOVE_TIME,
+  MISS_POINT,
+  ZIP_TIME,
+  arcPosition,
+  type Vec,
+} from './flight';
 import type { Hud } from './hud';
 import { barSweep } from './power';
 import type { PowerBar } from './powerbar';
@@ -38,7 +47,10 @@ import {
   type HitKind,
   type Move,
   type OutCall,
-  THROWN_OUT_SPEECH,
+  newThrownLine,
+  thrownLineDone,
+  thrownLineStep,
+  type ThrownEvent,
   type OutKind,
   type Position,
 } from './rules';
@@ -492,9 +504,28 @@ export function createPitching(host: PitchingHost): Pitching {
     } else {
       // A right answer with a poor pitch: the rival's hit is only called, and the play ends by itself.
       hud.showBanner(rivalHitTitle(host.rival(), hitKindWord(kind)), '', 'info', 'top');
-      speak(cpuHitSpeech(hit), () => mark('speech'));
+      speak(cpuHitSpeech(hit), () => {
+        mark('speech');
+        thrownStep({ type: 'callEnded' });
+      });
       host.after(CALL_FOR, () => mark('hold'));
     }
+    // A runner thrown out: after a miss the green answer is being read, so it is only shown as
+    // words at the base; else it is said once the call is over, and the play waits for it.
+    let thrownLine = newThrownLine();
+    let playEnded = false;
+    const turnNow = turn;
+    const thrownStep = (event: ThrownEvent) => {
+      if (turn !== turnNow) return;
+      const next = thrownLineStep(thrownLine, event);
+      thrownLine = next.state;
+      if (next.show && event.type === 'out') {
+        const at = host.toScreen(BASE_SPOTS[event.base % 4]);
+        hud.pop(next.show, at.x, at.y - 30, 'bad');
+      }
+      if (next.say) speak(next.say, () => thrownStep({ type: 'lineEnded' }));
+      if (playEnded && thrownLineDone(thrownLine)) mark('play');
+    };
     const script = planPlay({
       ball: path,
       moves: outcome.moves,
@@ -516,10 +547,13 @@ export function createPitching(host: PitchingHost): Pitching {
       (e) => {
         // A runner thrown out: the call follows the hit's.
         if (e.type === 'out' && e.base !== undefined && e.base >= 2) {
-          speak(THROWN_OUT_SPEECH[e.base as 2 | 3 | 4]);
+          thrownStep({ type: 'out', base: e.base, waitsForTap: waits });
         }
       },
-      () => mark('play'),
+      () => {
+        playEnded = true;
+        if (thrownLineDone(thrownLine)) mark('play');
+      },
     );
   };
 

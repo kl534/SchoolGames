@@ -22,6 +22,7 @@ import {
   BASE_SIDE,
   BASE_SPOTS,
   LAP,
+  arcPosition,
   fieldAngle,
   MOUND_HEIGHT,
   RUN_SPEED,
@@ -152,6 +153,8 @@ export interface RunnerScript {
   finish: 'stand' | 'slide' | 'overrun' | 'turn-and-back' | 'score' | 'out' | 'retreat';
   /** He slides in (a scoring runner slides into home, then cheers). */
   slides?: boolean;
+  /** A runner who is out leaves the field no sooner than this (after the catch that retires him). */
+  retireAt?: number;
 }
 
 export type PlayEvent =
@@ -582,7 +585,13 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
       ready[p] = 0;
       continue;
     }
-    ready[p] = run(p, spotOf(p, a));
+    // The first baseman who comes over to cover second waits for the trailing infielder to cross.
+    const waits =
+      p === '1B' &&
+      a.role === 'cover' &&
+      a.base === 2 &&
+      POSITIONS.some((q) => assigned[q].role === 'trail');
+    ready[p] = run(p, spotOf(p, a), waits ? REACTION + 0.3 : REACTION);
   }
   const spotFor = (p: Position): Vec => agent[p].pos;
 
@@ -880,6 +889,72 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
     const batterRunner = runners.find((r) => r.from === 0)!;
     events.push({ at: batterRunner.arriveAt, type: 'safe', base: 1 });
   }
+  // ---------- Idle infielders who the ball goes past ----------
+  // One whose spot is within 3.5 of a ground ball's path chases it and dives and misses; one
+  // within 2.5 sideways of a line drive leaps and misses. Never anybody who has a job.
+  const grounder = kind === 'single-grounder' || kind === 'single-chopper';
+  const liner = kind === 'single-liner';
+  if (grounder || liner) {
+    const probe = at(0, 0);
+    for (const p of ['1B', '2B', 'SS', '3B'] as Position[]) {
+      if (p === F || assignedNow[p].role !== 'watch' || fielders[p].some((a) => a.do === 'run')) {
+        continue;
+      }
+      const from = spots[p];
+      let best = { d: Infinity, t: 0, x: 0, z: 0, y: 0 };
+      for (let t = 0.05; t <= Math.min(tp, ball.end); t += 0.05) {
+        ball.position(t, probe);
+        const d = Math.hypot(probe.x - from.x, probe.z - from.z);
+        if (d < best.d) best = { d, t, x: probe.x, z: probe.z, y: probe.y };
+      }
+      const reach = liner ? 2.5 : 3.5;
+      // He cannot leap for a ball that passes right through him, and not for one above his reach.
+      if (best.d > reach || (liner && (best.y > 2.8 || best.d < 1.2))) continue;
+      const g = at(best.x, best.z);
+      const side = (g.x - from.x) * -(g.z - from.z) > 0 ? 1 : -1;
+      if (grounder) {
+        // He steps towards it but stops (or gives way) to stay a good step clear of its path.
+        const throws = legs.filter((l) => l.kind === 'throw');
+        const nearThrow = (x: number, z: number) =>
+          Math.min(
+            Infinity,
+            ...throws.map((l) => {
+              if (l.kind !== 'throw') return Infinity;
+              const dx = l.to.x - l.from.x;
+              const dz = l.to.z - l.from.z;
+              const u = Math.min(
+                Math.max(((x - l.from.x) * dx + (z - l.from.z) * dz) / (dx * dx + dz * dz || 1), 0),
+                1,
+              );
+              return Math.hypot(l.from.x + dx * u - x, l.from.z + dz * u - z);
+            }),
+          );
+        const dir = toward(from, g, 1);
+        const clear = (x: number, z: number) => {
+          let least = Infinity;
+          for (let t = 0.05; t <= Math.min(tp, ball.end); t += 0.05) {
+            ball.position(t, probe);
+            least = Math.min(least, Math.hypot(probe.x - x, probe.z - z));
+          }
+          return least;
+        };
+        // He steps towards the ball as far as he can and still stay a good step clear of its path.
+        let run1 = best.d;
+        let c = at(from.x + (dir.x - from.x) * run1, from.z + (dir.z - from.z) * run1);
+        while (run1 > -4 && (clear(c.x, c.z) < 1.4 || nearThrow(c.x, c.z) < 1.5)) {
+          run1 -= 0.25;
+          c = at(from.x + (dir.x - from.x) * run1, from.z + (dir.z - from.z) * run1);
+        }
+        const arrived = run(p, c, REACTION + 0.05);
+        pose(p, Math.max(arrived, best.t - 0.3), 'dive-miss', g, side as -1 | 1);
+        // He gets up and stays where he is, or moves clear if the throws would go through him.
+      } else {
+        face(p, REACTION, g);
+        pose(p, Math.max(best.t - 0.25, REACTION), 'leap', g, side as -1 | 1);
+      }
+    }
+  }
+
   // Fielders with nothing else to do turn to the ball.
   for (const p of POSITIONS) {
     if (!fielders[p].length) face(p, REACTION, pickup);
@@ -1257,18 +1332,20 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
     } else if (call.kind === 'liner' || call.kind === 'double-off') {
       pose(F, Math.max(tp - 0.2, 0), 'receive', pickup);
     } else {
-      const f = at(-(pickup.z - from.z) / 1, 0);
       const d = toward(stop, pickup, 1);
       // Face so that his glove side points at the ball, then dive.
       const facePoint = at(stop.x + -(d.z - stop.z) * 5, stop.z + (d.x - stop.x) * 5);
-      void f;
       face(F, Math.max(arrive, tp - 0.35), facePoint);
       pose(F, tp - 0.3, 'dive', facePoint, 1);
     }
     events.push({ at: tp, type: 'catch', by: F });
     legs.push({ kind: 'batted', start: 0, end: tp, ball });
-    // The batter starts for first and is stopped short.
-    const stopAt = toward(plate, firstBag, 4);
+    // The batter runs for first until the ball is caught, then pulls up; he leaves after the catch.
+    const run0 = Math.min(
+      runDistance(Math.max(tp - BATTER_START, 0.1), 100, RUN_SPEED),
+      dist(plate, firstBag) - 1.5,
+    );
+    const stopAt = toward(plate, firstBag, Math.max(run0, 0.6));
     runners.push({
       from: 0,
       route: [stopAt],
@@ -1278,6 +1355,7 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
       touches: [],
       doneAt: BATTER_START + runTime(dist(plate, stopAt), RUN_SPEED),
       finish: 'out',
+      retireAt: tp + 0.3,
     });
     events.push({ at: tp, type: 'out', who: 0 });
     // Runners tagging up: they go back to the bag and leave at the catch.
@@ -1820,9 +1898,9 @@ export function checkScript(script: PlayScript, input: PlayInput): string[] {
     });
   }
 
-  // 11. Nobody runs through another fielder in an out: two are never closer than 0.8 (a throw's
-  // holder and receiver excepted). The relay plays of hits are older and keep their own spacing.
-  for (let i = 0; typeof input.call !== 'string' && i < POSITIONS.length; i++) {
+  // 11. Nobody runs through another fielder: two are never closer than 0.8 (a throw's holder and
+  // receiver excepted).
+  for (let i = 0; i < POSITIONS.length; i++) {
     for (let j = i + 1; j < POSITIONS.length; j++) {
       const a = POSITIONS[i];
       const b = POSITIONS[j];
@@ -1834,6 +1912,42 @@ export function checkScript(script: PlayScript, input: PlayInput): string[] {
         if (dist(tracks[a](t), tracks[b](t)) < 0.8) {
           bad.push(`${a} and ${b} run into each other at ${t.toFixed(1)}`);
           break;
+        }
+      }
+    }
+  }
+
+  // 13. The ball never touches a fielder who dives or leaps and misses, and it does not go
+  // through him later: he is never within 0.8 of it while it is low (a throw's thrower and
+  // receiver excepted).
+  {
+    const misses = POSITIONS.filter((p) =>
+      script.fielders[p].some(
+        (a) => a.do === 'pose' && (a.pose === 'dive-miss' || a.pose === 'leap'),
+      ),
+    );
+    const probe = at(0, 0);
+    for (const leg of legs) {
+      if (leg.kind !== 'batted' && leg.kind !== 'throw') continue;
+      for (let t = leg.start; t <= leg.end; t += 0.05) {
+        if (leg.kind === 'batted') leg.ball.position(Math.min(t - leg.start, leg.ball.end), probe);
+        else
+          arcPosition(
+            leg.from,
+            leg.to,
+            (t - leg.start) / Math.max(leg.end - leg.start, 1e-6),
+            leg.lift,
+            probe,
+          );
+        if (probe.y > 2.6) continue;
+        const hit = misses.find((p) => {
+          if (p === script.fielder) return false;
+          if (leg.kind === 'throw' && (p === leg.by || p === leg.to_)) return false;
+          return dist(tracks[p](t), probe) < 0.8;
+        });
+        if (hit) {
+          bad.push(`the ball runs into ${hit} at ${t.toFixed(2)}`);
+          t = Infinity;
         }
       }
     }

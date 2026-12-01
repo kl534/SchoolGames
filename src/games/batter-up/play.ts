@@ -68,7 +68,7 @@ export function createPlayRunner(host: PlayHost): PlayRunner {
         later(time + (r.slides ? 0.45 : 0) + 0.7, () => host.scored(r.from));
       } else if (r.finish === 'out') {
         figure.slump();
-        later(time + 0.5, () => host.retired(r.from));
+        later(Math.max(time + 0.5, r.retireAt ?? 0), () => host.retired(r.from));
       } else if (r.finish === 'slide') {
         later(time + 0.5, () => figure.runnerStance());
       } else {
