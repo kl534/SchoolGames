@@ -173,7 +173,31 @@ export interface DefenseInput {
   through?: boolean;
   /** For a chopper or a ground out: who covers first. */
   firstCover?: Position;
+  /** Outs: the runners on base before the play, and who takes the throw at which base. */
+  bases?: readonly [boolean, boolean, boolean];
+  steps?: readonly { by: Position; base: number }[];
 }
+
+const OUT_KINDS: readonly OutKind[] = [
+  'pop',
+  'foul-pop',
+  'fly',
+  'liner',
+  'diving',
+  'ground',
+  'double-play',
+  'force-second',
+  'force-third',
+  'force-home',
+  'tag-home',
+  'double-off',
+];
+
+/** Where the pitcher stands to back up the plate, behind the catcher. */
+export const BACKUP_PLATE_P: Vec = { x: 3, y: 0, z: 5.5 };
+
+/** How far beyond the relay man (towards the base) the other middle infielder trails. */
+const TRAIL = 5;
 
 const isLeftSide = (position: Position) => position === '3B' || position === 'SS';
 
@@ -196,6 +220,7 @@ function cutoffMan(input: DefenseInput): Position {
  * outfield backups. Positions with nothing to do `watch`.
  */
 export function assignDefense(input: DefenseInput): Record<Position, Assignment> {
+  if (OUT_KINDS.includes(input.kind as OutKind)) return assignOutDefense(input);
   const result = {} as Record<Position, Assignment>;
   const set = (p: Position, a: Assignment) => {
     if (!result[p]) result[p] = a;
@@ -233,10 +258,13 @@ export function assignDefense(input: DefenseInput): Record<Position, Assignment>
       const out = Math.min(0.45 * total, 14);
       const at = along(pickup, dir, out);
       set(relay, { role: 'relay', at });
-      set(other, { role: 'trail', at: along(at, dir, 5) });
+      set(other, { role: 'trail', at: along(at, dir, TRAIL) });
     } else {
       const man = cutoffMan(input);
-      set(man, { role: 'cutoff', at: along(baseSpot(target), dir, -9) });
+      set(man, {
+        role: 'cutoff',
+        at: along(baseSpot(target), dir, -Math.min(9, dist(baseSpot(target), pickup) * 0.5)),
+      });
     }
   }
 
@@ -270,7 +298,11 @@ export function assignDefense(input: DefenseInput): Record<Position, Assignment>
   if (!infield && target > 0) {
     if (through && (target === 3 || target === 4)) {
       const b = baseSpot(target);
-      set('P', { role: 'backupBase', base: target, at: along(b, unit(pickup, b), 6) });
+      set('P', {
+        role: 'backupBase',
+        base: target,
+        at: target === 4 ? { ...BACKUP_PLATE_P } : along(b, unit(pickup, b), 6),
+      });
     } else if (target === 2) {
       set('P', { role: 'backupBase', base: 2, at: { x: MOUND.x, y: 0, z: MOUND.z + 1.6 } });
     }
@@ -374,3 +406,149 @@ export function leadSpot(base: 1 | 2 | 3): Vec {
   }
   return along(from, unit(from, baseSpot(base + 1)), base === 1 ? 1.8 : 2.4);
 }
+
+/**
+ * Everybody's job on an out, so that nobody stands idle. A ground ball: whoever takes a throw
+ * covers that base; the first baseman covers first (the pitcher if he fields); the middle
+ * infielder who does not field covers second; the third baseman third; the catcher home with a
+ * runner on second or third, else he trails to back up first; the outfielders back up the bags.
+ * A pop-up: a caller, the two nearest converge, the rest go to their bags. A foul pop: the
+ * catcher. A fly: the next outfielder backs up, a middle infielder goes out as the cutoff.
+ */
+function assignOutDefense(input: DefenseInput): Record<Position, Assignment> {
+  const result = {} as Record<Position, Assignment>;
+  const set = (p: Position, a: Assignment) => {
+    if (!result[p]) result[p] = a;
+  };
+  const { kind, fielder, pickup } = input;
+  const [, on2, on3] = input.bases ?? [false, false, false];
+  const free = (p: Position) => !result[p];
+  const cover = (b: number, order: readonly Position[], spot: Vec = coverSpot(b)) => {
+    // A base somebody already covers is not covered twice.
+    if (POSITIONS.some((q) => result[q]?.role === 'cover' && result[q].base === b)) return;
+    if ((input.steps ?? []).some((st) => st.base === b)) return;
+    const p = order.find(free);
+    if (p) set(p, { role: 'cover', base: b, at: spot });
+  };
+  set(fielder, kind === 'pop' ? { role: 'callForIt' } : { role: 'field' });
+  for (const s of input.steps ?? []) {
+    if (s.by !== fielder) set(s.by, { role: 'cover', base: s.base, at: coverSpot(s.base) });
+  }
+  // The third baseman who fields it close to his bag covers it himself when he is done.
+  const fieldsThird = (fielder as Position) === '3B' && dist(baseSpot(3), pickup) < 3.0;
+  const back = (p: Position, base: number, at: Vec) => set(p, { role: 'backupBase', base, at });
+
+  if (kind === 'foul-pop') {
+    // The catcher has it; the pitcher covers the plate with a runner on third.
+    if (on3) cover(4, ['P']);
+    // The first or third baseman (by side) runs in and peels off.
+    const side: Position = pickup.x < 0 ? '3B' : '1B';
+    set(side, {
+      role: 'backupFielder',
+      at: toward(coverSpot(4), baseSpot(side === '3B' ? 3 : 1), 6),
+    });
+    cover(3, ['3B']);
+    cover(1, ['1B']);
+    cover(2, ['SS', '2B']);
+  } else if (kind === 'pop') {
+    // The two nearest infielders converge and peel off; the others go to their bags.
+    const near = (['1B', '2B', 'SS', '3B'] as Position[])
+      .filter(free)
+      .sort((a, b) => near2(a, pickup) - near2(b, pickup))
+      .slice(0, 2);
+    // They stand on the infield side of the ball, one either side, so they never run into each
+    // other or the man calling for it.
+    const c = unit(pickup, DIAMOND_CENTRE);
+    const side = (p: Position) =>
+      (POSITION_SPOTS[p].x - pickup.x) * -c.z + (POSITION_SPOTS[p].z - pickup.z) * c.x;
+    near
+      .sort((a, b) => side(a) - side(b))
+      .forEach((p, i) => {
+        const k = i === 0 ? -1.5 : 1.5;
+        set(p, {
+          role: 'backupFielder',
+          at: { x: pickup.x + c.x * 2.8 - c.z * k, y: 0, z: pickup.z + c.z * 2.8 + c.x * k },
+        });
+      });
+    cover(3, ['3B']);
+    cover(1, ['1B']);
+    cover(2, ['SS', '2B']);
+    set('P', { role: 'watch', at: { x: MOUND.x + (pickup.x < 0 ? 3 : -3), y: 0, z: MOUND.z + 1 } });
+    if (on3 || on2) cover(4, ['C']);
+  } else if (OUTFIELDERS.includes(fielder) && kind !== 'double-off') {
+    const tagging = on2 || on3;
+    // The next outfielder backs the catch up, five behind him.
+    const adjacent: Position = fielder === 'CF' ? (pickup.x < 0 ? 'LF' : 'RF') : 'CF';
+    set(adjacent, {
+      role: 'backupFielder',
+      at: along(pickup, unit({ x: 0, y: 0, z: 0 }, pickup), 5),
+    });
+    const target = on3 ? 4 : on2 ? 3 : 2;
+    const left = pickup.x < 0;
+    if (tagging) {
+      if (on3) cover(4, ['C']);
+      if (on2) cover(3, ['3B', 'SS', '2B']);
+      const order: Position[] =
+        target === 4 ? (left ? ['3B', '1B'] : ['1B', '3B']) : left ? ['SS', '2B'] : ['2B', 'SS'];
+      const man = order.find(free) ?? order[0];
+      set(man, {
+        role: 'cutoff',
+        at: along(baseSpot(target), unit(baseSpot(target), pickup), cutoffOut(target, pickup)),
+      });
+      back(
+        'P',
+        target,
+        target === 4
+          ? { ...BACKUP_PLATE_P }
+          : along(baseSpot(target), unit(pickup, baseSpot(target)), 6),
+      );
+    } else {
+      const man: Position = left ? 'SS' : '2B';
+      set(man, {
+        role: 'cutoff',
+        at: along(baseSpot(2), unit(baseSpot(2), pickup), cutoffOut(2, pickup)),
+      });
+      cover(2, [man === 'SS' ? '2B' : 'SS', '1B']);
+    }
+    cover(4, ['C']);
+    cover(3, ['3B']);
+    cover(1, ['1B']);
+  } else if (kind === 'liner' || kind === 'diving' || kind === 'double-off') {
+    cover(3, ['3B']);
+    cover(1, ['1B']);
+    cover(2, ['SS', '2B']);
+    if (on3 || on2) cover(4, ['C']);
+  } else {
+    // A ground ball.
+    if (on2 || on3) cover(4, ['C']);
+    else back('C', 1, { ...BACKUP_FIRST_C });
+    // Behind the third baseman's play, on the foul side of the bag, when he is the one fielding.
+    if (on2 && !fieldsThird) {
+      cover(
+        3,
+        ['3B', 'SS', '2B'],
+        fielder === '3B'
+          ? along(baseSpot(3), unit(DIAMOND_CENTRE, baseSpot(3)), 1.1)
+          : coverSpot(3),
+      );
+    }
+    cover(2, fielder === 'SS' ? ['2B'] : fielder === '2B' ? ['SS'] : ['SS', '2B']);
+    const needsFirst = !(input.steps ?? []).some((s) => s.base === 1);
+    if (fielder === '1B' && needsFirst) cover(1, ['P', '2B']);
+    else if (needsFirst) cover(1, ['1B', '2B', 'P']);
+    else cover(1, ['1B']);
+    if ((input.steps ?? []).some((s) => s.base === 4)) back('P', 4, { ...BACKUP_PLATE_P });
+    back('RF', 1, { ...BACKUP_FIRST_RF });
+    back('CF', 2, { x: 0, y: 0, z: -24 });
+    back('LF', 3, { ...BACKUP_THIRD_LF });
+  }
+  // Nobody stands idle: the rest cover the base nearest them or watch.
+  for (const p of POSITIONS) set(p, { role: 'watch' });
+  return result;
+}
+
+/** How far from a base the cutoff man stands towards the ball: nine, or half way if it is near. */
+const cutoffOut = (base: number, pickup: Vec) => Math.min(9, dist(baseSpot(base), pickup) * 0.5);
+
+const near2 = (p: Position, to: Vec) => dist(POSITION_SPOTS[p], to);
+const toward = (from: Vec, to: Vec, by: number): Vec => along(from, unit(from, to), by);

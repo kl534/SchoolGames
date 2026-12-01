@@ -16,10 +16,6 @@ import {
   wallFielder,
   wallSpot,
   OUTFIELDERS,
-  BACKUP_FIRST_C,
-  BACKUP_FIRST_RF,
-  BACKUP_THIRD_LF,
-  LEAP_REACH,
   type Assignment,
 } from './defense';
 import {
@@ -39,6 +35,8 @@ import {
   type Bases,
   type HitKind,
   type Move,
+  playOf,
+  type GroundPlay,
   type OutCall,
   type Position,
 } from './rules';
@@ -82,6 +80,12 @@ const OUT_RUN_SLOWEST = 4.2;
 const OUT_RUN_FASTEST = 7.4;
 /** The longest a play that stays in the park runs. */
 export const PLAY_MAX = 8.0;
+/** The extra time a fielder takes to look a runner back before he throws. */
+export const LOOK_BACK = 0.25;
+/** How fast a runner walks when the play is over for him. */
+const WALK_SPEED = 3;
+/** A tag out is called this long after the ball reaches the glove at the base. */
+export const TAG_DELAY = 0.15;
 
 // ---------- The script ----------
 
@@ -152,7 +156,7 @@ export interface RunnerScript {
 
 export type PlayEvent =
   | { at: number; type: 'catch'; by: Position }
-  | { at: number; type: 'out'; who: number }
+  | { at: number; type: 'out'; who: number; base?: number }
   | { at: number; type: 'run'; who: number }
   | { at: number; type: 'safe'; base: number }
   | { at: number; type: 'wall' | 'land' | 'dust'; p: Vec };
@@ -169,6 +173,8 @@ export interface PlayScript {
   duration: number;
   /** Who fields the ball first. */
   fielder: Position;
+  /** What each position does, from the defence's rules (`watch` is the only idle one). */
+  roles: Record<Position, string>;
 }
 
 export interface PlayInput {
@@ -186,6 +192,8 @@ export interface PlayInput {
   leads: (Vec | null)[];
   /** The runs that count (the mercy rule or a walk-off can cut them short). */
   runs?: number;
+  /** A hit: the runner from this base tried for `base` and was thrown out there (a tag). */
+  thrownOut?: { from: number; base: number };
 }
 
 // ---------- Small geometry ----------
@@ -510,6 +518,9 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
       frames,
       duration: Math.max(ball.end + 0.9, done + 0.6, 4.2),
       fielder: fieldMan,
+      roles: Object.fromEntries(
+        POSITIONS.map((p) => [p, p === fieldMan ? 'field' : 'watch']),
+      ) as Record<Position, string>,
     };
   }
 
@@ -522,7 +533,14 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
 
   // ---------- Where the throw goes ----------
   const leadDest = Math.max(...moves.map((m) => m.to));
-  const target = chopper ? 1 : leadDest >= 4 ? 4 : Math.max(leadDest, 2);
+  const thrownOut = input.thrownOut;
+  const target = thrownOut
+    ? thrownOut.base
+    : chopper
+      ? 1
+      : leadDest >= 4
+        ? 4
+        : Math.max(leadDest, 2);
   const through0 = true;
   const base = (opts: { through: boolean }) =>
     assignDefense({
@@ -715,6 +733,17 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
       delayF += batterAt + SAFE_MARGIN - (plan.arriveTarget ?? 0);
       plan = chain({ through: true, delayF, delayR });
     }
+  } else if (thrownOut) {
+    // The ball goes straight for the base he is running to, and gets there first.
+    through = true;
+    plan = chain({ through, delayF, delayR });
+    // The runners who got there first are safe: the throw is not in before them.
+    for (let i = 0; i < 5 && arrivals(runners).length; i++) {
+      const need = Math.max(...arrivals(runners)) + SAFE_MARGIN - (plan.arriveTarget ?? 0);
+      if (need <= 1e-6) break;
+      delayF += need;
+      plan = chain({ through, delayF, delayR });
+    }
   } else if (!headingForTarget) {
     through = false;
     plan = chain({ through, delayF, delayR });
@@ -824,6 +853,18 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
     face(cutoffMan, Math.max(hop.start, 0), hop.to);
   }
 
+  // ---------- The runner thrown out ----------
+  if (thrownOut) {
+    const arrives = plan.arriveTarget ?? tp + 1;
+    const outAt = arrives + TAG_DELAY;
+    const start = input.leads[thrownOut.from] ?? baseSpot(thrownOut.from);
+    const speed = speedFor(thrownOut.from, thrownOut.base, start, RUNNER_START, outAt + OUT_MARGIN);
+    runners.push(outRunner(thrownOut.from, thrownOut.base, start, RUNNER_START, speed));
+    events.push({ at: outAt, type: 'out', who: thrownOut.from, base: thrownOut.base });
+    const taker = plan.hops.at(-1)?.to_;
+    if (taker) pose(taker, arrives - 0.05, 'tag', baseSpot(thrownOut.base));
+  }
+
   // ---------- Runners' finishes and events ----------
   let credited = 0;
   for (const r of [...runners].sort((x, y) => x.arriveAt - y.arriveAt)) {
@@ -874,18 +915,14 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
     frames,
     duration,
     fielder: F,
+    roles: Object.fromEntries(POSITIONS.map((p) => [p, assignedNow[p].role])) as Record<
+      Position,
+      string
+    >,
   };
 }
 
 // ---------- Outs ----------
-
-const CHAIN_POSITION: Record<string, Position> = {
-  '1': 'P',
-  '3': '1B',
-  '4': '2B',
-  '5': '3B',
-  '6': 'SS',
-};
 
 /** A runner who is put out: he runs to the base and is there after the ball. */
 function outRunner(
@@ -932,6 +969,87 @@ function speedFor(
   );
 }
 
+/**
+ * A runner who walks a path of points from `start`, after an optional hold, and finishes as told.
+ * The bases he passes over are in `touches`.
+ */
+function walkRunner(
+  from: number,
+  start: Vec,
+  points: Vec[],
+  leaveAt: number,
+  speed: number,
+  finish: RunnerScript['finish'],
+  hold?: { p: Vec; until: number },
+): RunnerScript {
+  let t = leaveAt;
+  let pos = start;
+  if (hold) {
+    t = Math.max(t + runTime(dist(pos, hold.p), speed), hold.until);
+    pos = hold.p;
+  }
+  const set = t;
+  let gone = 0;
+  const touches: { base: number; at: number }[] = [];
+  for (const p of points) {
+    gone += dist(pos, p);
+    pos = p;
+    t = set + runTime(gone, speed);
+    for (let b = 1; b <= 4; b++) {
+      if (dist(p, baseSpot(b)) < 0.5) touches.push({ base: b, at: t });
+    }
+  }
+  return {
+    from,
+    route: points,
+    leaveAt,
+    holdAt: hold,
+    speed,
+    arriveAt: t,
+    touches,
+    doneAt: t,
+    finish,
+  };
+}
+
+/**
+ * A runner who tags up (waits on his bag until `until`), then runs for `toBase` and is out there:
+ * he reaches it no sooner than `arriveBy`, by slowing down and, if need be, by waiting.
+ */
+function taggedRunner(
+  from: number,
+  toBase: number,
+  start: Vec,
+  until: number,
+  arriveBy: number,
+): RunnerScript {
+  const bag = baseSpot(from);
+  const hold = { p: at(bag.x, bag.z), until };
+  const build = (speed: number, wait: number) =>
+    runRunner({
+      move: { from, to: toBase },
+      start,
+      leaveAt: RUNNER_START,
+      speed,
+      hold: { p: hold.p, until: until + wait },
+      tail: 'none',
+    });
+  let r = build(RUN_SPEED, 0);
+  let length = 0;
+  let pos = hold.p;
+  for (const p of r.route) {
+    length += dist(pos, p);
+    pos = p;
+  }
+  const speed = Math.min(
+    Math.max(speedToCover(length, Math.max(arriveBy - until, 0.05)), OUT_RUN_SLOWEST),
+    OUT_RUN_FASTEST,
+  );
+  r = build(speed, 0);
+  if (r.arriveAt < arriveBy) r = build(speed, arriveBy - r.arriveAt);
+  return { ...r, finish: 'out' };
+}
+
 /** Plans an out when we pitch: the catch or the throws, the runners tagging or forced. */
 function planOut(input: PlayInput, call: OutCall): PlayScript {
   const { ball, moves, spots } = input;
@@ -957,7 +1075,7 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
   const face = (p: Position, time: number, point: Vec) =>
     fielders[p].push({ at: Math.max(time, 0), do: 'face', point });
   const F = call.fielder;
-  const air = ['pop', 'foul-pop', 'fly', 'liner', 'diving'].includes(call.kind);
+  const air = ['pop', 'foul-pop', 'fly', 'liner', 'diving', 'double-off'].includes(call.kind);
   const cap = input.runs ?? moves.filter((m) => m.to >= 4).length;
   const runners: RunnerScript[] = [];
   const plate = input.leads[0] ?? baseSpot(0);
@@ -973,6 +1091,147 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
   const give = (p: Position, to: Vec) => {
     busy.add(p);
     jobs[p] = to;
+  };
+
+  // What everybody's job is, from the textbook (the throws below follow these men).
+  const outSteps =
+    call.kind === 'double-off' || !air
+      ? playOf(call).steps.map((x) => ({ by: x.by, base: x.base }))
+      : [];
+  const assigned = assignDefense({
+    kind: call.kind,
+    theta: ball.theta,
+    zone: ball.zone,
+    fielder: F,
+    pickup,
+    target: 0,
+    moves,
+    bases: input.bases,
+    steps: outSteps,
+  });
+  /**
+   * The throws of a play: from the catch at `tp` the ball goes (or the fielder walks) to each step's
+   * base, and each step puts its man out when the ball is there. Returns when each out is and when
+   * the ball is done with.
+   */
+  const runSteps = (
+    play: GroundPlay,
+    tp: number,
+    pickup: Vec,
+    look: number,
+  ): {
+    outAt: number[];
+    end: number;
+    lastThrow: number;
+    threw: Partial<Record<Position, number>>;
+  } => {
+    const steps = play.steps;
+    // Receivers go to their bags (the fielder, if he is one, goes after his throw).
+    const ready: number[] = [];
+    steps.forEach((step) => {
+      if (step.by === F) {
+        ready.push(-1);
+        return;
+      }
+      give(step.by, coverSpot(step.base));
+      ready.push(run(step.by, coverSpot(step.base)));
+    });
+    let t = tp;
+    let holder: Position = F;
+    let holdSpot = at(pickup.x, pickup.z, 1.3);
+    let heldBefore = false;
+    let lastThrowStart = tp;
+    const threw: Partial<Record<Position, number>> = {};
+    const outAt: number[] = [];
+    steps.forEach((step, i) => {
+      const bag = coverSpot(step.base);
+      const hand = heldBefore ? 'R' : 'L';
+      if (step.by === holder) {
+        // He takes it to the bag himself.
+        const begin = t + 0.15 + look;
+        const reach = run(holder, bag, begin);
+        pose(
+          holder,
+          begin,
+          step.touch === 'tag' ? 'tag' : step.base === 1 ? 'stretch' : 'receive',
+          bag,
+        );
+        legs.push({ kind: 'held', start: t, end: reach, by: holder, hand });
+        t = reach;
+        holdSpot = at(bag.x, bag.z, 1.3);
+        outAt.push(reach);
+      } else {
+        const target = throwSpot(step.base);
+        const d = dist(holdSpot, target);
+        const timing = throwTiming(holder, d);
+        const fresh = holder === F;
+        const release = fresh ? timing.release : RELEASE_PIVOT;
+        const dur = dist3(holdSpot, target) / timing.speed;
+        const readyAt = ready[i] >= 0 ? ready[i] : run(step.by, bag, lastThrowStart + 0.1);
+        const start = Math.max(t + release + (fresh && !heldBefore ? look : 0), readyAt - dur);
+        legs.push({ kind: 'held', start: t, end: start, by: holder, hand });
+        legs.push({
+          kind: 'throw',
+          start,
+          end: start + dur,
+          from: holdSpot,
+          to: target,
+          lift: throwLift(d),
+          by: holder,
+          to_: step.by,
+          style: timing.style,
+        });
+        const lead = fresh ? (timing.style === 'flip' ? RELEASE_FLIP : RELEASE_IF) : RELEASE_PIVOT;
+        pose(
+          holder,
+          start - lead,
+          fresh ? (timing.style === 'flip' ? 'flip' : 'throw') : 'pivot',
+          target,
+        );
+        pose(
+          step.by,
+          start + dur - 0.3,
+          step.base === 1 && step.by === '1B' ? 'stretch' : 'receive',
+          holdSpot,
+        );
+        events.push({ at: start + dur, type: 'catch', by: step.by });
+        if (step.touch === 'tag') pose(step.by, start + dur - 0.05, 'tag', baseSpot(step.base));
+        lastThrowStart = start;
+        threw[holder] ??= start;
+        t = start + dur;
+        holder = step.by;
+        holdSpot = at(target.x, target.z, 1.3);
+        outAt.push(step.touch === 'tag' ? t + TAG_DELAY : t);
+      }
+      heldBefore = true;
+    });
+
+    legs.push({ kind: 'held', start: t, end: t + 0.4, by: holder, hand: heldBefore ? 'R' : 'L' });
+    return { outAt, end: t + 0.4, lastThrow: lastThrowStart, threw };
+  };
+
+  /** A runner caught off his base on a line drive: he breaks on contact, turns back and is out. */
+  const doubledOff = (who: number, catchAt: number, arriveBy: number): RunnerScript => {
+    const start = input.leads[who] ?? baseSpot(who);
+    const bag = baseSpot(who);
+    const forward = toward(bag, baseSpot(who + 1), 4.2);
+    const until = catchAt + 0.1;
+    const back = dist(forward, bag);
+    const speed = Math.min(
+      Math.max(speedToCover(back, Math.max(arriveBy - until, 0.05)), OUT_RUN_SLOWEST),
+      OUT_RUN_FASTEST,
+    );
+    let r = walkRunner(who, start, [at(bag.x, bag.z)], RUNNER_START, speed, 'out', {
+      p: forward,
+      until,
+    });
+    if (r.arriveAt < arriveBy) {
+      r = walkRunner(who, start, [at(bag.x, bag.z)], RUNNER_START, speed, 'out', {
+        p: forward,
+        until: until + arriveBy - r.arriveAt,
+      });
+    }
+    return r;
   };
 
   if (air) {
@@ -995,7 +1254,7 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
       pose(F, Math.max(ready, REACTION + 0.35), 'settle', pickup);
     } else if (call.kind === 'fly') {
       pose(F, Math.max(ready, REACTION), 'settle', pickup);
-    } else if (call.kind === 'liner') {
+    } else if (call.kind === 'liner' || call.kind === 'double-off') {
       pose(F, Math.max(tp - 0.2, 0), 'receive', pickup);
     } else {
       const f = at(-(pickup.z - from.z) / 1, 0);
@@ -1023,7 +1282,74 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
     events.push({ at: tp, type: 'out', who: 0 });
     // Runners tagging up: they go back to the bag and leave at the catch.
     const tagging = moves.filter((m) => m.from > 0);
-    if (tagging.length) {
+    const thrown = input.retired.find((w) => w > 0);
+    if (call.kind === 'double-off') {
+      // The ball is caught on the line, and the throw (or the fielder's step) doubles a runner off.
+      const play = playOf(call);
+      const done = runSteps(play, tp, pickup, 0);
+      ballEnd = done.end;
+      play.steps.forEach((step, i) => {
+        const who = step.retires;
+        events.push({ at: done.outAt[i], type: 'out', who, base: step.base });
+        runners.push(doubledOff(who, tp, done.outAt[i] + OUT_MARGIN));
+      });
+      frames.push({
+        from: tp,
+        points: [pickup, ...play.steps.map((s) => throwSpot(s.base))],
+      });
+    } else if (thrown !== undefined) {
+      // A runner tagged from third and thrown out at the plate: the catcher takes the throw.
+      const home = coverSpot(4);
+      give('C', home);
+      const readyC = run('C', home);
+      const d = dist(pickup, throwSpot(4));
+      const timing = throwTiming(F, d);
+      const from = at(pickup.x, pickup.z, 1.3);
+      const dur = dist3(from, throwSpot(4)) / timing.speed;
+      const start = Math.max(tp + timing.release, readyC - dur);
+      const end = start + dur;
+      legs.push({ kind: 'held', start: tp, end: start, by: F, hand: 'L' });
+      legs.push({
+        kind: 'throw',
+        start,
+        end,
+        from,
+        to: throwSpot(4),
+        lift: throwLift(d),
+        by: F,
+        to_: 'C',
+        style: timing.style,
+      });
+      pose(F, start - RELEASE_OF, 'throw', throwSpot(4));
+      pose('C', end - 0.3, 'receive', pickup);
+      pose('C', end - 0.05, 'tag', baseSpot(4));
+      events.push({ at: end, type: 'catch', by: 'C' });
+      events.push({ at: end + TAG_DELAY, type: 'out', who: thrown, base: 4 });
+      legs.push({ kind: 'held', start: end, end: end + 0.6, by: 'C', hand: 'R' });
+      ballEnd = end + 0.6;
+      runners.push(
+        taggedRunner(
+          thrown,
+          4,
+          input.leads[thrown] ?? baseSpot(thrown),
+          tp,
+          end + TAG_DELAY + OUT_MARGIN,
+        ),
+      );
+      for (const m of tagging) {
+        runners.push(
+          runRunner({
+            move: m,
+            start: input.leads[m.from] ?? baseSpot(m.from),
+            leaveAt: RUNNER_START,
+            speed: RUN_SPEED,
+            hold: { p: at(baseSpot(m.from).x, baseSpot(m.from).z), until: tp },
+            tail: m.to >= 4 ? 'none' : 'turn',
+          }),
+        );
+      }
+      frames.push({ from: tp, points: [pickup, throwSpot(4), baseSpot(4)] });
+    } else if (tagging.length) {
       const lead = Math.max(...tagging.map((m) => m.to));
       const target = lead >= 4 ? 4 : lead;
       for (const m of tagging) {
@@ -1039,17 +1365,13 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
           }),
         );
       }
-      const man =
-        target === 4
-          ? ball.theta < 0
-            ? '3B'
-            : '1B'
-          : target === 3
-            ? 'SS'
-            : ball.theta < 0
-              ? 'SS'
-              : '2B';
-      const baseman: Position = target === 4 ? 'C' : target === 3 ? '3B' : '2B';
+      const man: Position =
+        POSITIONS.find((p) => assigned[p].role === 'cutoff') ?? (ball.theta < 0 ? 'SS' : '2B');
+      const baseman: Position =
+        POSITIONS.find((p) => {
+          const a = assigned[p];
+          return a.role === 'cover' && a.base === target;
+        }) ?? (target === 4 ? 'C' : target === 3 ? '3B' : '2B');
       give(baseman, coverSpot(target));
       give(man as Position, toward(baseSpot(target), pickup, 9));
       const ready = Math.max(run(baseman, coverSpot(target)), 0);
@@ -1118,6 +1440,72 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
         ballEnd = end;
       }
       frames.push({ from: tp, points: [pickup, throwSpot(target), baseSpot(target)] });
+    } else if (
+      isOutfielder(F) &&
+      !input.bases.some(Boolean) &&
+      POSITIONS.some((p) => assigned[p].role === 'cutoff')
+    ) {
+      // Nobody is going anywhere: half a second after the catch he throws it in to the cutoff
+      // man, who holds it a moment and lobs it to the pitcher.
+      const man = POSITIONS.find((p) => assigned[p].role === 'cutoff')!;
+      const cutSpot = (assigned[man] as { at: Vec }).at;
+      give(man, cutSpot);
+      const readyMan = run(man, cutSpot);
+      const from = at(pickup.x, pickup.z, 1.3);
+      const to = at(cutSpot.x, cutSpot.z, 1.3);
+      const d = dist(from, to);
+      const timing = throwTiming(F, d);
+      const dur = dist3(from, to) / timing.speed;
+      const start = Math.max(tp + 0.5, readyMan - dur);
+      const end = start + dur;
+      legs.push({ kind: 'held', start: tp, end: start, by: F, hand: 'L' });
+      legs.push({
+        kind: 'throw',
+        start,
+        end,
+        from,
+        to,
+        lift: throwLift(d),
+        by: F,
+        to_: man,
+        style: timing.style,
+      });
+      pose(F, start - RELEASE_OF, 'throw', cutSpot);
+      pose(man, end - 0.3, 'receive', pickup);
+      events.push({ at: end, type: 'catch', by: man });
+      const mound = at(spots.P.x, spots.P.z, MOUND_HEIGHT + 1.0);
+      const lobD = dist(to, mound);
+      const lob = lobD <= 12;
+      const release = end + 0.3 + (lob ? RELEASE_FLIP : RELEASE_IF);
+      const dur2 = dist3(to, mound) / (lob ? LOB_SPEED : throwTiming(man, lobD).speed);
+      if (release + dur2 > PLAY_MAX - 0.4) {
+        legs.push({ kind: 'held', start: end, end: end + 0.4, by: man, hand: 'L' });
+        ballEnd = end + 0.4;
+      } else {
+        legs.push({ kind: 'held', start: end, end: release, by: man, hand: 'R' });
+        legs.push({
+          kind: 'throw',
+          start: release,
+          end: release + dur2,
+          from: to,
+          to: mound,
+          lift: throwLift(lobD),
+          by: man,
+          to_: 'P',
+          style: lob ? 'lob' : 'overhand',
+        });
+        pose(man, release - (lob ? RELEASE_FLIP : RELEASE_IF), lob ? 'lob' : 'throw', mound);
+        pose('P', release + dur2 - 0.3, 'receive', to);
+        events.push({ at: release + dur2, type: 'catch', by: 'P' });
+        legs.push({
+          kind: 'held',
+          start: release + dur2,
+          end: release + dur2 + 0.3,
+          by: 'P',
+          hand: 'L',
+        });
+        ballEnd = release + dur2 + 0.3;
+      }
     } else {
       legs.push({ kind: 'held', start: tp, end: tp + 0.8, by: F, hand: 'L' });
       ballEnd = tp + 0.8;
@@ -1127,20 +1515,8 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
     }
   } else {
     // ---- A ground ball: the fielder gets to it and the throws go round ----
-    const chain = call.chain ?? '6-3';
-    const unassisted = chain.endsWith('U');
-    const players: Position[] = chain
-      .replace('U', '')
-      .split('-')
-      .map((c) => CHAIN_POSITION[c]);
-    if (unassisted) players.length = 1;
-    // The base each receiver takes the ball at: second for the middle man of a double play.
-    const bases: number[] = players.map((_, i) => {
-      if (i === 0) return 0;
-      if (call.kind === 'double-play') return i === 1 ? 2 : 1;
-      if (call.kind === 'force-second') return 2;
-      return 1;
-    });
+    const play = playOf(call);
+    const steps = play.steps;
     const arrive = run(
       F,
       pickup,
@@ -1150,93 +1526,27 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
     pose(F, Math.max(Math.min(arrive, tp - 0.1), 0), 'scoop', pickup);
     legs.push({ kind: 'batted', start: 0, end: tp, ball });
     events.push({ at: tp, type: 'catch', by: F });
-    const ready: Record<string, number> = {};
-    // Receivers go to their bags (the pitcher covering first on a 3-1 breaks that way).
-    players.forEach((p, i) => {
-      if (i === 0) return;
-      give(p, coverSpot(bases[i]));
-      ready[p] = run(p, coverSpot(bases[i]));
-    });
-    let t = tp;
-    let holder: Position = F;
-    let holdSpot = at(pickup.x, pickup.z, 1.3);
-    const hops: { start: number; end: number; by: Position; to_: Position; base: number }[] = [];
-    for (let i = 1; i < players.length; i++) {
-      const to_ = players[i];
-      const target = throwSpot(bases[i]);
-      const d = dist(holdSpot, target);
-      const timing = throwTiming(holder, d);
-      const release =
-        i === 1 && call.kind === 'double-play'
-          ? RELEASE_PIVOT
-          : i === 1
-            ? timing.release
-            : RELEASE_PIVOT;
-      const dur = dist3(holdSpot, target) / timing.speed;
-      const start = Math.max(t + (i === 1 ? timing.release : release), ready[to_] - dur);
-      legs.push({ kind: 'held', start: t, end: start, by: holder, hand: i === 1 ? 'L' : 'R' });
-      legs.push({
-        kind: 'throw',
-        start,
-        end: start + dur,
-        from: holdSpot,
-        to: target,
-        lift: throwLift(d),
-        by: holder,
-        to_,
-        style: timing.style,
-      });
-      pose(
-        holder,
-        start -
-          (i === 1 ? (timing.style === 'flip' ? RELEASE_FLIP : RELEASE_IF) : RELEASE_PIVOT + 0),
-        i === 1 ? (timing.style === 'flip' ? 'flip' : 'throw') : 'pivot',
-        target,
-      );
-      pose(
-        to_,
-        start + dur - 0.3,
-        to_ === '1B' && bases[i] === 1 ? 'stretch' : 'receive',
-        holdSpot,
-      );
-      events.push({ at: start + dur, type: 'catch', by: to_ });
-      hops.push({ start, end: start + dur, by: holder, to_, base: bases[i] });
-      t = start + dur;
-      holder = to_;
-      holdSpot = at(target.x, target.z, 1.3);
-    }
-    let lastOut = t;
-    if (unassisted) {
-      // He takes it to the bag himself.
-      const bag = coverSpot(1);
-      agent[F] = { pos: pickup, t: tp };
-      const reach = run(F, bag, tp + 0.15);
-      pose(F, tp + 0.15, 'stretch', bag);
-      lastOut = reach;
-      t = reach;
-    } else {
-      legs.push({ kind: 'held', start: t, end: t + 0.4, by: holder, hand: 'L' });
-    }
-    ballEnd = t + (unassisted ? 0 : 0.4);
-    if (unassisted) legs.push({ kind: 'held', start: tp, end: ballEnd + 0.4, by: F, hand: 'L' });
-    const firstOut = hops[0] ? hops[0].end : lastOut;
+    // The runner on third (or second) is looked back before the throw goes.
+    const look = play.lookBack ? LOOK_BACK : 0;
+    if (play.lookBack) face(F, tp + 0.02, baseSpot(input.bases[2] ? 3 : 2));
+    const done = runSteps(play, tp, pickup, look);
+    const outAt = done.outAt;
+    ballEnd = done.end;
+    // The third baseman goes back to his bag when the runner from second takes third.
+    if (F === '3B' && moves.some((m) => m.to === 3) && assigned['3B'].role === 'field')
+      run(F, coverSpot(3), (done.threw[F] ?? done.lastThrow) + 0.1);
 
     // ---- The runners: who is out when, and who runs on ----
     const retiredSet = new Set(input.retired);
-    for (const who of input.retired) {
-      if (who === 0) {
-        const speed = speedFor(0, 1, plate, BATTER_START, lastOut + OUT_MARGIN);
-        runners.push(outRunner(0, 1, plate, BATTER_START, Math.min(speed, OUT_RUN_FASTEST)));
-        events.push({ at: lastOut, type: 'out', who: 0 });
-      } else {
-        const start = input.leads[who] ?? baseSpot(who);
-        const outAt =
-          call.kind === 'double-play' || call.kind === 'force-second' ? firstOut : lastOut;
-        const speed = speedFor(who, who + 1, start, RUNNER_START, outAt + OUT_MARGIN);
-        runners.push(outRunner(who, who + 1, start, RUNNER_START, speed));
-        events.push({ at: outAt, type: 'out', who });
-      }
-    }
+    steps.forEach((step, i) => {
+      const who = step.retires;
+      if (!retiredSet.has(who)) return;
+      const start = who === 0 ? plate : (input.leads[who] ?? baseSpot(who));
+      const leave = who === 0 ? BATTER_START : RUNNER_START;
+      const speed = speedFor(who, step.base, start, leave, outAt[i] + OUT_MARGIN);
+      runners.push(outRunner(who, step.base, start, leave, speed));
+      events.push({ at: outAt[i], type: 'out', who, base: step.base });
+    });
     for (const m of moves) {
       const batter = m.from === 0;
       const start = input.leads[m.from] ?? baseSpot(m.from);
@@ -1252,42 +1562,56 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
     }
     frames.push({
       from: Math.max(tp - 0.2, 0),
-      points: [pickup, ...players.slice(1).map((_, i) => throwSpot(bases[i + 1]))],
+      points: [pickup, ...steps.map((s) => throwSpot(s.base))],
     });
-    for (const p of players) busy.add(p);
+    busy.add(F);
+    for (const s of steps) busy.add(s.by);
   }
 
-  // ---------- Everybody else ----------
-  const finals = moves.map((m) => m.to);
-  const coverFor = (base: number, order: Position[]) => {
-    const p = order.find((x) => !busy.has(x));
-    if (p) give(p, coverSpot(base));
-  };
-  if (finals.includes(4)) coverFor(4, ['C']);
-  if (finals.includes(3)) coverFor(3, ['3B', 'SS']);
-  if (finals.includes(2)) coverFor(2, ['2B', 'SS', '1B']);
-  if (finals.includes(1) && !air) coverFor(1, ['1B', '2B', 'P']);
-  if (!air) {
-    const lastBase = call.kind === 'force-second' ? 2 : 1;
-    if (lastBase === 1) {
-      if (!busy.has('RF')) give('RF', BACKUP_FIRST_RF);
-      if (!busy.has('C') && !moves.some((m) => m.from >= 2)) give('C', BACKUP_FIRST_C);
-    } else if (!busy.has('CF')) {
-      give('CF', at(0, -24));
+  // ---------- Runners who stay: they react to every ball ----------
+  const lookedBack = !air && playOf(call).lookBack;
+  for (let b = 1; b <= 3; b++) {
+    if (!input.bases[b - 1] || runners.some((r) => r.from === b)) continue;
+    const start = input.leads[b] ?? baseSpot(b);
+    const bag = baseSpot(b);
+    const next = baseSpot(b + 1);
+    const home = at(bag.x, bag.z);
+    if (input.outs >= 2) {
+      // With two out they run at the contact and slow to a walk when the out is made.
+      runners.push(
+        walkRunner(b, start, [toward(bag, next, 5)], RUNNER_START, WALK_SPEED, 'retreat'),
+      );
+    } else if (air) {
+      const route = call.kind === 'fly' && b === 1 ? [toward(bag, next, 6), home] : [home];
+      const leave = call.kind === 'liner' || call.kind === 'diving' ? 0.25 : RUNNER_START;
+      runners.push(walkRunner(b, start, route, leave, RUN_SPEED, 'retreat'));
+    } else {
+      // A ground ball he is not forced on: he holds, takes a step towards the next base and goes back.
+      const route = lookedBack ? [home] : [toward(bag, next, 3.4), home];
+      runners.push(walkRunner(b, start, route, RUNNER_START + LOOK_BACK, RUN_SPEED, 'retreat'));
     }
-    if (call.kind !== 'force-second' && !busy.has('LF') && moves.some((m) => m.from === 2)) {
-      give('LF', BACKUP_THIRD_LF);
-    }
-  } else if (!busy.has('C')) {
-    give('C', coverSpot(4));
   }
+
+  // ---------- Everybody else: the textbook jobs of the defence ----------
+  const roles = {} as Record<Position, string>;
+  for (const p of POSITIONS) {
+    const a = assigned[p];
+    roles[p] = jobs[p] && p !== F ? (a.role === 'watch' ? 'cover' : a.role) : a.role;
+    if (p === F || jobs[p]) continue;
+    if ('at' in a && a.at) give(p, a.at);
+  }
+  const peeling: { p: Position; arrive: number }[] = [];
   for (const p of POSITIONS) {
     const job = jobs[p];
     if (job && p !== F && !fielders[p].some((a) => a.do === 'run')) {
       const arrive = run(p, job);
-      pose(p, arrive, 'cover', pickup);
+      pose(p, arrive, roles[p] === 'cover' ? 'cover' : 'watch', pickup);
+      if (call.kind === 'pop' && roles[p] === 'backupFielder') peeling.push({ p, arrive });
     }
   }
+  // The two who ran in for the pop-up peel off back to their places together, a second later.
+  const peelAt = Math.max(0, ...peeling.map((x) => x.arrive)) + 1;
+  for (const { p } of peeling) run(p, spots[p], peelAt);
   // Those who are left turn to the play.
   for (const p of POSITIONS) if (!fielders[p].length) face(p, REACTION, pickup);
 
@@ -1300,7 +1624,6 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
     }
   }
   const done = Math.max(...runners.map((r) => r.doneAt));
-  void LEAP_REACH;
   return {
     legs,
     fielders,
@@ -1309,6 +1632,7 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
     frames,
     duration: Math.min(PLAY_MAX, Math.max(ballEnd + 0.5, done + 0.4)),
     fielder: F,
+    roles,
   };
 }
 
@@ -1352,11 +1676,19 @@ export function checkScript(script: PlayScript, input: PlayInput): string[] {
     if (dist(last, base) > 0.5 && r.finish !== 'overrun')
       bad.push(`runner from ${m.from} ends off the base`);
   }
+  // Everybody on base reacts, and those who end where they began are `retreat`.
+  const acting = runners.filter((r) => r.finish !== 'retreat');
   if (
-    runners.length !==
+    acting.length !==
     input.moves.length + input.retired.filter((x) => !input.moves.some((m) => m.from === x)).length
   ) {
     bad.push('the runners are not the moves and the retired');
+  }
+  for (let b = 1; b <= 3; b++) {
+    const moves_ = input.moves.some((m) => m.from === b) || input.retired.includes(b);
+    if (input.bases[b - 1] && !moves_ && !runners.some((r) => r.from === b)) {
+      bad.push(`the runner on ${b} does nothing`);
+    }
   }
   for (const who of input.retired) {
     const r = runners.find((x) => x.from === who);
@@ -1365,8 +1697,9 @@ export function checkScript(script: PlayScript, input: PlayInput): string[] {
       continue;
     }
     // The ball beats him to the base, by at least the margin.
-    const outAt = script.events.find((e) => e.type === 'out' && e.who === who)?.at;
-    const reached = touchAt(r, who + 1);
+    const outEvent = script.events.find((e) => e.type === 'out' && e.who === who);
+    const outAt = outEvent?.at;
+    const reached = touchAt(r, (outEvent?.type === 'out' && outEvent.base) || who + 1);
     if (outAt === undefined) bad.push(`no out event for ${who}`);
     else if (reached !== undefined && reached < outAt + OUT_MARGIN - 1e-6) {
       bad.push(`${who} is out only ${(reached - outAt).toFixed(2)} s before the ball`);
@@ -1380,6 +1713,7 @@ export function checkScript(script: PlayScript, input: PlayInput): string[] {
       if (dist(leg.to, throwSpot(b)) > 0.6) continue;
       if (typeof input.call !== 'string') continue;
       for (const r of runners) {
+        if (r.finish === 'out') continue;
         const t = touchAt(r, b);
         if (t !== undefined && t > leg.end + 1e-6)
           bad.push(`runner from ${r.from} reaches ${b} after the throw`);
@@ -1415,6 +1749,7 @@ export function checkScript(script: PlayScript, input: PlayInput): string[] {
   for (const a of runners) {
     for (const b of runners) {
       if (a.from <= b.from || a.finish === 'out' || b.finish === 'out') continue;
+      if (a.finish === 'retreat' || b.finish === 'retreat') continue;
       for (let t = 0; t <= script.duration; t += 0.05) {
         if (progress(a, t) < progress(b, t) - 0.05) {
           bad.push(`runner from ${b.from} passes runner from ${a.from} at ${t.toFixed(2)}`);
@@ -1444,6 +1779,104 @@ export function checkScript(script: PlayScript, input: PlayInput): string[] {
   const homer = typeof input.call === 'string' && hitOfKind(input.call) === 'homer';
   if (!homer && script.duration > PLAY_MAX + 1e-9)
     bad.push(`it runs ${script.duration.toFixed(2)} s`);
+
+  // 10. Every out is the step's: the man and the base, in order; a tag has the ball there first.
+  if (typeof input.call !== 'string') {
+    const call = input.call;
+    const outsSeen = script.events.filter(
+      (e): e is Extract<PlayEvent, { type: 'out' }> => e.type === 'out',
+    );
+    const steps =
+      call.kind === 'double-off' ||
+      !['pop', 'foul-pop', 'fly', 'liner', 'diving'].includes(call.kind)
+        ? playOf(call).steps
+        : [];
+    const expected = [
+      ...(call.kind === 'double-off' ? [{ who: 0, base: undefined }] : []),
+      ...steps.map((st) => ({ who: st.retires, base: st.base as number | undefined })),
+    ];
+    if (steps.length) {
+      expected.forEach((want, i) => {
+        const got = outsSeen[i];
+        if (!got || got.who !== want.who || (want.base !== undefined && got.base !== want.base)) {
+          bad.push(`out ${i} is not the step's`);
+        }
+      });
+    }
+    steps.forEach((st) => {
+      if (st.touch !== 'tag') return;
+      const out = outsSeen.find((e) => e.who === st.retires);
+      const there = script.events.find(
+        (e) => e.type === 'catch' && e.by === st.by && out && e.at <= out.at,
+      );
+      const r = runners.find((x) => x.from === st.retires);
+      const reached = r ? touchAt(r, st.base) : undefined;
+      if (!there || reached === undefined || reached < there.at + 0.1) {
+        bad.push('a tag is made without the ball at the base first');
+      }
+      if (!script.fielders[st.by].some((a) => a.do === 'pose' && a.pose === 'tag')) {
+        bad.push('a tag out has no tag pose');
+      }
+    });
+  }
+
+  // 11. Nobody runs through another fielder in an out: two are never closer than 0.8 (a throw's
+  // holder and receiver excepted). The relay plays of hits are older and keep their own spacing.
+  for (let i = 0; typeof input.call !== 'string' && i < POSITIONS.length; i++) {
+    for (let j = i + 1; j < POSITIONS.length; j++) {
+      const a = POSITIONS[i];
+      const b = POSITIONS[j];
+      const pair = legs.some(
+        (l) => l.kind === 'throw' && ((l.by === a && l.to_ === b) || (l.by === b && l.to_ === a)),
+      );
+      if (pair) continue;
+      for (let t = 0; t <= script.duration; t += 0.1) {
+        if (dist(tracks[a](t), tracks[b](t)) < 0.8) {
+          bad.push(`${a} and ${b} run into each other at ${t.toFixed(1)}`);
+          break;
+        }
+      }
+    }
+  }
+
+  // 12. Nobody is idle: a position with only a `face` action has the role `watch`.
+  for (const p of POSITIONS) {
+    const actions = script.fielders[p] ?? [];
+    if (actions.length && actions.every((a) => a.do === 'face') && script.roles[p] !== 'watch') {
+      bad.push(`${p} only turns his head but his role is ${script.roles[p]}`);
+    }
+  }
+
+  // A runner thrown out on a hit is the step's: his base, the ball there first, and a tag.
+  if (input.thrownOut && typeof input.call === 'string') {
+    const out = script.events.find((e) => e.type === 'out');
+    if (
+      !out ||
+      out.type !== 'out' ||
+      out.who !== input.thrownOut.from ||
+      out.base !== input.thrownOut.base
+    ) {
+      bad.push('the runner thrown out is not the one the rules say');
+    }
+    const taker = [...legs].reverse().find((l) => l.kind === 'throw');
+    const reached = runners.find((r) => r.from === input.thrownOut!.from);
+    const reachedAt = reached ? touchAt(reached, input.thrownOut.base) : undefined;
+    if (
+      !taker ||
+      taker.kind !== 'throw' ||
+      reachedAt === undefined ||
+      reachedAt < taker.end + 0.1
+    ) {
+      bad.push('a runner thrown out is not beaten by the ball by 0.1 s');
+    }
+    if (
+      !taker ||
+      taker.kind !== 'throw' ||
+      !script.fielders[taker.to_].some((a) => a.do === 'pose' && a.pose === 'tag')
+    ) {
+      bad.push('a runner thrown out is not tagged');
+    }
+  }
 
   // 9. Run events are as many as the runs, in time order; out events as many as retired.
   const scoring = input.moves.filter((m) => m.to >= 4).length;
