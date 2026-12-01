@@ -450,7 +450,7 @@ function run(session: GameSession): void {
       fill = new HemisphereLight(0xdff0ff, 0x5e8a46, 0.4);
       scene.add(fill);
     }
-    sky = createSky(picture, yaw, scene.fog ? (scene.fog as Fog).color : undefined);
+    sky = createSky(picture, yaw, scene.fog ? (scene.fog as Fog).color : undefined, sunDir);
     scene.add(sky.object);
     look = makeLook();
     // The realistic people take over from the rig, which keeps driving them (and falls back to

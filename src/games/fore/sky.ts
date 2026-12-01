@@ -22,8 +22,9 @@ import { buildTreeLayer, type TreePlacement } from './trees';
 
 export const HORIZON = 0xcfe9ff;
 const ZENITH = 0x3f95e8;
-/** The zenith of the photo dome: a clear sky blue, as it should look on screen (about #6fa8dc) before the exposure. */
-const ZENITH_SKY = 0x6fa8dc;
+/** The photo dome's clear sky as it should look on screen: deep blue overhead, softer half way. */
+const ZENITH_SKY = 0x2f78d0;
+const MIDDLE_SKY = 0x6aa6e2;
 const DOME_R = 600;
 const BIRDS = 4;
 
@@ -36,19 +37,28 @@ export interface Sky {
 
 /**
  * The dome that shows the photo sky, graded: each pixel looks up the picture along its own
- * direction, and the picture only says where the clouds are (its colours are dull). The sky is a
- * clear blue from the hazy horizon to the zenith, the clouds are white. `boost` undoes the
+ * direction. The picture's clouds keep their own shading (sunlit white tops, soft blue-grey
+ * bellies, a silver rim near the sun); the blue between them is replaced by a deep, clean
+ * gradient from the zenith down to a pale haze at the horizon, with a warm glow round the sun.
+ * Low clouds fade into the haze, so the far ones never look like a grey band. `boost` undoes the
  * renderer's exposure, so the colours on screen are the ones asked for.
  */
-function photoDome(sky: SkyAssets, yaw: number, horizon: Color): ShaderMaterial {
-  // The renderer's exposure is 0.75: lift the zenith so it ends up the colour asked for.
-  const zenith = new Color(ZENITH_SKY).multiplyScalar(1 / 0.75);
+function photoDome(sky: SkyAssets, yaw: number, horizon: Color, sun: Vector3): ShaderMaterial {
+  // The renderer's exposure is 0.75: lift the colours so they end up the ones asked for.
+  const boost = 1 / 0.75;
+  const lift = (hex: number) => {
+    const c = new Color(hex).multiplyScalar(boost);
+    return new Vector3(c.r, c.g, c.b);
+  };
   return new ShaderMaterial({
     uniforms: {
       map: { value: sky.dome },
       yaw: { value: yaw },
-      zenith: { value: new Vector3(zenith.r, zenith.g, zenith.b) },
+      zenith: { value: lift(ZENITH_SKY) },
+      middle: { value: lift(MIDDLE_SKY) },
       horizon: { value: new Vector3(horizon.r, horizon.g, horizon.b) },
+      sun: { value: sun.clone().normalize() },
+      boost: { value: boost },
     },
     vertexShader: `
       varying vec3 vDir;
@@ -60,7 +70,10 @@ function photoDome(sky: SkyAssets, yaw: number, horizon: Color): ShaderMaterial 
       uniform sampler2D map;
       uniform float yaw;
       uniform vec3 zenith;
+      uniform vec3 middle;
       uniform vec3 horizon;
+      uniform vec3 sun;
+      uniform float boost;
       varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir);
@@ -71,12 +84,29 @@ function photoDome(sky: SkyAssets, yaw: number, horizon: Color): ShaderMaterial 
         vec3 tex = texture2D(map, uv).rgb;
         float luma = dot(tex, vec3(0.2126, 0.7152, 0.0722));
         float e = clamp(d.y, 0.0, 1.0);
-        vec3 blue = mix(horizon, zenith, pow(e, 0.4));
-        // Clouds are the bright, grey-white parts of the picture.
-        float cloud = smoothstep(0.26, 0.5, luma);
-        vec3 white = vec3(1.0, 1.0, 1.0) * mix(1.0, 1.4, smoothstep(0.3, 0.75, luma));
-        white = mix(horizon, white, smoothstep(0.0, 0.22, e));
-        vec3 col = mix(blue, white, cloud * smoothstep(0.0, 0.1, e));
+
+        // The clear sky: deep blue overhead, a softer blue half way, pale haze at the horizon.
+        vec3 blue = mix(middle, zenith, smoothstep(0.25, 1.0, e));
+        blue = mix(horizon, blue, pow(smoothstep(0.0, 0.4, e), 0.6));
+        float toSun = max(dot(d, sun), 0.0);
+        // A wide warm glow and a tight bright halo round the sun.
+        vec3 glow = vec3(1.0, 0.92, 0.78) * (pow(toSun, 8.0) * 0.12 + pow(toSun, 120.0) * 0.35);
+        vec3 col = blue + glow * boost;
+
+        // Clouds are the parts of the picture that are white rather than blue.
+        float whiteness = tex.r / max(tex.b, 0.001);
+        float cloud = smoothstep(0.5, 0.82, whiteness) * smoothstep(0.08, 0.2, luma);
+        // Their shading: the picture's own brightness, from blue-grey bellies to sunlit tops.
+        float lit = smoothstep(0.25, 0.9, luma);
+        vec3 belly = mix(middle, vec3(0.62, 0.67, 0.77) * boost, 0.8);
+        vec3 top = vec3(1.0, 0.99, 0.96) * boost;
+        vec3 cloudCol = mix(belly, top, lit);
+        // A silver rim on the clouds nearest the sun.
+        cloudCol += vec3(1.0, 0.95, 0.85) * pow(toSun, 24.0) * 0.25 * boost;
+        // Low clouds sink into the haze; none below the horizon.
+        float far = smoothstep(0.0, 0.07, e);
+        cloudCol = mix(horizon, cloudCol, far);
+        col = mix(col, cloudCol, cloud * smoothstep(0.0, 0.04, e));
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -96,6 +126,7 @@ export function createSky(
   sky: SkyAssets | null = null,
   yaw = 0,
   horizon: Color = new Color(HORIZON),
+  sun: Vector3 = new Vector3(-0.45, 0.62, -0.64),
 ): Sky {
   const object = new Group();
   const rand = seededRandom(5);
@@ -105,7 +136,7 @@ export function createSky(
   const dome = new SphereGeometry(DOME_R, 48, 28);
   let domeMaterial: Material;
   if (sky) {
-    domeMaterial = photoDome(sky, yaw, horizon);
+    domeMaterial = photoDome(sky, yaw, horizon, sun);
   } else {
     // Horizon colour at and below the horizon up to the zenith colour.
     const pos = dome.getAttribute('position');
