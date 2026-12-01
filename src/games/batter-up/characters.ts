@@ -14,7 +14,7 @@ import {
   Vector3,
   type Object3D,
 } from 'three';
-import { createActions, ready, type Actions } from './actions';
+import { createActions, posesHead, ready, type Actions } from './actions';
 import type { FielderPose } from './choreo';
 import {
   BALL_RADIUS,
@@ -177,7 +177,7 @@ export interface Actor {
   home: Vec;
   setHome(spot: Vec): void;
   /** Runs to a spot; `face` keeps him looking at a point as he goes. */
-  run(to: Vec, speed: number, face?: Vec, onArrive?: () => void): void;
+  run(to: Vec, speed: number, face?: Vec, onArrive?: () => void, via?: Vec[]): void;
   /** Starts an action (a catch, a throw, a dive) facing `toward`. */
   act(pose: FielderPose, opts?: { toward?: Vec; side?: -1 | 1 }): void;
   /** Turns to a spot. */
@@ -224,6 +224,7 @@ export function createPitcher(): Pitcher {
   mover.place(MOUND.x, MOUND.z);
   person.root.position.y = MOUND_HEIGHT;
   const actions = createActions(mover);
+  mover.headBusy = () => mode !== 'idle' || posesHead(actions.pose);
   let home: Vec = { ...MOUND };
   let mode: 'idle' | 'wind' | 'throw' | 'finish' = 'idle';
   let t = 0;
@@ -308,8 +309,8 @@ export function createPitcher(): Pitcher {
     setHome(spot) {
       home = { ...spot };
     },
-    run(to, speed, face, onArrive) {
-      mover.runTo([to], speed, onArrive, face ? { face } : undefined);
+    run(to, speed, face, onArrive, via) {
+      mover.runTo([to], speed, onArrive, { face, via, gather: true });
     },
     act(pose, opts) {
       actions.start(pose, opts);
@@ -404,6 +405,7 @@ export function createCatcher(): Catcher {
   person.root.rotation.y = Math.PI;
   const mover = createMover(person);
   const actions = createActions(mover);
+  mover.headBusy = () => posesHead(actions.pose);
   let popT = 1;
 
   const crouch = (pose: Pose, elapsed: number) => {
@@ -455,8 +457,8 @@ export function createCatcher(): Catcher {
     setHome(spot) {
       home = { ...spot };
     },
-    run(to, speed, face, onArrive) {
-      mover.runTo([to], speed, onArrive, face ? { face } : undefined);
+    run(to, speed, face, onArrive, via) {
+      mover.runTo([to], speed, onArrive, { face, via, gather: true });
     },
     act(pose, opts) {
       actions.start(pose, opts);
@@ -631,6 +633,8 @@ export interface Batter {
   retreat(): void;
 }
 
+/** A slide lasts this long before the runner pops up. */
+export const SLIDE_HOLD = 0.4;
 const PIVOT = { x: -0.15, y: 0.33, z: 0.27 };
 const SWEET = 0.68;
 const BAT_YAW = (130 * Math.PI) / 180;
@@ -655,6 +659,8 @@ export function createBatter(): Batter {
   let mode: Mode = 'stance';
   let t = 0;
   let batDropped = false;
+  // Only a base runner standing still watches the play; every other mode poses its own head.
+  mover.headBusy = () => mode !== 'runner';
 
   /** The bat's heading in the torso's frame, and how far it is tipped from upright. */
   const setBat = (heading: number, tilt: number, roll = 0) => {
@@ -740,7 +746,8 @@ export function createBatter(): Batter {
 
   const slidePose = (pose: Pose) => {
     // Feet first, leaning back, legs up, low to the ground.
-    const k = easeOut(clamp01(t / 0.12));
+    // He pops up again once he has stopped (the umpire's safe), unless something else takes over.
+    const k = easeOut(clamp01(t / 0.12)) * (1 - easeInOut(clamp01((t - SLIDE_HOLD) / 0.3)));
     pose.lift = -0.45 * k;
     pose.lean = -0.9 * k;
     pose.headPitch = 0.5 * k;
@@ -755,6 +762,11 @@ export function createBatter(): Batter {
     pose.lean = 0.35;
     pose.headYaw = 0.4;
     pose.legL.out = pose.legR.out = 0.45;
+    // The little shuffle of a secondary lead: quick small steps, side to side.
+    const step = Math.sin(elapsed * 6);
+    pose.legL.raise += 0.15 * step;
+    pose.legR.raise -= 0.15 * step;
+    pose.lift += Math.abs(step) * 0.015;
   };
 
   const tagPose = (pose: Pose, elapsed: number) => {
@@ -805,6 +817,8 @@ export function createBatter(): Batter {
 
   const setMode = (next: Mode, blend = 0.12) => {
     mode = next;
+    // A runner has no bat in his hands (a dropped one is a prop lying on the grass, left alone).
+    if (!batDropped) bat.visible = next === 'stance' || next === 'swing' || next === 'slump';
     t = 0;
     mover.anim.transition(blend);
   };
@@ -905,6 +919,7 @@ export function createFielder(id: FielderId, index: number): Fielder {
   mover.setYaw(Math.atan2(-home.x, -home.z));
   // An outfielder's throw has a crow hop; an infielder's is quick.
   const actions = createActions(mover, { release: outfield ? 0.38 : 0.22 });
+  mover.headBusy = () => posesHead(actions.pose);
 
   mover.idle = (pose, elapsed) => {
     if (actions.build(pose, elapsed)) return;
@@ -935,9 +950,9 @@ export function createFielder(id: FielderId, index: number): Fielder {
     },
     setMode,
     setColours: (colours) => person.recolour(colours.shirt, colours.cap),
-    run(to, speed, face, onArrive) {
+    run(to, speed, face, onArrive, via) {
       actions.stop();
-      mover.runTo([to], speed, onArrive, face ? { face } : undefined);
+      mover.runTo([to], speed, onArrive, { face, via, gather: true });
     },
     act(pose, opts) {
       actions.start(pose, opts);

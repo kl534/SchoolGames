@@ -1152,14 +1152,18 @@ function run(session: GameSession): void {
     actors['1B'].goHome(4);
   };
 
+  /** Dev only: how much of the frame a held `?playAt=` play let through, so the people hold too. */
+  let holdScale = 1;
   const updateHit = (delta: number) => {
     if (!plan) return;
     // Dev only: `?playAt=` holds the play at that time, for a look at one moment of it.
     const holdAt = devPlayAt();
     if (holdAt !== null) {
+      const whole = delta;
       delta = Math.min(delta, holdAt - playRunner.time);
+      holdScale = Math.max(delta, 0) / Math.max(whole, 1e-9);
       if (delta <= 0) return;
-    }
+    } else holdScale = 1;
     playRunner.update(delta);
     if (!plan) return;
     const hitT = playRunner.time;
@@ -1596,14 +1600,16 @@ function run(session: GameSession): void {
     scenery.update(delta);
 
     // --- The people ---
-    pitcher.update(delta, time);
-    catcher.update(delta, time);
+    // A play held by `?playAt=` holds its people too (they only move as far as the play has run).
+    const peopleDelta = playRunner.active ? delta * holdScale : delta;
+    pitcher.update(peopleDelta, time);
+    catcher.update(peopleDelta, time);
     umpire.update(delta, time);
     const figures = new Set<Batter>([batter, ...leaving]);
     playFigures.forEach((fig) => fig && figures.add(fig));
     onBase.forEach((fig) => fig && figures.add(fig));
-    figures.forEach((fig) => fig.mover.update(delta, time));
-    fielders.forEach((f) => f.mover.update(delta, time));
+    figures.forEach((fig) => fig.mover.update(peopleDelta, time));
+    fielders.forEach((f) => f.mover.update(peopleDelta, time));
     props = props.filter((p) => {
       const alive = p.update(delta);
       if (!alive) retire(p.object);
