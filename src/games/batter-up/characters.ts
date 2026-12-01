@@ -248,7 +248,7 @@ export function createPitcher(): Pitcher {
   };
 
   const windPose = (pose: Pose, w: number, elapsed: number) => {
-    const k = easeInOut(w);
+    const k = easeInOut(clamp01(w));
     const wobble = Math.sin(elapsed * 2.4) * 0.02 * k;
     pose.lean = lerp(0.12, -0.14, k) + wobble;
     pose.headPitch = lerp(0.1, 0.35, k);
