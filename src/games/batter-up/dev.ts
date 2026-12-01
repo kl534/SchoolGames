@@ -44,3 +44,65 @@ export function devStart(): { half?: Half; bases?: Bases; outs?: number } {
   if (outs === 1 || outs === 2) out.outs = outs;
   return out;
 }
+
+const query = (name: string): string | null =>
+  import.meta.env.DEV ? new URLSearchParams(location.search).get(name) : null;
+
+const numberOf = (name: string): number | null => {
+  const raw = query(name);
+  if (raw === null || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+};
+
+/** Dev only: `?power=0.97` holds the power bar at that height (0 to 1); a tap hits there. */
+export function devPower(): number | null {
+  const n = numberOf('power');
+  return n === null ? null : Math.min(Math.max(n, 0), 1);
+}
+
+/** Dev only: `?bar=bat|pitch` opens the power bar 1 s after the first question, with no answer. */
+export function devBar(): 'bat' | 'pitch' | null {
+  const raw = query('bar');
+  return raw === 'bat' || raw === 'pitch' ? raw : null;
+}
+
+/** Dev only: `?swing=1` (with `bar`) taps by itself 0.5 s after the bar opens. */
+export function devSwing(): boolean {
+  return query('swing') === '1';
+}
+
+/** Dev only: `?sweep=0.5` forces the bar's seconds for one empty-to-full swing. */
+export function devSweep(): number | null {
+  const n = numberOf('sweep');
+  return n !== null && n > 0 ? n : null;
+}
+
+/** Dev only: `?playAt=1.5` freezes every play at that many seconds, until the page is reloaded. */
+export function devPlayAt(): number | null {
+  const n = numberOf('playAt');
+  return n !== null && n >= 0 ? n : null;
+}
+
+/** A small seeded generator (mulberry32), so `?seed=` makes the dice of a play repeatable. */
+export function seededRandom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+let seeded: (() => number) | null | undefined;
+
+/** The dice of plays: seeded by `?seed=<n>` in dev, else `Math.random`. */
+export function devRandom(): number {
+  if (seeded === undefined) {
+    const n = numberOf('seed');
+    seeded = n === null ? null : seededRandom(n);
+  }
+  return seeded ? seeded() : Math.random();
+}

@@ -41,9 +41,7 @@ import {
   MOUND,
   MOUND_HEIGHT,
   LAP,
-  pitchPosition,
   POSITION_SPOTS,
-  RELEASE,
   WALL_CENTRE,
   WALL_HEIGHT,
   WALL_POLE,
@@ -97,12 +95,28 @@ import {
   questionTopBelowBug,
   rectsOverlap,
 } from '../src/games/batter-up/layout';
+import { RAMP, runDistance, runTime } from '../src/games/batter-up/gait';
 import { createMover } from '../src/games/batter-up/mover';
+import {
+  BAR_CURVE,
+  BAR_QUICK,
+  BAR_SLOW,
+  barPower,
+  barSweep,
+  batZone,
+  HIGH,
+  LOW,
+  nextPass,
+  passTime,
+  PERFECT,
+  PITCH_HIGH,
+  pitchZone,
+} from '../src/games/batter-up/power';
+import { barWord, barZones } from '../src/games/batter-up/powerbar';
 import { createPerson, mixPose, neutralPose } from '../src/games/batter-up/person';
 import {
   advance,
   advanceOnHit,
-  AIR_OUTS,
   applyFieldOut,
   applyOut,
   applyHit,
@@ -114,7 +128,6 @@ import {
   CPU_HIT_WEIGHTS,
   dots,
   DOUBLE_PLAYS,
-  DP_UNDER_SECONDS,
   GROUND_OUTS,
   hitOfKind,
   hitSubtitle,
@@ -122,21 +135,19 @@ import {
   LINER_FIELDERS,
   outPopText,
   pickHitKind,
-  pickOut,
+  makeOut,
+  pitchResult,
+  swingResult,
   zoneOf,
   easeToward,
   EMPTY_BASES,
   EXTRA_INNINGS,
   finalSpeech,
   GROUND_OUT_SPEECH,
-  GROUND_OUT_UNDER_SECONDS,
   halfEndSpeech,
   halfEndTitle,
   halfOver,
-  DOUBLE_UNDER_SECONDS,
-  hitFor,
   HIT_KINDS,
-  HOMER_UNDER_SECONDS,
   hitLabel,
   hitKindSpeech,
   hitKindWord,
@@ -152,16 +163,13 @@ import {
   newGame,
   nextHalf,
   ordinal,
-  pitchOutcomeFor,
   pitchStrikeCall,
   PLAY_BALL,
-  POP_OUT_UNDER_SECONDS,
   POP_OUT_SPEECH,
   runsText,
   STRIKES_OUT,
   strikeCall,
   totals,
-  TRIPLE_UNDER_SECONDS,
   YOU_WIN,
   type Bases,
   type GameState,
@@ -210,28 +218,7 @@ const battedHit = (hit: Hit, side: -1 | 1, roll: number, index = 0): BattedBall 
   planBatted(HIT_KINDS[hit][index].kind, { side: side < 0 ? 0.25 : 0.75, a: roll, b: roll });
 const MOUND_Z = -8.2;
 
-describe('hit tiers', () => {
-  it('gives a home run for an answer under 0.4 seconds', () => {
-    expect(hitFor(0)).toBe('homer');
-    expect(hitFor(0.2)).toBe('homer');
-    expect(hitFor(0.399)).toBe('homer');
-  });
-
-  it('steps down to a triple, a double and a single at 0.4, 0.6 and 1 second', () => {
-    expect(hitFor(0.4)).toBe('triple');
-    expect(hitFor(0.599)).toBe('triple');
-    expect(hitFor(0.6)).toBe('double');
-    expect(hitFor(0.999)).toBe('double');
-    expect(hitFor(1)).toBe('single');
-    expect(hitFor(12)).toBe('single');
-  });
-
-  it('keeps the tiers in absolute seconds', () => {
-    expect(HOMER_UNDER_SECONDS).toBe(0.4);
-    expect(TRIPLE_UNDER_SECONDS).toBe(0.6);
-    expect(DOUBLE_UNDER_SECONDS).toBe(1);
-  });
-
+describe('hits', () => {
   it('is worth one to four bases, with names and speech', () => {
     expect(BASES_FOR).toEqual({ single: 1, double: 2, triple: 3, homer: 4 });
     expect(hitLabel('homer')).toBe('HOME RUN!');
@@ -671,20 +658,6 @@ describe('the line score', () => {
 });
 
 describe('pitching', () => {
-  it('makes a right answer a pop fly when it comes in under half a second', () => {
-    expect(pitchOutcomeFor(0)).toBe('popout');
-    expect(pitchOutcomeFor(0.499)).toBe('popout');
-  });
-
-  it('makes it a ground out up to a second, and a strike after that', () => {
-    expect(pitchOutcomeFor(0.5)).toBe('groundout');
-    expect(pitchOutcomeFor(0.999)).toBe('groundout');
-    expect(pitchOutcomeFor(1)).toBe('strike');
-    expect(pitchOutcomeFor(12)).toBe('strike');
-    expect(POP_OUT_UNDER_SECONDS).toBe(0.5);
-    expect(GROUND_OUT_UNDER_SECONDS).toBe(1);
-  });
-
   it('gives the rival a single 65%, a double 25%, a triple 8% and a home run 2%', () => {
     expect(CPU_HIT_WEIGHTS).toEqual({ single: 0.65, double: 0.25, triple: 0.08, homer: 0.02 });
     expect(Object.values(CPU_HIT_WEIGHTS).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
@@ -897,28 +870,6 @@ describe('the umpire', () => {
 });
 
 describe('pitches and hits in flight', () => {
-  it('floats the pitch from the hand to the plate in an arc', () => {
-    const start = at(0.2, 2, -7);
-    const out = at(0, 0, 0);
-    expect(pitchPosition(0, out, start)).toEqual(start);
-    expect(pitchPosition(1, out, start)).toEqual(CONTACT);
-    const mid = pitchPosition(0.5, out, start);
-    // Above the straight line between the two.
-    expect(mid.y).toBeGreaterThan((start.y + CONTACT.y) / 2 + 0.5);
-    expect(mid.z).toBeCloseTo((start.z + CONTACT.z) / 2, 6);
-  });
-
-  it('starts the pitch at the release point by default and moves steadily towards the plate', () => {
-    const out = at(0, 0, 0);
-    expect(pitchPosition(0, out)).toEqual(RELEASE);
-    let last = -Infinity;
-    for (let u = 0; u <= 1; u += 0.1) {
-      const z = pitchPosition(u, out).z;
-      expect(z).toBeGreaterThan(last);
-      last = z;
-    }
-  });
-
   it('zips from where it is to where it is going', () => {
     const out = at(0, 0, 0);
     expect(dashPosition(at(0, 2, -4), CONTACT, 0, out)).toEqual(at(0, 2, -4));
@@ -1893,38 +1844,41 @@ describe('outs when we pitch', () => {
   const bases = (...on: number[]): Bases => [on.includes(1), on.includes(2), on.includes(3)];
 
   it('weights every pick so they add up to one', () => {
-    for (const list of [AIR_OUTS, LINER_FIELDERS, DOUBLE_PLAYS, GROUND_OUTS]) {
+    for (const list of [LINER_FIELDERS, DOUBLE_PLAYS, GROUND_OUTS]) {
       expect(list.reduce((n, item) => n + item.weight, 0)).toBeCloseTo(1, 9);
     }
   });
 
-  it('picks every kind of out across the random numbers', () => {
+  it('makes every kind of out when asked, across the random numbers', () => {
     const seen = new Set<OutKind>();
-    const sequence = (values: number[]) => {
+    const ask = (kind: OutKind, state: GameState, r: number, second = 0.5) => {
+      const values = [r, second, 0.5, 0.5];
       let i = 0;
-      return () => values[i++ % values.length];
+      return makeOut(kind, state, () => values[i++ % values.length]).kind;
     };
     for (let r = 0; r < 1; r += 0.01) {
-      seen.add(pickOut('popout', 0.3, bottomOf(), sequence([r, 0.5, 0.5, 0.5])).kind);
-      seen.add(pickOut('groundout', 0.9, bottomOf(), sequence([r, 0.5])).kind);
-      seen.add(pickOut('groundout', 0.6, bottomOf({ bases: bases(1) }), sequence([r, 0.5])).kind);
-      seen.add(
-        pickOut('groundout', 0.9, bottomOf({ bases: bases(1), outs: 2 }), sequence([0.1, r])).kind,
-      );
+      for (const kind of ['pop', 'foul-pop', 'fly', 'liner', 'diving'] as const) {
+        seen.add(ask(kind, bottomOf(), r));
+      }
+      seen.add(ask('ground', bottomOf(), r));
+      seen.add(ask('double-play', bottomOf({ bases: bases(1) }), r));
+      seen.add(ask('ground', bottomOf({ bases: bases(1), outs: 2 }), 0.3, r));
     }
     expect([...seen].sort()).toEqual([...ALL_OUT_KINDS].sort());
   });
 
-  it('picks a fielder who makes sense for each kind', () => {
+  it('gives each kind of out a fielder who makes sense', () => {
     for (let r = 0; r < 1; r += 0.013) {
       const rnd = () => (r += 0.37) % 1;
-      const air = pickOut('popout', 0.2, bottomOf(), rnd);
-      if (air.kind === 'pop') expect(['1B', '2B', 'SS', '3B']).toContain(air.fielder);
-      if (air.kind === 'foul-pop') expect(air.fielder).toBe('C');
-      if (air.kind === 'fly' || air.kind === 'diving')
-        expect(['LF', 'CF', 'RF']).toContain(air.fielder);
-      if (air.kind === 'liner') expect(['3B', 'SS', '2B', '1B', 'P']).toContain(air.fielder);
-      const ground = pickOut('groundout', 0.9, bottomOf(), rnd);
+      for (const kind of ['pop', 'foul-pop', 'fly', 'liner', 'diving'] as const) {
+        const air = makeOut(kind, bottomOf(), rnd);
+        expect(air.kind).toBe(kind);
+        if (kind === 'pop') expect(['1B', '2B', 'SS', '3B']).toContain(air.fielder);
+        if (kind === 'foul-pop') expect(air.fielder).toBe('C');
+        if (kind === 'fly' || kind === 'diving') expect(['LF', 'CF', 'RF']).toContain(air.fielder);
+        if (kind === 'liner') expect(['3B', 'SS', '2B', '1B', 'P']).toContain(air.fielder);
+      }
+      const ground = makeOut('ground', bottomOf(), rnd);
       expect(ground.kind).toBe('ground');
       expect(ground.chain).toBeTruthy();
       const first = ground.chain![0];
@@ -1932,21 +1886,22 @@ describe('outs when we pitch', () => {
     }
   });
 
-  it('turns a double play only with a runner on first, fewer than two outs and a quick answer', () => {
-    const quick = (state: GameState, seconds: number) => {
-      const kinds = new Set<OutKind>();
-      for (let r = 0; r < 1; r += 0.05)
-        kinds.add(pickOut('groundout', seconds, state, () => r).kind);
-      return kinds;
+  it('turns a double play only with a runner on first and fewer than two outs', () => {
+    const kinds = (kind: OutKind, state: GameState) => {
+      const seen = new Set<OutKind>();
+      for (let r = 0; r < 1; r += 0.05) seen.add(makeOut(kind, state, () => r).kind);
+      return seen;
     };
-    expect(quick(bottomOf({ bases: bases(1) }), 0.6).has('double-play')).toBe(true);
-    expect(quick(bottomOf({ bases: bases(1, 2) }), 0.74).has('double-play')).toBe(true);
-    expect(quick(bottomOf({ bases: bases(1) }), DP_UNDER_SECONDS).has('double-play')).toBe(false);
-    expect(quick(bottomOf({ bases: bases(1) }), 0.9).has('double-play')).toBe(false);
-    expect(quick(bottomOf({ bases: bases(2) }), 0.6).has('double-play')).toBe(false);
-    expect(quick(bottomOf({ bases: bases(1), outs: 2 }), 0.6).has('double-play')).toBe(false);
-    expect(quick(bottomOf({ bases: bases(1), outs: 2 }), 0.6).has('force-second')).toBe(true);
-    expect(quick(bottomOf({ bases: bases(1), outs: 1 }), 0.9).has('force-second')).toBe(false);
+    expect(kinds('double-play', bottomOf({ bases: bases(1) })).has('double-play')).toBe(true);
+    expect(kinds('double-play', bottomOf({ bases: bases(1, 2) })).has('double-play')).toBe(true);
+    // A plain ground ball never turns into one by itself.
+    expect(kinds('ground', bottomOf({ bases: bases(1) })).has('double-play')).toBe(false);
+    expect(kinds('double-play', bottomOf({ bases: bases(2) })).has('double-play')).toBe(false);
+    expect(kinds('double-play', bottomOf()).has('double-play')).toBe(false);
+    const two = bottomOf({ bases: bases(1), outs: 2 });
+    expect(kinds('double-play', two).has('double-play')).toBe(false);
+    expect(kinds('ground', two).has('force-second')).toBe(true);
+    expect(kinds('ground', bottomOf({ bases: bases(1), outs: 1 })).has('force-second')).toBe(false);
   });
 
   it('holds the runners on a pop, a foul pop, a line out and a diving catch', () => {
@@ -2777,5 +2732,305 @@ describe('manifest', () => {
     expect(manifest.title).toBe('Batter Up');
     expect(manifest.scoring).toBe('score');
     expect(manifest.tags).toEqual(['sports', '3d']);
+  });
+});
+
+// ---------- The power bar ----------
+
+describe('the power bar', () => {
+  it('is empty at the start, full after one sweep and empty after two', () => {
+    for (const sweep of [0.3, 0.5, 0.7]) {
+      expect(barPower(0, sweep)).toBe(0);
+      expect(barPower(sweep, sweep)).toBe(1);
+      expect(barPower(2 * sweep, sweep)).toBeCloseTo(0, 12);
+      expect(barPower(3 * sweep, sweep)).toBeCloseTo(1, 12);
+    }
+    expect(BAR_CURVE).toBe(2);
+  });
+
+  it('is a quarter full at the middle of the way up, and rises and falls steadily', () => {
+    expect(barPower(0.35, 0.7)).toBeCloseTo(0.25, 12);
+    expect(barPower(1.05, 0.7)).toBeCloseTo(0.25, 12);
+    let last = -1;
+    for (let t = 0; t <= 0.7; t += 0.01) {
+      const p = barPower(t, 0.7);
+      expect(p).toBeGreaterThanOrEqual(last);
+      last = p;
+    }
+    last = 1;
+    for (let t = 0.7; t <= 1.4; t += 0.01) {
+      const p = barPower(t, 0.7);
+      expect(p).toBeLessThanOrEqual(last + 1e-12);
+      last = p;
+    }
+  });
+
+  it('moves fastest at the top and slowest at the bottom', () => {
+    const sweep = 0.7;
+    const share = (from: number, to: number) => {
+      let n = 0;
+      const steps = 20000;
+      for (let i = 0; i < steps; i++) {
+        const p = barPower((i / steps) * sweep, sweep);
+        if (p >= from && p < to) n++;
+      }
+      return n / steps;
+    };
+    // The top 6% takes a few per cent of the time; the bottom 30% takes over half of it.
+    expect(share(PERFECT, 1.01)).toBeLessThan(0.035);
+    expect(share(0, LOW)).toBeGreaterThan(0.5);
+    expect(share(0, LOW)).toBeGreaterThan(share(PERFECT, 1.01) * 10);
+  });
+
+  it('opens the perfect window for about 42 ms a pass at 0.7 s and 18 ms at 0.3 s', () => {
+    const window = (sweep: number) => {
+      let n = 0;
+      const step = 0.00005;
+      for (let t = 0; t < sweep * 2; t += step) if (barPower(t, sweep) >= PERFECT) n++;
+      return n * step;
+    };
+    expect(window(BAR_QUICK) * 1000).toBeGreaterThan(40);
+    expect(window(BAR_QUICK) * 1000).toBeLessThan(45);
+    expect(window(BAR_SLOW) * 1000).toBeGreaterThan(17);
+    expect(window(BAR_SLOW) * 1000).toBeLessThan(19.5);
+  });
+
+  it('sweeps 0.7 s for an instant answer and 0.3 s for the whole clock, linearly between', () => {
+    expect(barSweep(0, 10)).toBeCloseTo(0.7, 12);
+    expect(barSweep(10, 10)).toBeCloseTo(0.3, 12);
+    expect(barSweep(5, 10)).toBeCloseTo(0.5, 12);
+    expect(barSweep(-3, 10)).toBeCloseTo(0.7, 12);
+    expect(barSweep(99, 10)).toBeCloseTo(0.3, 12);
+    expect(barSweep(4, 0)).toBeCloseTo(0.7, 12);
+  });
+
+  it('is full on pass k at sweep * (2k + 1), and finds the next pass', () => {
+    expect(passTime(0, 0.7)).toBeCloseTo(0.7, 12);
+    expect(passTime(1, 0.7)).toBeCloseTo(2.1, 12);
+    for (let k = 0; k < 5; k++) expect(barPower(passTime(k, 0.5), 0.5)).toBeCloseTo(1, 12);
+    expect(nextPass(0, 0.7)).toBe(0);
+    expect(nextPass(0.7, 0.7)).toBe(0);
+    expect(nextPass(0.71, 0.7)).toBe(1);
+    expect(nextPass(2.1, 0.7)).toBe(1);
+    expect(nextPass(2.2, 0.7)).toBe(2);
+    expect(nextPass(-1, 0.7)).toBe(0);
+  });
+
+  it('names the batting zones at 0.3, 0.8 and 0.94', () => {
+    expect(batZone(0)).toBe('weak');
+    expect(batZone(LOW - 0.001)).toBe('weak');
+    expect(batZone(LOW)).toBe('solid');
+    expect(batZone(HIGH - 0.001)).toBe('solid');
+    expect(batZone(HIGH)).toBe('strong');
+    expect(batZone(PERFECT - 0.001)).toBe('strong');
+    expect(batZone(PERFECT)).toBe('perfect');
+    expect(batZone(1)).toBe('perfect');
+  });
+
+  it('names the pitching zones at 0.3, 0.7 and 0.94', () => {
+    expect(pitchZone(0)).toBe('low');
+    expect(pitchZone(LOW - 0.001)).toBe('low');
+    expect(pitchZone(LOW)).toBe('middle');
+    expect(pitchZone(PITCH_HIGH - 0.001)).toBe('middle');
+    expect(pitchZone(PITCH_HIGH)).toBe('high');
+    expect(pitchZone(PERFECT - 0.001)).toBe('high');
+    expect(pitchZone(PERFECT)).toBe('perfect');
+  });
+
+  it('stacks the zones from the bottom to the top without a gap, and has a word for each', () => {
+    for (const kind of ['bat', 'pitch'] as const) {
+      const zones = barZones(kind);
+      expect(zones).toHaveLength(4);
+      expect(zones[0].to).toBe(1);
+      expect(zones.at(-1)!.from).toBe(0);
+      for (let i = 0; i < zones.length - 1; i++) expect(zones[i].from).toBe(zones[i + 1].to);
+      expect(zones[0].name).toBe('gold');
+    }
+    expect(barWord('bat', 1)).toBe('Perfect!');
+    expect(barWord('bat', 0.85)).toBe('Crushed it!');
+    expect(barWord('bat', 0.5)).toBe('Solid!');
+    expect(barWord('bat', 0.1)).toBe('Weak…');
+    expect(barWord('pitch', 0.97)).toBe('Perfect pitch!');
+    expect(barWord('pitch', 0.8)).toBe('Great pitch!');
+    expect(barWord('pitch', 0.5)).toBe('Strike zone!');
+    expect(barWord('pitch', 0.1)).toBe('Meatball!');
+  });
+});
+
+describe('the odds of a swing and a pitch', () => {
+  const onBases = (...on: number[]): Bases => [on.includes(1), on.includes(2), on.includes(3)];
+  const topOf = (more: Partial<GameState> = {}) => midGame(1, 'top', [0], [0], more);
+  const lcg = (seed: number) => {
+    let s = seed >>> 0;
+    return () => {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  };
+  const tally = (power: number, state: GameState, n = 4000) => {
+    const rnd = lcg(7);
+    const counts: Record<string, number> = {};
+    for (let i = 0; i < n; i++) {
+      const r = swingResult(power, state, rnd);
+      const key = r.kind === 'hit' ? r.hit : 'out';
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    return (key: string) => (counts[key] ?? 0) / n;
+  };
+
+  it('makes a perfect tap always a home run, and nothing else a home run', () => {
+    const rnd = lcg(3);
+    for (let i = 0; i < 500; i++) {
+      for (const p of [PERFECT, 0.97, 1]) {
+        expect(swingResult(p, topOf(), rnd)).toEqual({ kind: 'hit', hit: 'homer' });
+      }
+      for (const p of [0, 0.2, 0.5, 0.79, 0.8, 0.93]) {
+        const r = swingResult(p, topOf({ bases: onBases(1, 2) }), rnd);
+        expect(r.kind === 'hit' && r.hit === 'homer').toBe(false);
+      }
+    }
+  });
+
+  it('gives a strong tap mostly extra bases, a solid one mostly singles, a weak one mostly outs', () => {
+    const strong = tally(0.85, topOf());
+    expect(strong('single')).toBeCloseTo(0.1, 1);
+    expect(strong('double')).toBeCloseTo(0.55, 1);
+    expect(strong('triple')).toBeCloseTo(0.2, 1);
+    expect(strong('out')).toBeCloseTo(0.15, 1);
+    const solid = tally(0.5, topOf());
+    expect(solid('single')).toBeCloseTo(0.6, 1);
+    expect(solid('double')).toBeCloseTo(0.15, 1);
+    expect(solid('out')).toBeCloseTo(0.25, 1);
+    expect(solid('triple')).toBe(0);
+    const weak = tally(0.1, topOf());
+    expect(weak('single')).toBeCloseTo(0.25, 1);
+    expect(weak('out')).toBeCloseTo(0.75, 1);
+    expect(weak('double') + weak('triple') + weak('homer')).toBe(0);
+  });
+
+  it('keeps a weak single to grounders, bloops and choppers, and sums every table to one', () => {
+    const rnd = lcg(11);
+    for (let i = 0; i < 300; i++) {
+      const r = swingResult(0.1, topOf(), rnd);
+      if (r.kind === 'hit') {
+        expect(r.kinds).toEqual(['single-grounder', 'single-bloop', 'single-chopper']);
+      }
+    }
+    for (const p of [0.1, 0.5, 0.85, 0.97]) {
+      const t = tally(p, topOf());
+      expect(t('single') + t('double') + t('triple') + t('homer') + t('out')).toBeCloseTo(1, 9);
+    }
+  });
+
+  it('shares the zones out over one swing of the bar by their time', () => {
+    // A tap at a random moment lands in the top 6% for about 3% of the time.
+    const rnd = lcg(5);
+    let homers = 0;
+    const n = 20000;
+    for (let i = 0; i < n; i++) {
+      const p = barPower(rnd() * 0.7, 0.7);
+      const r = swingResult(p, topOf(), rnd);
+      if (r.kind === 'hit' && r.hit === 'homer') homers++;
+    }
+    expect(homers / n).toBeGreaterThan(0.02);
+    expect(homers / n).toBeLessThan(0.04);
+  });
+
+  it('turns a ground ball into a double play only with a runner on first and fewer than two out', () => {
+    const rnd = lcg(9);
+    const seen = (state: GameState, power: number) => {
+      const out = new Set<OutKind>();
+      for (let i = 0; i < 2000; i++) {
+        const r = swingResult(power, state, rnd);
+        if (r.kind === 'out') out.add(r.out);
+      }
+      return out;
+    };
+    expect(seen(topOf({ bases: onBases(1) }), 0.1).has('double-play')).toBe(true);
+    expect(seen(topOf({ bases: onBases(2) }), 0.1).has('double-play')).toBe(false);
+    expect(seen(topOf(), 0.1).has('double-play')).toBe(false);
+    expect(seen(topOf({ bases: onBases(1), outs: 2 }), 0.1).has('double-play')).toBe(false);
+    expect(seen(topOf({ bases: onBases(1) }), 0.1).has('fly')).toBe(false);
+  });
+
+  it('always gets an out from a perfect pitch, a double play when one is on', () => {
+    const rnd = lcg(13);
+    let dps = 0;
+    const n = 2000;
+    for (let i = 0; i < n; i++) {
+      const r = pitchResult(0.97, bottomOf({ bases: onBases(1) }), rnd);
+      expect(r.kind).toBe('out');
+      if (r.kind === 'out' && r.out === 'double-play') dps++;
+      const none = pitchResult(0.97, bottomOf(), rnd);
+      expect(none.kind === 'out' && ['ground', 'pop'].includes(none.out)).toBe(true);
+      const two = pitchResult(0.97, bottomOf({ bases: onBases(1), outs: 2 }), rnd);
+      expect(two.kind === 'out' && ['ground', 'pop'].includes(two.out)).toBe(true);
+    }
+    expect(dps / n).toBeCloseTo(0.7, 1);
+  });
+
+  it('makes a high pitch an easy out and a middle one always a strike', () => {
+    const rnd = lcg(17);
+    const seen = new Set<string>();
+    for (let i = 0; i < 1000; i++) {
+      expect(pitchResult(0.5, bottomOf({ bases: onBases(1) }), rnd)).toEqual({ kind: 'strike' });
+      const r = pitchResult(0.8, bottomOf(), rnd);
+      expect(r.kind).toBe('out');
+      if (r.kind === 'out') seen.add(r.out);
+    }
+    expect([...seen].sort()).toEqual(['fly', 'ground', 'pop']);
+  });
+
+  it('gives the rival a hit or a hard out about half and half off a low pitch, never a homer', () => {
+    const rnd = lcg(19);
+    let hits = 0;
+    const n = 4000;
+    const seen = new Set<string>();
+    for (let i = 0; i < n; i++) {
+      const r = pitchResult(0.1, bottomOf(), rnd);
+      expect(r.kind).not.toBe('strike');
+      if (r.kind === 'hit') {
+        hits++;
+        expect(['single', 'double']).toContain(r.hit);
+      } else if (r.kind === 'out') seen.add(r.out);
+    }
+    expect(hits / n).toBeGreaterThan(0.46);
+    expect(hits / n).toBeLessThan(0.54);
+    expect([...seen].sort()).toEqual(['diving', 'ground', 'liner']);
+  });
+});
+
+describe('running up to speed', () => {
+  it('takes a little longer than the straight run, by half the ramp', () => {
+    expect(runTime(0, 6)).toBe(0);
+    expect(runTime(30, 6)).toBeCloseTo(30 / 6 + RAMP / 2, 12);
+    // Too short to reach top speed: it speeds up the whole way.
+    const short = (6 * RAMP) / 2 / 2;
+    expect(runTime(short, 6)).toBeCloseTo(Math.sqrt((2 * short * RAMP) / 6), 12);
+    expect(runTime(short, 6)).toBeLessThan(RAMP);
+  });
+
+  it('is continuous where the ramp ends, and slower than a flying start', () => {
+    const edge = (6 * RAMP) / 2;
+    expect(runTime(edge - 1e-9, 6)).toBeCloseTo(runTime(edge + 1e-9, 6), 6);
+    for (const d of [0.5, 2, 9, 25]) expect(runTime(d, 6)).toBeGreaterThan(d / 6);
+  });
+
+  it('is undone by runDistance', () => {
+    for (const speed of [4.2, 5.4, 6.6, 9]) {
+      for (const d of [0.2, 1, 3, 8, 27]) {
+        const t = runTime(d, speed);
+        expect(runDistance(t, d, speed)).toBeCloseTo(d, 9);
+        expect(runDistance(t + 5, d, speed)).toBeCloseTo(d, 9);
+        expect(runDistance(t / 2, d, speed)).toBeLessThan(d);
+        expect(runDistance(0, d, speed)).toBe(0);
+        expect(runDistance(-1, d, speed)).toBe(0);
+      }
+    }
+  });
+
+  it('speeds up evenly, then runs at the top speed', () => {
+    expect(runDistance(RAMP / 2, 100, 6)).toBeCloseTo((6 * (RAMP / 2) ** 2) / (2 * RAMP), 12);
+    expect(runDistance(RAMP + 1, 100, 6) - runDistance(RAMP, 100, 6)).toBeCloseTo(6, 9);
   });
 });
