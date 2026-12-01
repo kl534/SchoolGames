@@ -129,6 +129,14 @@ export interface MapFrame {
 
 /** The map frame of a hole: the middle of its centre line's x range, 40 yd of room each side. */
 export function mapFrame(hole: Hole): MapFrame {
+  const known = mapFrames.get(hole);
+  if (known) return known;
+  const frame = measureFrame(hole);
+  mapFrames.set(hole, frame);
+  return frame;
+}
+const mapFrames = new WeakMap<Hole, MapFrame>();
+function measureFrame(hole: Hole): MapFrame {
   let min = Infinity;
   let max = -Infinity;
   for (const p of pathOf(hole)) {
