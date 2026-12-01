@@ -35,6 +35,11 @@ export type PuffKind = keyof typeof PUFF_COLOURS | 'none';
 export interface Ball {
   object: Group;
   /**
+   * The tracer, the puff and the splash ring, which live in the world rather than on the ball:
+   * add this to the scene beside `object` at the start, so their shaders compile with the rest.
+   */
+  world: Group;
+  /**
    * Puts the ball's centre at `p` (`p.y` is its height in the world); the shadow follows below on
    * the ground, which is `ground` yards up (below zero in a bunker). Pass the lie when the ball is
    * at rest: on the tee it sits on a peg.
@@ -180,6 +185,8 @@ export function createBall(glow = 1): Ball {
     piece.visible = false;
     return piece;
   });
+  const world = new Group();
+  world.add(...puffPieces);
   const puffVelocity = puffPieces.map(() => ({ x: 0, y: 0, z: 0 }));
   let puffAt = -1;
   let puffFrom = { x: 0, y: 0, z: 0 };
@@ -198,6 +205,7 @@ export function createBall(glow = 1): Ball {
   ring.rotation.x = -Math.PI / 2;
   ring.visible = false;
   ring.renderOrder = 5;
+  world.add(ring);
 
   const trailGeometry = new LineGeometry();
   trailGeometry.setPositions(new Float32Array(TRACER_POINTS * 3));
@@ -212,12 +220,16 @@ export function createBall(glow = 1): Ball {
   trailLine.frustumCulled = false;
   trailLine.visible = false;
   trailLine.renderOrder = 6;
+  world.add(trailLine);
   const segments = (trailGeometry.getAttribute('instanceStart') as InterleavedBufferAttribute).data;
   const trail: { x: number; y: number; z: number }[] = [];
   let landedAt = -1;
+  /** How many trail points are already in the segment buffer. */
+  let written = 0;
 
   return {
     object,
+    world,
     trail(now, p, ground = 0) {
       if (p && p.y - ground > BALL_R + AIRBORNE && landedAt < 0 && trail.length < TRACER_POINTS) {
         trail.push({ ...p });
@@ -226,14 +238,25 @@ export function createBall(glow = 1): Ball {
         trailLine.visible = false;
         return;
       }
-      if (!trailLine.parent) object.parent?.add(trailLine);
       const out = segments.array as Float32Array;
-      for (let i = 0; i < trail.length - 1; i++) {
+      // Only the segments added since the last frame are new.
+      for (let i = Math.max(written - 1, 0); i < trail.length - 1; i++) {
         const a = trail[i];
         const b = trail[i + 1];
-        out.set([a.x, a.y, a.z, b.x, b.y, b.z], i * 6);
+        const o = i * 6;
+        out[o] = a.x;
+        out[o + 1] = a.y;
+        out[o + 2] = a.z;
+        out[o + 3] = b.x;
+        out[o + 4] = b.y;
+        out[o + 5] = b.z;
       }
-      segments.needsUpdate = true;
+      if (trail.length !== written) {
+        segments.clearUpdateRanges();
+        segments.addUpdateRange(0, (trail.length - 1) * 6);
+        segments.needsUpdate = true;
+        written = trail.length;
+      }
       trailGeometry.instanceCount = trail.length - 1;
       trailLine.visible = true;
       const age = landedAt < 0 ? 0 : now - landedAt - TRACER_HOLD;
@@ -241,6 +264,7 @@ export function createBall(glow = 1): Ball {
       if (age >= TRACER_FADE) {
         trailLine.visible = false;
         trail.length = 0;
+        written = 0;
         landedAt = -1;
       }
     },
@@ -249,6 +273,7 @@ export function createBall(glow = 1): Ball {
     },
     clearTrail() {
       trail.length = 0;
+      written = 0;
       landedAt = -1;
       trailLine.visible = false;
     },
@@ -296,7 +321,6 @@ export function createBall(glow = 1): Ball {
       puffMaterial.color.setHex(PUFF_COLOURS[kind]);
       puffAt = now;
       puffFrom = { x: at.x, y: at.y ?? 0, z: at.z };
-      if (!puffPieces[0].parent) puffPieces.forEach((piece) => object.parent?.add(piece));
       puffPieces.forEach((piece, i) => {
         // Up and forward along the shot, fanned a little either side.
         const fan = ((i % 4) - 1.5) * 0.35;
@@ -342,7 +366,6 @@ export function createBall(glow = 1): Ball {
         ring.visible = false;
         return;
       }
-      if (!ring.parent) object.parent?.add(ring);
       ring.visible = t < 1.2;
       ring.position.set(at.x, 0.2, at.z);
       ring.scale.setScalar(0.5 + t * 4);

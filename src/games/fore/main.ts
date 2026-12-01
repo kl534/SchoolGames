@@ -6,6 +6,7 @@ import {
   Fog,
   HemisphereLight,
   MathUtils,
+  Matrix4,
   PCFSoftShadowMap,
   PMREMGenerator,
   Raycaster,
@@ -328,7 +329,7 @@ function run(session: GameSession): void {
   // The aids and the tracer are brighter when a tone-mapping post pass follows.
   const glow = settings.post ? 1.5 : 1;
   const ball = createBall(glow);
-  scene.add(ball.object);
+  scene.add(ball.object, ball.world);
   const guide = createGuide(glow);
   scene.add(guide.object);
   const arrow = createArrow(glow);
@@ -413,9 +414,15 @@ function run(session: GameSession): void {
   ctx.setRender(renderFrame);
   buildPost();
   // After the shared scene's own resize, so this tier's pixel ratio wins.
-  const resizeWatcher = new ResizeObserver(sizeRenderer);
+  /** The container may have a new size: the loop's `layout` reads it again. */
+  let sizeDirty = true;
+  const onResize = () => {
+    sizeDirty = true;
+    sizeRenderer();
+  };
+  const resizeWatcher = new ResizeObserver(onResize);
   resizeWatcher.observe(container);
-  window.addEventListener('orientationchange', sizeRenderer);
+  window.addEventListener('orientationchange', onResize);
 
   // Everything the loaded pictures change: the sky and what it lights, the fog, the look.
   let assetsReady = false;
@@ -511,6 +518,37 @@ function run(session: GameSession): void {
       holeScenes.set(index, built);
     }
     return built;
+  };
+  /** Every material picture under `root`, to upload ahead of its first frame. */
+  const mapsIn = (root: Object3D): Set<Texture> => {
+    const textures = new Set<Texture>();
+    root.traverse((o) => {
+      const material = (o as Mesh).material as Material | Material[] | undefined;
+      for (const m of [material ?? []].flat()) {
+        const map = (m as { map?: Texture | null }).map;
+        if (map) textures.add(map);
+      }
+    });
+    return textures;
+  };
+  /**
+   * After a step down in quality the holes are built again at the new tier as they are reached.
+   * The next one is built (and its shaders compiled, out of the scene) while the hole call shows,
+   * so the next tee does not stall on it.
+   */
+  const prebuildNext = () => {
+    const next = holeIndex + 1;
+    if (next >= HOLES.length || (holesLook === look && holeScenes.has(next))) return;
+    after(0.3, () => {
+      if (disposed || holeIndex + 1 !== next || phase !== 'holecall') return;
+      const built = sceneForHole(next);
+      built.object.removeFromParent();
+      built.object.visible = true;
+      mapsIn(built.object).forEach((t) => ctx.renderer.initTexture(t));
+      ctx.renderer.compileAsync(built.object, camera, scene).catch(() => {
+        // Compiled on its first frame instead.
+      });
+    });
   };
 
   // ---------- HUD ----------
@@ -742,6 +780,10 @@ function run(session: GameSession): void {
 
   /** Fits the view to the page; true when the size changed. */
   const layout = (force = false): boolean => {
+    // Reading the size forces the browser to lay the page out: only after a resize (see
+    // `resizeWatcher`), not every frame.
+    if (!force && !sizeDirty) return false;
+    sizeDirty = false;
     const w = container.clientWidth;
     const h = container.clientHeight;
     if (!force && w === viewW && h === viewH) return false;
@@ -1433,6 +1475,7 @@ function run(session: GameSession): void {
     const dance = hstate.holed && rel <= 0;
     if (dance) celebrate();
     else setGolf(rel >= 2 || !hstate.holed ? 'groan' : 'follow');
+    prebuildNext();
     speechOver = false;
     holdOver = false;
     sayLines([line], thisTurn, () => (speechOver = true));
@@ -1762,12 +1805,18 @@ function run(session: GameSession): void {
   // ---------- Light, depth of field and quality, once a frame ----------
   const chest = new Vector3();
   const focus = new Vector3();
+  const csmProjection = new Matrix4();
   const followLight = () => {
     // The light and its shadow box follow what the camera looks at.
     focus.set(cur.look.x, 0, cur.look.z);
     if (csm) {
+      // The cascades' split frustums only change with the camera's projection (and redoing them
+      // walks every lit material), so only then.
+      if (!csmProjection.equals(camera.projectionMatrix)) {
+        csmProjection.copy(camera.projectionMatrix);
+        csm.updateFrustums();
+      }
       csm.update();
-      csm.updateFrustums();
     } else {
       sun.position.copy(focus).addScaledVector(sunDir, 100);
       sun.target.position.copy(focus);
@@ -1887,20 +1936,21 @@ function run(session: GameSession): void {
     applyCamera();
     followLight();
     const hidden: Object3D[] = [];
+    // Everything is drawn in the warm-up frame, outside the view and the shadow box too, so the
+    // shadow pass compiles its depth shaders for every caster (else the first shot that brings a
+    // new kind of caster into the light's box stalls while one compiles).
+    const culled: Object3D[] = [];
     scene.traverse((o) => {
       if (!o.visible) {
         hidden.push(o);
         o.visible = true;
       }
-    });
-    const textures = new Set<Texture>();
-    scene.traverse((o) => {
-      const material = (o as Mesh).material as Material | Material[] | undefined;
-      for (const m of [material ?? []].flat()) {
-        const map = (m as { map?: Texture | null }).map;
-        if (map) textures.add(map);
+      if (o.frustumCulled) {
+        culled.push(o);
+        o.frustumCulled = false;
       }
     });
+    const textures = mapsIn(scene);
     try {
       await ctx.renderer.compileAsync(scene, camera);
     } catch {
@@ -1913,6 +1963,7 @@ function run(session: GameSession): void {
     if (post) post.render(frameDelta);
     else ctx.renderer.render(scene, camera);
     hidden.forEach((o) => (o.visible = false));
+    culled.forEach((o) => (o.frustumCulled = true));
     backdrop.warm(arrow.group, camera);
     loading.progress(1);
     await nextFrame();
@@ -1946,7 +1997,7 @@ function run(session: GameSession): void {
     blades.dispose();
     sky?.dispose();
     resizeWatcher.disconnect();
-    window.removeEventListener('orientationchange', sizeRenderer);
+    window.removeEventListener('orientationchange', onResize);
     post?.dispose();
     csm?.remove();
     restoreLights();
