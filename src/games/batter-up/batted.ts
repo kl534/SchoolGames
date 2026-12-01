@@ -31,6 +31,11 @@ export interface BattedBall {
   overWall: boolean;
   /** Seconds the ball is still in the air (for fireworks and runners holding up). */
   airTime: number;
+  /**
+   * It kicks off the wall here and gets away from the fielder: he runs for this spot first, then
+   * has to turn and chase it.
+   */
+  kick?: { t: number; p: Vec };
 }
 
 /**
@@ -90,11 +95,11 @@ export const BATTED_SLOWER: Record<BattedKind, number> = {
   'single-grounder': 1.6,
   'single-bloop': 1.25,
   'single-chopper': 1.25,
-  'double-gap': 1.25,
-  'double-line': 1.25,
-  'double-wall': 1.25,
-  'triple-corner': 1.25,
-  'triple-gap': 1.25,
+  'double-gap': 1,
+  'double-line': 1,
+  'double-wall': 1,
+  'triple-corner': 1,
+  'triple-gap': 1,
   'homer-liner': 1.1,
   'homer-moonshot': 1.1,
   'homer-scraper': 1.1,
@@ -120,6 +125,8 @@ function build(
     /** The index of the waypoint where the ball first touches something. */
     touchAt: number;
     overWall?: boolean;
+    /** The index of the waypoint where it kicks away from the fielder. */
+    kickAt?: number;
   },
 ): BattedBall {
   const slower = BATTED_SLOWER[kind];
@@ -170,6 +177,10 @@ function build(
     firstTouch: { t: touch.t, p: { ...touch.p }, what: options.touch },
     overWall: options.overWall ?? false,
     airTime: touch.t,
+    kick:
+      options.kickAt === undefined
+        ? undefined
+        : { t: ways[options.kickAt].t, p: { ...ways[options.kickAt].p } },
   };
 }
 
@@ -246,13 +257,13 @@ export function planBatted(kind: BattedKind, rolls: Rolls, fielderAt?: Vec): Bat
   switch (kind) {
     case 'single-liner': {
       const theta = s * deg(mix([0, 30], a));
-      const r = mix([18, 22], b);
+      const r = mix([19, 23], b);
       const bounce = ground(theta, r);
       const from = bounce;
       const end = toward(theta, r + 5);
       return build(
         kind,
-        [{ p: bounce, t: 0.75, lift: mix([1.2, 2.2], b) }, ...hops(from, end, 0.75, 1.85, 0.5, 2)],
+        [{ p: bounce, t: 1, lift: mix([0.8, 1.8], b) }, ...hops(from, end, 1, 2.2, 0.5, 2)],
         { touch: 'ground', touchAt: 0 },
       );
     }
@@ -270,7 +281,13 @@ export function planBatted(kind: BattedKind, rolls: Rolls, fielderAt?: Vec): Bat
       ];
       return build(
         kind,
-        pts.map(([r, t, lift, ease]) => ({ p: ground(theta, r), t, lift, ease: ease === 1 })),
+        pts.map(([r, t, lift, ease]) => ({
+          p: ground(theta, r),
+          // Some are hit harder than others.
+          t: t * mix([1, 1.3], b),
+          lift,
+          ease: ease === 1,
+        })),
         { touch: 'ground', touchAt: 0 },
       );
     }
@@ -289,38 +306,58 @@ export function planBatted(kind: BattedKind, rolls: Rolls, fielderAt?: Vec): Bat
     }
     case 'single-chopper': {
       const theta = deg(side < 0.35 ? -35 : side < 0.6 ? -15 : side < 0.75 ? 0 : 15);
-      const down = mix([9, 11], b);
-      const rest = side >= 0.6 && side < 0.75 ? 13 : down + 3;
+      const middle = side >= 0.6 && side < 0.75;
+      const down = middle ? mix([11.8, 12.6], b) : mix([9, 11], b);
+      const rest = middle ? 13.5 : down + 3;
       return build(
         kind,
         [
           { p: ground(theta, 1.5), t: 0.1, lift: 0.3 },
-          { p: ground(theta, down), t: 0.8, lift: mix([4.5, 5], a) },
-          ...hops(ground(theta, down), toward(theta, rest), 0.8, 1.3, 0.6, 2),
+          // A high chop: by the time it comes down he is nearly there.
+          { p: ground(theta, down), t: 1.2, lift: mix([6, 6.8], a) },
+          ...hops(ground(theta, down), toward(theta, rest), 1.2, 1.7, 0.6, 2),
         ],
         { touch: 'ground', touchAt: 0 },
       );
     }
     case 'double-gap': {
-      const theta = s * deg(mix([15, 24], a));
-      const land = ground(theta, mix([30, 32], b));
-      const restTheta = theta * 1.12;
-      const rest = ground(restTheta, wallRadius(restTheta) - 1.2);
+      // Hit hard between two outfielders and on to the wall: they can only chase it.
+      const theta = s * deg(mix([15, 19], a));
+      const land = ground(theta, mix([28, 30], b));
+      // It kicks off the wall towards the middle, some a little and some a long way.
+      const kicks = (side * 2) % 1;
+      const restTheta = theta - s * deg(mix([0, 8], kicks));
+      const rest = ground(restTheta, wallRadius(restTheta) - 2.6);
       return build(
         kind,
-        [{ p: land, t: 1.5, lift: mix([6, 8], b) }, ...hops(land, rest, 1.5, 2.9, 0.6, 2)],
-        { touch: 'ground', touchAt: 0 },
+        [
+          { p: land, t: 1.15, lift: mix([3.4, 4.2], b) },
+          { p: ground(theta, wallRadius(theta) - 0.6), t: 1.75, lift: 0.8 },
+          { p: rest, t: mix([2.5, 3.1], kicks), lift: 0.4, ease: true },
+        ],
+        { touch: 'ground', touchAt: 0, kickAt: 1 },
       );
     }
     case 'double-line': {
+      // Past the fielder into the corner, where it rattles out along the wall.
       const theta = s * deg(mix([38, 42], a));
-      const land = ground(theta, mix([26, 29], b));
-      const restTheta = s * deg(43);
-      const rest = ground(restTheta, wallRadius(restTheta) - 1);
+      const land = ground(theta, mix([18, 21], b));
+      const corner = s * deg(43);
+      const kicks = (side * 2) % 1;
+      const restTheta = s * deg(mix([32, 39], 1 - kicks));
       return build(
         kind,
-        [{ p: land, t: 1.3, lift: mix([4, 5.5], b) }, ...hops(land, rest, 1.3, 2.6, 0.6, 2)],
-        { touch: 'ground', touchAt: 0 },
+        [
+          { p: land, t: 0.85, lift: mix([1.6, 2.2], b) },
+          { p: ground(corner, wallRadius(corner) - 0.6), t: 1.65, lift: 0.5 },
+          {
+            p: ground(restTheta, wallRadius(restTheta) - 1.6),
+            t: mix([2.35, 2.9], kicks),
+            lift: 0.3,
+            ease: true,
+          },
+        ],
+        { touch: 'ground', touchAt: 0, kickAt: 1 },
       );
     }
     case 'double-wall': {
@@ -332,38 +369,43 @@ export function planBatted(kind: BattedKind, rolls: Rolls, fielderAt?: Vec): Bat
       return build(
         kind,
         [
-          { p: hit, t: 1.7, lift: 3.5 },
-          { p: back, t: 2.3, lift: 1.2 },
-          { p: rest, t: 2.7, lift: 0.15, ease: true },
+          { p: hit, t: 2.1, lift: 3.5 },
+          { p: back, t: 2.7, lift: 1.2 },
+          { p: rest, t: 3.1, lift: 0.15, ease: true },
         ],
         { touch: 'wall', touchAt: 0 },
       );
     }
     case 'triple-corner': {
-      // Mostly to the right, as that is where the long way round is.
-      const ts = side < 0.4 ? -1 : 1;
-      const theta = ts * deg(mix([36, 41], a));
-      const land = ground(theta, mix([30, 31.5], b));
-      const corner = ts * deg(43);
-      const rattle = ts * deg(44);
+      // Always the right field corner, as that is where the long way round to third is: it hits
+      // the corner and kicks away along the wall from the right fielder.
+      const theta = deg(mix([38, 41], a));
+      const land = ground(theta, mix([20, 22], b));
+      const corner = deg(43);
+      const restTheta = deg(mix([25, 29], side));
       return build(
         kind,
         [
-          { p: land, t: 1.9, lift: mix([9, 11], b) },
-          { p: ground(corner, wallRadius(corner) - 0.8), t: 2.7, lift: 0.6 },
-          { p: ground(rattle, wallRadius(rattle) - 0.8), t: 3.2, lift: 0.3, ease: true },
+          { p: land, t: 0.95, lift: mix([2, 2.6], b) },
+          { p: ground(corner, wallRadius(corner) - 0.6), t: 1.8, lift: 0.6 },
+          { p: ground(restTheta, wallRadius(restTheta) - 1.4), t: 3.4, lift: 0.3, ease: true },
         ],
-        { touch: 'ground', touchAt: 0 },
+        { touch: 'ground', touchAt: 0, kickAt: 1 },
       );
     }
     case 'triple-gap': {
-      const theta = s * deg(mix([4, 14], a));
-      const land = ground(theta, mix([36, 38], b));
-      const rest = ground(theta, wallRadius(theta) - 1);
+      // To the deepest part of the park, where it kicks off the wall behind the centre fielder.
+      const theta = s * deg(mix([10, 15], a));
+      const land = ground(theta, mix([31, 33], b));
+      const restTheta = -s * deg(mix([0, 4], b));
       return build(
         kind,
-        [{ p: land, t: 2.1, lift: mix([11, 12], b) }, ...hops(land, rest, 2.1, 3.1, 0.6, 2)],
-        { touch: 'ground', touchAt: 0 },
+        [
+          { p: land, t: 1.5, lift: mix([6, 7], b) },
+          { p: ground(theta, wallRadius(theta) - 0.6), t: 2.1, lift: 0.6 },
+          { p: ground(restTheta, wallRadius(restTheta) - 2.5), t: 3.15, lift: 0.3, ease: true },
+        ],
+        { touch: 'ground', touchAt: 0, kickAt: 1 },
       );
     }
     case 'homer-liner':

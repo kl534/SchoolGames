@@ -52,6 +52,7 @@ import {
   assignDefense,
   fieldingSpots,
   leadSpot,
+  throwSpot,
   pickFielder,
   POSITIONS,
 } from '../src/games/batter-up/defense';
@@ -63,6 +64,9 @@ import {
   roundRoute,
   roundRouteInfo,
   type PlayInput,
+  SAFE_MARGIN,
+  throwArrival,
+  type PlayScript,
 } from '../src/games/batter-up/choreo';
 import { BATTED_SLOWER, isFair, planBatted, type BattedBall } from '../src/games/batter-up/batted';
 import {
@@ -2198,7 +2202,9 @@ describe('batted ball paths', () => {
           );
           expect(Math.hypot(out.x, out.z)).toBeLessThanOrEqual(wallRadius(fieldAngle(out)) + 1e-6);
         }
-        expect(Math.hypot(ball.rest.x, ball.rest.z)).toBeLessThan(wallRadius(ball.theta));
+        expect(Math.hypot(ball.rest.x, ball.rest.z)).toBeLessThan(
+          wallRadius(fieldAngle(ball.rest)),
+        );
       }
     }
   });
@@ -2274,8 +2280,8 @@ describe('batted ball paths', () => {
   it('puts the kinds of single where the design says', () => {
     for (const rolls of rollSets) {
       const liner = planBatted('single-liner', rolls);
-      expect(Math.hypot(liner.firstTouch.p.x, liner.firstTouch.p.z)).toBeGreaterThan(17.9);
-      expect(Math.hypot(liner.firstTouch.p.x, liner.firstTouch.p.z)).toBeLessThan(22.1);
+      expect(Math.hypot(liner.firstTouch.p.x, liner.firstTouch.p.z)).toBeGreaterThan(18.9);
+      expect(Math.hypot(liner.firstTouch.p.x, liner.firstTouch.p.z)).toBeLessThan(23.1);
       const bloop = planBatted('single-bloop', rolls);
       expect(bloop.firstTouch.t).toBeCloseTo(1.35 * BATTED_SLOWER['single-bloop'], 6);
       const chopper = planBatted('single-chopper', rolls);
@@ -3341,7 +3347,7 @@ describe('sending runners on a hit', () => {
     let n = seed * 7919 + 13;
     return () => (n = (n * 1664525 + 1013904223) % 4294967296) / 4294967296;
   };
-  const leads = [null, BASE_SPOTS[1], BASE_SPOTS[2], BASE_SPOTS[3]];
+  const leads = [null, leadSpot(1), leadSpot(2), leadSpot(3)];
   const hitBall = (kind: HitKind, seed: number) => {
     const next = seeded(seed);
     return planBatted(kind, { side: next(), a: next(), b: next() });
@@ -3560,23 +3566,23 @@ describe('who takes the extra base over many real hits', () => {
   const share = (list: { margin: number }[], test: (m: number) => boolean) =>
     list.filter((c) => test(c.margin)).length / list.length;
 
-  it('has singles mostly safe or tried, and a few held, from where the ball goes', () => {
+  it('has singles safe, tried and held, from where the ball goes', () => {
     const list = chances('single', runs(6000, 1500));
-    expect(share(list, (m) => m >= SEND_SAFE)).toBeGreaterThan(0.4);
+    expect(share(list, (m) => m >= SEND_SAFE)).toBeGreaterThan(0.3);
     expect(share(list, (m) => m >= SEND_SAFE)).toBeLessThan(0.6);
     const tries = share(list, (m) => m < SEND_SAFE && m >= SEND_TRY);
     expect(tries).toBeGreaterThan(0.25);
-    expect(tries).toBeLessThan(0.4);
-    expect(share(list, (m) => m < SEND_TRY)).toBeGreaterThan(0.03);
+    expect(tries).toBeLessThan(0.5);
+    expect(share(list, (m) => m < SEND_TRY)).toBeGreaterThan(0.1);
   });
 
-  it('has doubles safe, tried and held each at least a tenth of the time', () => {
+  it('mostly holds the runner from first at third on a double, and sends some home', () => {
     const list = chances('double', runs(6000, 1500));
-    expect(share(list, (m) => m >= SEND_SAFE)).toBeGreaterThan(0.1);
-    expect(share(list, (m) => m < SEND_TRY)).toBeGreaterThan(0.1);
+    expect(share(list, (m) => m >= SEND_SAFE)).toBeGreaterThan(0.02);
+    expect(share(list, (m) => m < SEND_TRY)).toBeGreaterThan(0.5);
     const tries = share(list, (m) => m < SEND_SAFE && m >= SEND_TRY);
-    expect(tries).toBeGreaterThan(0.3);
-    expect(tries).toBeLessThan(0.6);
+    expect(tries).toBeGreaterThan(0.1);
+    expect(tries).toBeLessThan(0.4);
   });
 
   it('throws out about one in eight of the tries that are taken, and the runner from second can be one', () => {
@@ -3917,6 +3923,189 @@ describe('what every fielder does on an out', () => {
   });
 });
 
+describe('close plays at the base', () => {
+  const seeded = (seed: number) => {
+    let n = seed * 7919 + 13;
+    return () => (n = (n * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  };
+  /** Real hits, with the runners, leads and positions of the game. */
+  const hits = (kind: HitKind, mask: number, seed: number) => {
+    const next = seeded(seed);
+    for (let i = 0; i < 5; i++) next();
+    const ball = planBatted(kind, { side: next(), a: next(), b: next() });
+    const bases: Bases = [Boolean(mask & 1), Boolean(mask & 2), Boolean(mask & 4)];
+    const spots = fieldingSpots(bases, 1);
+    const leads = [
+      { x: 0.9, y: 0, z: 0.2 },
+      ...([1, 2, 3] as const).map((b) => (bases[b - 1] ? leadSpot(b) : null)),
+    ];
+    const send = sendRunners(bases, kind, ball, spots, leads, next);
+    const state = midGame(1, 'top', [0], [], { bases, outs: 1 });
+    const out = applyHit(state, hitOfKind(kind), { kind, zone: ball.zone, send });
+    const input: PlayInput = {
+      ball,
+      moves: out.moves,
+      retired: out.retired,
+      thrownOut: send.thrownOut,
+      bases,
+      outs: 1,
+      call: kind,
+      spots,
+      leads,
+      runs: out.runs,
+    };
+    return { input, script: planPlay(input), ball };
+  };
+  const throwTo = (script: PlayScript, base: number) =>
+    script.legs.find(
+      (l) => l.kind === 'throw' && l.to.x === throwSpot(base).x && l.to.z === throwSpot(base).z,
+    );
+
+  it('is a close throw to third, and safe, on every triple', () => {
+    for (const kind of ['triple-corner', 'triple-gap'] as const) {
+      for (let seed = 0; seed < runs(60, 12); seed++) {
+        for (let mask = 0; mask < 8; mask++) {
+          const { script } = hits(kind, mask, seed);
+          const batter = script.runners.find((r) => r.from === 0)!;
+          const leg = throwTo(script, 3)!;
+          expect(leg, `${kind} ${seed} ${mask}`).toBeDefined();
+          expect(leg.end - batter.arriveAt).toBeGreaterThan(0.1);
+          expect(leg.end - batter.arriveAt).toBeLessThan(0.7);
+          expect(batter.finish).toBe('slide');
+          // He is past second well before the ball is even back in the infield.
+          const second = batter.touches.find((t) => t.base === 2)!.at;
+          const relay = script.legs.find((l) => l.kind === 'throw')!;
+          expect(relay.end).toBeGreaterThan(second);
+        }
+      }
+    }
+  });
+
+  it('hits every triple to the right field corner or the deepest part of the park', () => {
+    for (let seed = 0; seed < 20; seed++) {
+      expect(hits('triple-corner', 0, seed).ball.zone).toBe('RL');
+      expect(hits('triple-corner', 0, seed).script.fielder).toBe('RF');
+      const gap = hits('triple-gap', 0, seed);
+      expect(Math.hypot(gap.ball.kick!.p.x, gap.ball.kick!.p.z)).toBeGreaterThan(37);
+    }
+  });
+
+  it('is nearly always a close throw to a base on a double, and never one that beats a runner', () => {
+    let close = 0;
+    let all = 0;
+    for (const kind of ['double-gap', 'double-line', 'double-wall'] as const) {
+      for (let seed = 0; seed < runs(60, 12); seed++) {
+        for (let mask = 0; mask < 8; mask++) {
+          const { script } = hits(kind, mask, seed);
+          all++;
+          if (script.runners.some((r) => r.slides || (r.finish === 'out' && r.from > 0))) close++;
+        }
+      }
+    }
+    expect(close / all).toBeGreaterThan(0.85);
+  });
+
+  it('never gives up on a runner: no throw to the pitcher while one runs, none who could be beaten', () => {
+    for (const kind of ALL_HIT_KINDS.filter((k) => hitOfKind(k) !== 'homer')) {
+      for (let seed = 0; seed < runs(60, 12); seed++) {
+        for (let mask = 0; mask < 8; mask++) {
+          const { input, script } = hits(kind, mask, seed);
+          const bad = checkScript(script, input).filter((x) => /pitcher while|could have/.test(x));
+          expect(bad, `${kind} ${seed} ${mask}`).toEqual([]);
+          const pick = pickFielder(kind, input.ball, input.spots);
+          for (const r of script.runners) {
+            const to = input.moves.find((m) => m.from === r.from)?.to;
+            if (to === undefined || r.finish === 'out') continue;
+            // A chopper is thrown to first, an outfielder's ball to second or further.
+            if (to === 1 && kind !== 'single-chopper') continue;
+            const soonest = throwArrival(kind, pick.fielder, pick.t, pick.p, to);
+            expect(soonest - r.arriveAt, `${kind} ${seed} ${mask} ${to}`).toBeGreaterThan(-0.36);
+          }
+        }
+      }
+    }
+  });
+
+  it('catches a script that throws to the pitcher too early', () => {
+    const { input, script } = hits('single-grounder', 0, 3);
+    const leg = script.legs.find((l) => l.kind === 'throw' && l.to_ === 'P')!;
+    expect(leg).toBeDefined();
+    leg.start = 1;
+    expect(checkScript(script, input).join()).toContain('to the pitcher while');
+  });
+
+  it('sends a tagging runner only when the throw is close: the fielder never holds the ball', () => {
+    let tags = 0;
+    for (let seed = 0; seed < runs(400, 80); seed++) {
+      for (let mask = 2; mask < 8; mask++) {
+        const next = seeded(seed * 8 + mask);
+        const bases: Bases = [Boolean(mask & 1), Boolean(mask & 2), Boolean(mask & 4)];
+        const state = midGame(1, 'bottom', [0], [0], { outs: 0, bases });
+        const spots = fieldingSpots(bases, 0);
+        const picked = makeOut('fly', state, next);
+        const roll = { side: next(), a: next(), b: next() };
+        const ball = planBatted('fly', roll, spots[picked.fielder]);
+        const depth = Math.hypot(ball.rest.x, ball.rest.z);
+        const call: OutCall = { ...picked, zone: ball.zone, depth };
+        const result = applyOut(state, call, next);
+        if (!result.moves.length) continue;
+        tags++;
+        const leads = [null, ...([1, 2, 3] as const).map((b) => leadSpot(b))];
+        const script = planPlay({
+          ball,
+          moves: result.moves,
+          retired: result.retired,
+          bases,
+          outs: 0,
+          call,
+          spots,
+          leads,
+          runs: result.runs,
+        });
+        const leg = script.legs.find((l) => l.kind === 'throw')!;
+        expect(leg.start - ball.end).toBeLessThan(1);
+      }
+    }
+    expect(tags).toBeGreaterThan(20);
+  });
+
+  it('throws on to first after a force at second, and the batter just beats it', () => {
+    let on = 0;
+    for (let seed = 0; seed < runs(200, 60); seed++) {
+      const next = seeded(seed);
+      const bases: Bases = [true, false, false];
+      const state = midGame(1, 'bottom', [0], [0], { outs: 0, bases });
+      const picked = makeOut('ground', state, next, '6-4');
+      if (picked.kind !== 'force-second') continue;
+      const spots = fieldingSpots(bases, 0);
+      const roll = { side: next(), a: next(), b: next() };
+      const ball = planBatted(picked.kind, roll, spots[picked.fielder]);
+      const call: OutCall = { ...picked, zone: ball.zone, depth: 14 };
+      const result = applyOut(state, call, next);
+      const input: PlayInput = {
+        ball,
+        moves: result.moves,
+        retired: result.retired,
+        bases,
+        outs: 0,
+        call,
+        spots,
+        leads: [null, leadSpot(1), null, null],
+        runs: result.runs,
+      };
+      const script = planPlay(input);
+      expect(checkScript(script, input)).toEqual([]);
+      const leg = throwTo(script, 1);
+      if (!leg) continue;
+      on++;
+      const batter = script.runners.find((r) => r.from === 0)!;
+      expect(leg.end - batter.arriveAt).toBeGreaterThanOrEqual(SAFE_MARGIN - 1e-6);
+      expect(leg.end - batter.arriveAt).toBeLessThan(0.65);
+    }
+    expect(on).toBeGreaterThan(5);
+  });
+});
+
 describe('the call of a runner thrown out', () => {
   it('is only shown, never spoken, while the green answer is being read after a miss', () => {
     const r = thrownLineStep(newThrownLine(), { type: 'out', base: 3, waitsForTap: true });
@@ -3984,7 +4173,7 @@ describe('infielders the ball goes past', () => {
       outs: 0,
       call: kind,
       spots: POSITION_SPOTS,
-      leads: [null, BASE_SPOTS[1], BASE_SPOTS[2], BASE_SPOTS[3]],
+      leads: [null, leadSpot(1), leadSpot(2), leadSpot(3)],
       runs: adv.runs,
     };
     return { ball, input, script: planPlay(input) };

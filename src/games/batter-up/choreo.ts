@@ -25,6 +25,7 @@ import {
   arcPosition,
   fieldAngle,
   MOUND_HEIGHT,
+  LEAD_SPEED,
   RUN_SPEED,
   TROT_SPEED,
   wallRadius,
@@ -52,7 +53,7 @@ export const BATTER_START = 0.25;
 /** Runners leave at contact on ground balls. */
 export const RUNNER_START = 0.05;
 /** Overhand throws, in units per second. */
-export const THROW_SPEED_OF = 24;
+export const THROW_SPEED_OF = 19;
 export const THROW_SPEED_IF = 28;
 /** An underhand flip, for throws of 6 units or less. */
 export const FLIP_SPEED = 11;
@@ -64,6 +65,18 @@ export const throwLift = (d: number) => Math.min(0.3 + 0.03 * d, 2.2);
 export const RELEASE_OF = 0.38;
 export const RELEASE_IF = 0.22;
 export const RELEASE_FLIP = 0.12;
+/** An outfielder comes up with a hit and gets his feet under him before his crow hop. */
+export const GATHER = 0.4;
+/** The same for a ball run down at the wall, with his back to the infield. */
+export const GATHER_WALL = 0.35;
+/** The same under a fly ball he catches and throws. */
+export const GATHER_FLY = 0.2;
+export const gatherFor = (kind: HitKind): number =>
+  kind === 'single-chopper' ? 0 : hitOfKind(kind) === 'single' ? GATHER : GATHER_WALL;
+/** The most a fielder is made to take beyond that, so a runner who is safe is seen to be. */
+export const MOST_DELAY = 0.35;
+/** The most he hurries it, to make a play closer. */
+const MOST_HURRY = 0.2;
 /** A relay man catches, turns and throws. */
 export const RELAY_TRANSFER = 0.18;
 /** At second on a double play: catch, step across the bag, throw. */
@@ -343,6 +356,28 @@ function throwTiming(
     : { style: 'overhand', speed: THROW_SPEED_IF, release: RELEASE_IF };
 }
 
+/**
+ * When a hit picked up at `tp` gets to `base` with nobody dawdling: the fielder gathers it and
+ * throws, through a relay man on a double or a triple. The runners are sent by this, and the play
+ * is acted out to it.
+ */
+export function throwArrival(
+  kind: HitKind,
+  fielder: Position,
+  tp: number,
+  pickup: Vec,
+  base: number,
+): number {
+  const total = dist(pickup, throwSpot(base));
+  const t = tp + gatherFor(kind);
+  if (!isOutfielder(fielder)) return t + RELEASE_IF + total / THROW_SPEED_IF;
+  if (hitOfKind(kind) === 'single') return t + RELEASE_OF + total / THROW_SPEED_OF;
+  const first = Math.min(0.45 * dist(pickup, baseSpot(base)), 14);
+  return (
+    t + RELEASE_OF + first / THROW_SPEED_OF + RELAY_TRANSFER + (total - first) / THROW_SPEED_IF
+  );
+}
+
 interface RunnerBuild {
   move: Move;
   start: Vec;
@@ -465,7 +500,7 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
       if (!batter && kind === 'single-bloop') {
         const first = baseSpot(move.from + 1);
         hold = {
-          p: at((start.x + first.x) / 2, (start.z + first.z) / 2),
+          p: at(start.x + (first.x - start.x) * 0.62, start.z + (first.z - start.z) * 0.62),
           until: ball.firstTouch.t + 0.1,
         };
       }
@@ -473,7 +508,7 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
         move,
         start,
         leaveAt: batter ? batterTiming.start : RUNNER_START,
-        speed: batter ? batterTiming.speed : homer ? TROT_SPEED : RUN_SPEED,
+        speed: batter ? batterTiming.speed : homer ? TROT_SPEED : LEAD_SPEED,
         hold,
         tail: move.to >= 4 ? 'none' : (tails.get(move.from) ?? 'turn'),
       });
@@ -538,19 +573,31 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
   const chopper = kind === 'single-chopper';
   const pick = pickFielder(kind, ball, spots);
   const F = pick.fielder;
-  const tp = Math.max(pick.t, run(F, pick.p));
+  if (pick.chase) {
+    // Off the wall and away from him: he runs to where it hits, then turns after it.
+    run(F, pick.chase.p);
+    agent[F] = { pos: pick.chase.pos, t: Math.min(agent[F].t, pick.chase.until) };
+  }
+  const tp = Math.max(pick.t, run(F, pick.p, pick.chase?.until));
   const pickup = at(pick.p.x, pick.p.z);
 
   // ---------- Where the throw goes ----------
-  const leadDest = Math.max(...moves.map((m) => m.to));
+  // To the base furthest round where the throw makes it close, else where it is close enough to
+  // try; if there is none, ahead of the batter. (A runner the throw would beat was not sent.) A
+  // triple is always a throw to third: that is the play everybody is watching.
+  const early = buildRunners({ start: BATTER_START, speed: RUN_SPEED }, new Map());
+  const closeAt = (within: number) =>
+    (hit === 'triple' ? [3] : [4, 3, 2]).find((b) => {
+      const going = early.filter((r) => moves.some((m) => m.from === r.from && m.to === b));
+      if (!going.length || chopper) return false;
+      const margin =
+        throwArrival(kind, F, tp, pickup, b) - Math.max(...going.map((r) => r.arriveAt));
+      return margin >= SAFE_MARGIN - MOST_DELAY && margin <= within;
+    });
+  const close = closeAt(SAFE_MARGIN + MOST_HURRY) ?? closeAt(SLIDE_IF_WITHIN + MOST_HURRY);
+  const batterTo = moves.find((m) => m.from === 0)?.to ?? 1;
   const thrownOut = input.thrownOut;
-  const target = thrownOut
-    ? thrownOut.base
-    : chopper
-      ? 1
-      : leadDest >= 4
-        ? 4
-        : Math.max(leadDest, 2);
+  const target = thrownOut ? thrownOut.base : chopper ? 1 : (close ?? Math.max(batterTo, 2));
   const through0 = true;
   const base = (opts: { through: boolean }) =>
     assignDefense({
@@ -572,7 +619,13 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
     });
   const relayMan = holder('relay');
   const cutoffMan = holder('cutoff');
-  const baseman = holder('cover', target);
+  // The trailing middle infielder who ends up on the bag covers it too.
+  const baseman =
+    holder('cover', target) ??
+    POSITIONS.find((p) => {
+      const a = assigned[p];
+      return a.role === 'trail' && dist(a.at, coverSpot(target)) < 0.1;
+    });
   const spotOf = (p: Position, a: Assignment): Vec => ('at' in a && a.at ? a.at : spots[p]);
 
   // The cover men, relay and the rest are on their way at the first moment; when each is ready.
@@ -623,7 +676,7 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
     relaySkipLob?: boolean;
   }): { hops: Hop[]; arriveTarget: number | null; holder: Position; holdFrom: number } => {
     const hops: Hop[] = [];
-    const t = tp;
+    const t = tp + gatherFor(kind);
     const throwFrom = (
       by: Position,
       from: Vec,
@@ -683,7 +736,8 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
       return { hops, arriveTarget: hop2.end, holder: baseman, holdFrom: hop2.end };
     }
     // Cut: the cutoff man holds the ball, looks the runners back, and lobs it to the pitcher.
-    const hold = caught + 0.3;
+    // He keeps it until nobody is running any more.
+    const hold = Math.max(caught + 0.3, ...runners.map((r) => r.arriveAt + 0.1));
     const pitcherSpot = at(spotFor('P').x, spotFor('P').z, MOUND_HEIGHT + 1.0);
     const lobDistance = dist(firstSpot, pitcherSpot);
     const lob = lobDistance > 12 ? undefined : ('lob' as const);
@@ -752,6 +806,7 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
   } else if (thrownOut) {
     // The ball goes straight for the base he is running to, and gets there first.
     through = true;
+    delayF = -Math.min(MOST_HURRY, gatherFor(kind));
     plan = chain({ through, delayF, delayR });
     // The runners who got there first are safe: the throw is not in before them.
     for (let i = 0; i < 5 && arrivals(runners).length; i++) {
@@ -768,17 +823,22 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
     let m = (plan.arriveTarget ?? Infinity) - lastRunner();
     if (m < SAFE_MARGIN) {
       const need = SAFE_MARGIN - m;
-      delayF = Math.min(need, 0.5);
+      delayF = Math.min(need, MOST_DELAY);
       plan = chain({ through, delayF, delayR });
       m = (plan.arriveTarget ?? Infinity) - lastRunner();
       if (m < SAFE_MARGIN - 1e-6 && relayMan) {
-        delayR = Math.min(SAFE_MARGIN - m, 0.5);
+        delayR = Math.min(SAFE_MARGIN - m, MOST_DELAY - delayF);
         plan = chain({ through, delayF, delayR });
         m = (plan.arriveTarget ?? Infinity) - lastRunner();
       }
       if (m < SAFE_MARGIN - 1e-6) through = false;
     }
-    if (through && m > SLIDE_IF_WITHIN) through = false;
+    if (through && m > SLIDE_IF_WITHIN + MOST_HURRY) through = false;
+    if (through && m > SAFE_MARGIN) {
+      // He hurries it, to make it closer.
+      delayF -= Math.min(m - SAFE_MARGIN, MOST_HURRY);
+      plan = chain({ through, delayF, delayR });
+    }
     if (!through) {
       delayF = 0;
       delayR = 0;
@@ -811,6 +871,7 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
   } else if (ball.firstTouch.what === 'ground' && ball.firstTouch.t < tp) {
     events.push({ at: ball.firstTouch.t, type: 'land', p: ball.firstTouch.p });
   }
+  if (ball.kick) events.push({ at: ball.kick.t, type: 'wall', p: ball.kick.p });
 
   legs.push({ kind: 'batted', start: 0, end: tp, ball });
   let cursor = tp;
@@ -1201,11 +1262,14 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
     tp: number,
     pickup: Vec,
     look: number,
+    onTo?: { by: Position; batterFast: number; batterUsual: number },
   ): {
     outAt: number[];
     end: number;
     lastThrow: number;
     threw: Partial<Record<Position, number>>;
+    /** When the batter, safe, just beats the throw on to first. */
+    batterBeats?: number;
   } => {
     const steps = play.steps;
     // Receivers go to their bags (the fielder, if he is one, goes after his throw).
@@ -1288,8 +1352,45 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
       heldBefore = true;
     });
 
+    // The out is made with the batter still on his way: the throw goes on to first, where he
+    // just beats it. One that could not be close, or that he would not beat, is not thrown.
+    let batterBeats: number | undefined;
+    if (onTo && onTo.by !== holder) {
+      const target = throwSpot(1);
+      const d = dist(holdSpot, target);
+      const timing = throwTiming(holder, d);
+      const dur = dist3(holdSpot, target) / timing.speed;
+      const readyAt = agent[onTo.by].t;
+      const tagged = steps.at(-1)?.touch === 'tag' ? TAG_DELAY : 0;
+      const soonest = Math.max(t + tagged + RELEASE_PIVOT, readyAt - dur) + dur;
+      const end = Math.max(soonest, onTo.batterFast + SAFE_MARGIN);
+      if (end - soonest <= MOST_DELAY && end - onTo.batterUsual <= SLIDE_IF_WITHIN) {
+        const start = end - dur;
+        batterBeats = Math.min(end - SAFE_MARGIN, onTo.batterUsual);
+        legs.push({ kind: 'held', start: t, end: start, by: holder, hand: 'R' });
+        legs.push({
+          kind: 'throw',
+          start,
+          end,
+          from: holdSpot,
+          to: target,
+          lift: throwLift(d),
+          by: holder,
+          to_: onTo.by,
+          style: timing.style,
+        });
+        pose(holder, start - RELEASE_PIVOT, 'pivot', target);
+        pose(onTo.by, end - 0.3, onTo.by === '1B' ? 'stretch' : 'receive', holdSpot);
+        events.push({ at: end, type: 'catch', by: onTo.by });
+        threw[holder] ??= start;
+        lastThrowStart = start;
+        holder = onTo.by;
+        t = end;
+      }
+    }
+
     legs.push({ kind: 'held', start: t, end: t + 0.4, by: holder, hand: heldBefore ? 'R' : 'L' });
-    return { outAt, end: t + 0.4, lastThrow: lastThrowStart, threw };
+    return { outAt, end: t + 0.4, lastThrow: lastThrowStart, threw, batterBeats };
   };
 
   /** A runner caught off his base on a line drive: he breaks on contact, turns back and is out. */
@@ -1465,9 +1566,10 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
       );
       const d = dist(pickup, throwSpot(target));
       const timing = throwTiming(F, d);
-      let start = tp + timing.release;
+      let start = tp + GATHER_FLY + timing.release;
       let end = start + dist3(at(pickup.x, pickup.z, 1.3), throwSpot(target)) / timing.speed;
       if (end < arrival + SAFE_MARGIN) {
+        // The rules only send a runner whom the throw does not beat by more than this.
         const extra = arrival + SAFE_MARGIN - end;
         start += extra;
         end += extra;
@@ -1614,7 +1716,27 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
     // The runner on third (or second) is looked back before the throw goes.
     const look = play.lookBack ? LOOK_BACK : 0;
     if (play.lookBack) face(F, tp + 0.02, baseSpot(input.bases[2] ? 3 : 2));
-    const done = runSteps(play, tp, pickup, look);
+    const firstMan = POSITIONS.find((p) => {
+      const a = assigned[p];
+      return p !== F && a.role === 'cover' && a.base === 1;
+    });
+    const goesOn =
+      firstMan &&
+      !input.retired.includes(0) &&
+      input.outs + input.retired.length < 3 &&
+      !steps.some((x) => x.by === firstMan);
+    let onTo: { by: Position; batterFast: number; batterUsual: number } | undefined;
+    if (goesOn) {
+      give(firstMan, coverSpot(1));
+      pose(firstMan, run(firstMan, coverSpot(1)), 'cover', pickup);
+      const toFirst = dist(plate, firstBag);
+      onTo = {
+        by: firstMan,
+        batterFast: BATTER_START + runTime(toFirst, OUT_RUN_FASTEST),
+        batterUsual: BATTER_START + runTime(toFirst, RUN_SPEED),
+      };
+    }
+    const done = runSteps(play, tp, pickup, look, onTo);
     const outAt = done.outAt;
     ballEnd = done.end;
     // The third baseman goes back to his bag when the runner from second takes third.
@@ -1639,8 +1761,11 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
         move: m,
         start,
         leaveAt: batter ? BATTER_START : RUNNER_START,
-        speed: RUN_SPEED,
-        tail: m.to >= 4 ? 'none' : 'turn',
+        speed:
+          batter && done.batterBeats !== undefined
+            ? speedToCover(dist(plate, firstBag), done.batterBeats - BATTER_START)
+            : RUN_SPEED,
+        tail: m.to >= 4 ? 'none' : batter && done.batterBeats !== undefined ? 'overrun' : 'turn',
       });
       runners.push(r);
       if (batter && !retiredSet.has(0)) events.push({ at: r.arriveAt, type: 'safe', base: 1 });
@@ -1810,7 +1935,11 @@ export function checkScript(script: PlayScript, input: PlayInput): string[] {
   const finals = input.moves.filter((m) => m.to < 4).map((m) => m.to);
   if (new Set(finals).size !== finals.length) bad.push('two runners finish on the same base');
   const progress = (r: RunnerScript, t: number): number =>
-    Math.min(rawProgress(r, t), r.finish === 'score' ? LAP : Infinity);
+    r.finish !== 'score'
+      ? rawProgress(r, t)
+      : t >= r.arriveAt
+        ? LAP
+        : Math.min(rawProgress(r, t), LAP);
   const rawProgress = (r: RunnerScript, t: number): number => {
     let travelled = r.from * BASE_SIDE;
     let pos = input.leads[r.from] ?? baseSpot(r.from);
@@ -1996,6 +2125,34 @@ export function checkScript(script: PlayScript, input: PlayInput): string[] {
       !script.fielders[taker.to_].some((a) => a.do === 'pose' && a.pose === 'tag')
     ) {
       bad.push('a runner thrown out is not tagged');
+    }
+  }
+
+  // 14. On a hit nobody gives up on a runner: the ball does not go back to the pitcher while one
+  // is still on his way, and the batter, going to second or third, is not a runner the throw could
+  // have beaten by more than the fielder is made to wait.
+  if (typeof input.call === 'string' && !homer) {
+    const running = Math.max(...runners.map((r) => r.arriveAt));
+    for (const leg of legs) {
+      if (leg.kind === 'throw' && leg.to_ === 'P' && leg.start < running) {
+        bad.push('the ball goes to the pitcher while a runner is still running');
+      }
+    }
+    const first = legs[0];
+    const picked = first.kind === 'batted' ? first.end : 0;
+    for (const r of runners.filter((x) => x.from === 0)) {
+      const to = input.moves.find((m) => m.from === r.from)?.to ?? 0;
+      if (to < 2) continue;
+      const soonest = throwArrival(
+        input.call,
+        script.fielder,
+        picked,
+        tracks[script.fielder](picked),
+        to,
+      );
+      if (soonest < r.arriveAt + SAFE_MARGIN - MOST_DELAY - 0.2) {
+        bad.push(`the throw could have beaten the runner from ${r.from} to ${to}`);
+      }
     }
   }
 

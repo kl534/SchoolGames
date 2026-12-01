@@ -4,17 +4,9 @@
  * when the throw is late, tried when it is close and left alone when it would be beaten.
  */
 import type { BattedBall } from './batted';
-import {
-  RELAY_TRANSFER,
-  RELEASE_IF,
-  RELEASE_OF,
-  RUNNER_START,
-  roundRouteInfo,
-  THROW_SPEED_IF,
-  THROW_SPEED_OF,
-} from './choreo';
+import { RUNNER_START, roundRouteInfo, throwArrival } from './choreo';
 import { baseSpot, pickFielder } from './defense';
-import { RUN_SPEED, type Vec } from './flight';
+import { LEAD_SPEED, type Vec } from './flight';
 import { runTime } from './gait';
 import {
   advance,
@@ -30,30 +22,10 @@ import {
 
 export { THROWN_OUT } from './rules';
 
-/**
- * Seconds a fielder takes beyond the bare pickup before the throw gets going (he gathers, looks
- * the runners back and sets his feet), by the size of the hit. **(default)**, tuned so that over
- * many hits about half of a single's extra-base chances are safe, a third are tries and the rest
- * are held, and a double's are a mix of all three.
- */
-export const FIELD_SLACK: Record<'single' | 'double', number> = { single: 1.12, double: 1.85 };
-/**
- * How much a fielder's gather varies from ball to ball, in seconds from the quickest to the
- * slowest: a ball he has to run down or that bounces awkwardly takes longer than one hit at him.
- * It is worked out from where the ball stops, so the same ball always gives the same answer.
- */
-export const GATHER_SPREAD: Record<'single' | 'double', number> = { single: 1.6, double: 1.4 };
-
-/** A number from 0 to 1 that depends only on where the ball comes to rest. */
-function whereItStops(ball: BattedBall): number {
-  const x = Math.sin(ball.rest.x * 12.9898 + ball.rest.z * 78.233) * 43758.5453;
-  return x - Math.floor(x);
-}
-
-/** The throw is this much earlier than the runner or more: he goes and is safe. */
-export const SEND_SAFE = 0.25;
-/** The throw is at most this much later than the runner: he tries, and he is safe about half the time. */
-export const SEND_TRY = -0.35;
+/** The throw is at least this much later than the runner: he goes and is safe. */
+export const SEND_SAFE = 0.1;
+/** The throw is at most this much earlier than the runner: he tries, and half of them go. */
+export const SEND_TRY = -0.15;
 
 const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -74,23 +46,7 @@ export function throwTime(
   base: number,
 ): number {
   const pick = pickFielder(kind, ball, spots);
-  const target = baseSpot(base);
-  const total = dist(pick.p, target);
-  const hit = hitOfKind(kind);
-  const outfield = pick.fielder === 'LF' || pick.fielder === 'CF' || pick.fielder === 'RF';
-  const size = hit === 'single' ? 'single' : 'double';
-  const gathered = pick.t + FIELD_SLACK[size] + (whereItStops(ball) - 0.5) * GATHER_SPREAD[size];
-  if (!outfield) return gathered + RELEASE_IF + total / THROW_SPEED_IF;
-  if (hit === 'single') return gathered + RELEASE_OF + total / THROW_SPEED_OF;
-  const first = Math.min(0.45 * total, 14);
-  return (
-    gathered +
-    RELEASE_OF +
-    first / THROW_SPEED_OF +
-    RELAY_TRANSFER +
-    RELEASE_IF +
-    (total - first) / THROW_SPEED_IF
-  );
+  return throwArrival(kind, pick.fielder, pick.t, pick.p, base);
 }
 
 /** When a runner from `from` (standing at `lead`) gets to `base`, from the contact. */
@@ -101,7 +57,7 @@ export function runnerTime(from: number, base: number, lead: Vec | null): number
     length += dist(pos, p);
     pos = p;
   }
-  return RUNNER_START + runTime(length, RUN_SPEED);
+  return RUNNER_START + runTime(length, LEAD_SPEED);
 }
 
 /**
