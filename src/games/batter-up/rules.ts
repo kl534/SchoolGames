@@ -339,6 +339,8 @@ export interface Outcome {
   runs: number;
   /** Who moved where, for a hit. A cut-short play still shows everybody running. */
   moves: Move[];
+  /** Who was put out besides a batter who struck out: a runner thrown out, in order. */
+  retired: number[];
 }
 
 /** Ends the batter's turn: the next batter of that side steps up, without strikes. */
@@ -386,15 +388,38 @@ function score(state: GameState, runs: number): GameState {
 export function applyHit(
   state: GameState,
   hit: Hit,
-  play?: { kind: HitKind; zone: FieldZone },
+  play?: {
+    kind: HitKind;
+    zone: FieldZone;
+    /** What `sendRunners` decided: it replaces the runners' moves and may put one out. */
+    send?: { moves: Move[]; thrownOut?: { from: number; base: number } };
+  },
 ): Outcome {
-  const moved = play
-    ? advanceOnHit(state.bases, play.kind, play.zone)
-    : advance(state.bases, BASES_FOR[hit]);
+  const send = play?.send;
+  const moved = send
+    ? advanceFrom(send.moves)
+    : play
+      ? advanceOnHit(state.bases, play.kind, play.zone)
+      : advance(state.bases, BASES_FOR[hit]);
+  const retired = send?.thrownOut ? [send.thrownOut.from] : [];
+  // A runner thrown out is a tag out: the runs of those ahead of him count, unless it is the
+  // third out and the half is over anyway (they crossed first, so they stay).
+  const outs = Math.min(state.outs + retired.length, MAX_OUTS);
   const runs = Math.min(moved.runs, roomToScore(state));
-  let next = nextBatter({ ...score(state, runs), bases: moved.bases });
+  let next = nextBatter({ ...score(state, runs), outs, bases: moved.bases });
   next = walkOffCheck(state, next);
-  return { state: next, out: false, runs, moves: moved.moves };
+  return { state: next, out: false, runs, moves: moved.moves, retired };
+}
+
+/** The bases and runs of moves that are already decided (runners put out are not among them). */
+function advanceFrom(moves: readonly Move[]): Advance {
+  const next: [boolean, boolean, boolean] = [false, false, false];
+  let runs = 0;
+  for (const m of moves) {
+    if (m.to >= 4) runs++;
+    else next[m.to - 1] = true;
+  }
+  return { bases: next, runs, moves: [...moves] };
 }
 
 /** The game ends on the spot when the rival goes ahead in the last half-inning. */
@@ -408,7 +433,7 @@ function walkOffCheck(before: GameState, next: GameState): GameState {
 export function applyStrike(state: GameState): Outcome {
   const strikes = state.strikes + 1;
   if (strikes < STRIKES_OUT) {
-    return { state: { ...state, strikes }, out: false, runs: 0, moves: [] };
+    return { state: { ...state, strikes }, out: false, runs: 0, moves: [], retired: [] };
   }
   return applyFieldOut(state);
 }
@@ -416,7 +441,7 @@ export function applyStrike(state: GameState): Outcome {
 /** The batter is out in the field (a pop fly or a ground out): the runners hold. */
 export function applyFieldOut(state: GameState): Outcome {
   const next = nextBatter({ ...state, outs: state.outs + 1 });
-  return { state: next, out: true, runs: 0, moves: [] };
+  return { state: next, out: true, runs: 0, moves: [], retired: [0] };
 }
 
 // ---------- What a tap on the power bar does ----------
@@ -895,8 +920,6 @@ function playForChain(
 }
 
 export interface OutOutcome extends Outcome {
-  /** Who is put out, in order: 0 the batter, 1 to 3 a runner from that base. */
-  retired: number[];
   /** A run scored on a fly ball out. */
   sacFly: boolean;
 }
@@ -1161,7 +1184,8 @@ export const THROWN_OUT_SPEECH: Record<2 | 3 | 4, string> = {
 };
 
 /** What the announcer says for an out we pitched. */
-export function outSpeech(call: OutCall, sacFly: boolean): string {
+export function outSpeech(call: OutCall, sacFly: boolean, thrown = false): string {
+  if (thrown) return THROWN_OUT_SPEECH[4];
   switch (call.kind) {
     case 'pop':
       return POP_OUT_SPEECH;
@@ -1191,7 +1215,8 @@ export function outSpeech(call: OutCall, sacFly: boolean): string {
 }
 
 /** The word that pops over the plate for an out. */
-export function outPopText(call: OutCall, sacFly = false): string {
+export function outPopText(call: OutCall, sacFly = false, thrown = false): string {
+  if (thrown) return 'Out at the plate!';
   switch (call.kind) {
     case 'diving':
       return 'Diving catch!';

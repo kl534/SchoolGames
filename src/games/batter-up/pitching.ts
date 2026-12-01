@@ -10,9 +10,10 @@ import type { TapFlow } from '../../shared/tapflow';
 import { promptSpeech, statementSpeech, type Fact } from '../../shared/topics';
 import type { Ball, Batter, Catcher, Pitcher, Prop, Umpire } from './characters';
 import type { Effects } from './effects';
+import { sendRunners } from './advance';
 import { planBatted, type BattedBall } from './batted';
 import { planPlay, type PlayEvent, type PlayScript } from './choreo';
-import { devBar, devRandom, devSweep, devSwing, forcedPlay } from './dev';
+import { devBar, devChain, devRandom, devSweep, devSwing, forcedPlay } from './dev';
 import { CONTACT, GLOVE, GLOVE_TIME, MISS_POINT, ZIP_TIME, arcPosition, type Vec } from './flight';
 import type { Hud } from './hud';
 import { barSweep } from './power';
@@ -37,6 +38,7 @@ import {
   type HitKind,
   type Move,
   type OutCall,
+  THROWN_OUT_SPEECH,
   type OutKind,
   type Position,
 } from './rules';
@@ -292,6 +294,7 @@ export function createPitching(host: PitchingHost): Pitching {
   const goodPitch = (power: number): Call => {
     const forced = forcedPlay();
     if (forced.out) return { kind: 'out', out: forced.out };
+    if (devChain()) return { kind: 'out', out: 'double-play' };
     if (forced.hit)
       return { kind: 'hit', hit: hitOfKind(forced.hit), forced: forced.hit, right: true };
     const result = pitchResult(power, host.state(), devRandom);
@@ -462,7 +465,10 @@ export function createPitching(host: PitchingHost): Pitching {
     const hit = hitOfKind(kind);
     const path = planBatted(kind, rolls());
     const before = host.state();
-    const outcome = applyHit(before, hit, { kind, zone: path.zone });
+    const { spots, leads } = host.snapshot();
+    // Runners who could take an extra base are judged against the throw; one may be out.
+    const send = sendRunners(before.bases, kind, path, spots, leads, devRandom);
+    const outcome = applyHit(before, hit, { kind, zone: path.zone, send });
     host.commit(outcome.state);
     host.refresh();
     const waits = rivalHitWaitsForTap(call.right === true);
@@ -489,11 +495,11 @@ export function createPitching(host: PitchingHost): Pitching {
       speak(cpuHitSpeech(hit), () => mark('speech'));
       host.after(CALL_FOR, () => mark('hold'));
     }
-    const { spots, leads } = host.snapshot();
     const script = planPlay({
       ball: path,
       moves: outcome.moves,
-      retired: [],
+      retired: outcome.retired,
+      thrownOut: send.thrownOut,
       bases: before.bases,
       outs: before.outs,
       call: kind,
@@ -502,22 +508,39 @@ export function createPitching(host: PitchingHost): Pitching {
       runs: outcome.runs,
     });
     played = true;
-    host.startPlay(script, path, outcome.moves, [], undefined, () => mark('play'));
+    host.startPlay(
+      script,
+      path,
+      outcome.moves,
+      outcome.retired,
+      (e) => {
+        // A runner thrown out: the call follows the hit's.
+        if (e.type === 'out' && e.base !== undefined && e.base >= 2) {
+          speak(THROWN_OUT_SPEECH[e.base as 2 | 3 | 4]);
+        }
+      },
+      () => mark('play'),
+    );
   };
 
   /** A right pitch: the rival's batter is out, one way or another. */
   const outPlay = (call: Extract<Call, { kind: 'out' }>) => {
-    const picked = makeOut(call.out, host.state(), devRandom);
+    const picked = makeOut(call.out, host.state(), devRandom, devChain() ?? undefined);
     const { spots, leads } = host.snapshot();
     const path = planBatted(picked.kind, rolls(), spots[picked.fielder]);
-    // Where the ball really comes down is the zone that counts for the runners.
-    const out: OutCall = { ...picked, zone: path.zone };
+    // Where the ball really comes down is the zone and the depth that count for the runners.
+    const out: OutCall = {
+      ...picked,
+      zone: path.zone,
+      depth: Math.hypot(path.rest.x, path.rest.z),
+    };
     const before = host.state();
-    const result = applyOut(before, out);
+    const result = applyOut(before, out, devRandom);
     host.commit(result.state);
     hud.markHit(chosen);
-    const spoken = outSpeech(out, result.sacFly);
-    const text = outPopText(out, result.sacFly);
+    const thrown = result.retired.some((w) => w > 0) && out.kind === 'fly';
+    const spoken = outSpeech(out, result.sacFly, thrown);
+    const text = outPopText(out, result.sacFly, thrown);
     // The batter who is out leaves by himself (the play sends him off); a forced one runs on.
     const mark = startResult(true, false);
     const script = planPlay({

@@ -192,6 +192,8 @@ export interface PlayInput {
   leads: (Vec | null)[];
   /** The runs that count (the mercy rule or a walk-off can cut them short). */
   runs?: number;
+  /** A hit: the runner from this base tried for `base` and was thrown out there (a tag). */
+  thrownOut?: { from: number; base: number };
 }
 
 // ---------- Small geometry ----------
@@ -531,7 +533,14 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
 
   // ---------- Where the throw goes ----------
   const leadDest = Math.max(...moves.map((m) => m.to));
-  const target = chopper ? 1 : leadDest >= 4 ? 4 : Math.max(leadDest, 2);
+  const thrownOut = input.thrownOut;
+  const target = thrownOut
+    ? thrownOut.base
+    : chopper
+      ? 1
+      : leadDest >= 4
+        ? 4
+        : Math.max(leadDest, 2);
   const through0 = true;
   const base = (opts: { through: boolean }) =>
     assignDefense({
@@ -724,6 +733,17 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
       delayF += batterAt + SAFE_MARGIN - (plan.arriveTarget ?? 0);
       plan = chain({ through: true, delayF, delayR });
     }
+  } else if (thrownOut) {
+    // The ball goes straight for the base he is running to, and gets there first.
+    through = true;
+    plan = chain({ through, delayF, delayR });
+    // The runners who got there first are safe: the throw is not in before them.
+    for (let i = 0; i < 5 && arrivals(runners).length; i++) {
+      const need = Math.max(...arrivals(runners)) + SAFE_MARGIN - (plan.arriveTarget ?? 0);
+      if (need <= 1e-6) break;
+      delayF += need;
+      plan = chain({ through, delayF, delayR });
+    }
   } else if (!headingForTarget) {
     through = false;
     plan = chain({ through, delayF, delayR });
@@ -831,6 +851,18 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
     const hop = plan.hops[0];
     pose(cutoffMan, Math.max(hop.start + 0.1, 0), 'let-go', hop.to);
     face(cutoffMan, Math.max(hop.start, 0), hop.to);
+  }
+
+  // ---------- The runner thrown out ----------
+  if (thrownOut) {
+    const arrives = plan.arriveTarget ?? tp + 1;
+    const outAt = arrives + TAG_DELAY;
+    const start = input.leads[thrownOut.from] ?? baseSpot(thrownOut.from);
+    const speed = speedFor(thrownOut.from, thrownOut.base, start, RUNNER_START, outAt + OUT_MARGIN);
+    runners.push(outRunner(thrownOut.from, thrownOut.base, start, RUNNER_START, speed));
+    events.push({ at: outAt, type: 'out', who: thrownOut.from, base: thrownOut.base });
+    const taker = plan.hops.at(-1)?.to_;
+    if (taker) pose(taker, arrives - 0.05, 'tag', baseSpot(thrownOut.base));
   }
 
   // ---------- Runners' finishes and events ----------
@@ -1408,6 +1440,72 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
         ballEnd = end;
       }
       frames.push({ from: tp, points: [pickup, throwSpot(target), baseSpot(target)] });
+    } else if (
+      isOutfielder(F) &&
+      !input.bases.some(Boolean) &&
+      POSITIONS.some((p) => assigned[p].role === 'cutoff')
+    ) {
+      // Nobody is going anywhere: half a second after the catch he throws it in to the cutoff
+      // man, who holds it a moment and lobs it to the pitcher.
+      const man = POSITIONS.find((p) => assigned[p].role === 'cutoff')!;
+      const cutSpot = (assigned[man] as { at: Vec }).at;
+      give(man, cutSpot);
+      const readyMan = run(man, cutSpot);
+      const from = at(pickup.x, pickup.z, 1.3);
+      const to = at(cutSpot.x, cutSpot.z, 1.3);
+      const d = dist(from, to);
+      const timing = throwTiming(F, d);
+      const dur = dist3(from, to) / timing.speed;
+      const start = Math.max(tp + 0.5, readyMan - dur);
+      const end = start + dur;
+      legs.push({ kind: 'held', start: tp, end: start, by: F, hand: 'L' });
+      legs.push({
+        kind: 'throw',
+        start,
+        end,
+        from,
+        to,
+        lift: throwLift(d),
+        by: F,
+        to_: man,
+        style: timing.style,
+      });
+      pose(F, start - RELEASE_OF, 'throw', cutSpot);
+      pose(man, end - 0.3, 'receive', pickup);
+      events.push({ at: end, type: 'catch', by: man });
+      const mound = at(spots.P.x, spots.P.z, MOUND_HEIGHT + 1.0);
+      const lobD = dist(to, mound);
+      const lob = lobD <= 12;
+      const release = end + 0.3 + (lob ? RELEASE_FLIP : RELEASE_IF);
+      const dur2 = dist3(to, mound) / (lob ? LOB_SPEED : throwTiming(man, lobD).speed);
+      if (release + dur2 > PLAY_MAX - 0.4) {
+        legs.push({ kind: 'held', start: end, end: end + 0.4, by: man, hand: 'L' });
+        ballEnd = end + 0.4;
+      } else {
+        legs.push({ kind: 'held', start: end, end: release, by: man, hand: 'R' });
+        legs.push({
+          kind: 'throw',
+          start: release,
+          end: release + dur2,
+          from: to,
+          to: mound,
+          lift: throwLift(lobD),
+          by: man,
+          to_: 'P',
+          style: lob ? 'lob' : 'overhand',
+        });
+        pose(man, release - (lob ? RELEASE_FLIP : RELEASE_IF), lob ? 'lob' : 'throw', mound);
+        pose('P', release + dur2 - 0.3, 'receive', to);
+        events.push({ at: release + dur2, type: 'catch', by: 'P' });
+        legs.push({
+          kind: 'held',
+          start: release + dur2,
+          end: release + dur2 + 0.3,
+          by: 'P',
+          hand: 'L',
+        });
+        ballEnd = release + dur2 + 0.3;
+      }
     } else {
       legs.push({ kind: 'held', start: tp, end: tp + 0.8, by: F, hand: 'L' });
       ballEnd = tp + 0.8;
@@ -1615,6 +1713,7 @@ export function checkScript(script: PlayScript, input: PlayInput): string[] {
       if (dist(leg.to, throwSpot(b)) > 0.6) continue;
       if (typeof input.call !== 'string') continue;
       for (const r of runners) {
+        if (r.finish === 'out') continue;
         const t = touchAt(r, b);
         if (t !== undefined && t > leg.end + 1e-6)
           bad.push(`runner from ${r.from} reaches ${b} after the throw`);
@@ -1745,6 +1844,37 @@ export function checkScript(script: PlayScript, input: PlayInput): string[] {
     const actions = script.fielders[p] ?? [];
     if (actions.length && actions.every((a) => a.do === 'face') && script.roles[p] !== 'watch') {
       bad.push(`${p} only turns his head but his role is ${script.roles[p]}`);
+    }
+  }
+
+  // A runner thrown out on a hit is the step's: his base, the ball there first, and a tag.
+  if (input.thrownOut && typeof input.call === 'string') {
+    const out = script.events.find((e) => e.type === 'out');
+    if (
+      !out ||
+      out.type !== 'out' ||
+      out.who !== input.thrownOut.from ||
+      out.base !== input.thrownOut.base
+    ) {
+      bad.push('the runner thrown out is not the one the rules say');
+    }
+    const taker = [...legs].reverse().find((l) => l.kind === 'throw');
+    const reached = runners.find((r) => r.from === input.thrownOut!.from);
+    const reachedAt = reached ? touchAt(reached, input.thrownOut.base) : undefined;
+    if (
+      !taker ||
+      taker.kind !== 'throw' ||
+      reachedAt === undefined ||
+      reachedAt < taker.end + 0.1
+    ) {
+      bad.push('a runner thrown out is not beaten by the ball by 0.1 s');
+    }
+    if (
+      !taker ||
+      taker.kind !== 'throw' ||
+      !script.fielders[taker.to_].some((a) => a.do === 'pose' && a.pose === 'tag')
+    ) {
+      bad.push('a runner thrown out is not tagged');
     }
   }
 

@@ -28,6 +28,7 @@ import {
   type FielderId,
   type Prop,
 } from './characters';
+import { sendRunners } from './advance';
 import { planBatted, type BattedBall } from './batted';
 import { planPlay, type PlayEvent, type PlayScript } from './choreo';
 import { fieldingSpots, leadSpot, POSITIONS } from './defense';
@@ -36,6 +37,7 @@ import {
   devBar,
   devPlayAt,
   devPower,
+  devChain,
   devRandom,
   devStart,
   devSweep,
@@ -112,6 +114,7 @@ import {
   runsText,
   swingResult,
   type OutCall,
+  THROWN_OUT_SPEECH,
   type OutKind,
   type SwingResult,
   strikeCall,
@@ -807,6 +810,8 @@ function run(session: GameSession): void {
     const forced = forcedPlay();
     if (forced.hit) return { kind: 'hit', hit: hitOfKind(forced.hit) };
     if (forced.out) return { kind: 'out', out: forced.out };
+    // `?chain=6-4-3` asks for that ground play, as a ground ball that may be a double play.
+    if (devChain()) return { kind: 'out', out: 'double-play' };
     return swingResult(power, state, devRandom);
   };
 
@@ -830,18 +835,21 @@ function run(session: GameSession): void {
     const hit = hitOfKind(kind);
     const ballPlan = planBatted(kind, rolls());
     const before = state;
-    const outcome = applyHit(state, hit, { kind, zone: ballPlan.zone });
+    const { spots, leads } = snapshotField();
+    // The runners who could take an extra base are judged against the throw; one may be out.
+    const send = sendRunners(before.bases, kind, ballPlan, spots, leads, devRandom);
+    const outcome = applyHit(state, hit, { kind, zone: ballPlan.zone, send });
     state = outcome.state;
     saveProgress();
     refresh();
 
     // The play: where everybody is, and what the rules decided.
     plan = ballPlan;
-    const { spots, leads } = snapshotField();
     script = planPlay({
       ball: ballPlan,
       moves: outcome.moves,
-      retired: [],
+      retired: outcome.retired,
+      thrownOut: send.thrownOut,
       bases: before.bases,
       outs: before.outs,
       call: kind,
@@ -854,7 +862,18 @@ function run(session: GameSession): void {
     camMode = 'follow';
     dash = null;
     ball.setVisible(true);
-    startPlay(script, outcome.moves, [], undefined, endPlay);
+    startPlay(
+      script,
+      outcome.moves,
+      outcome.retired,
+      (e) => {
+        // A runner thrown out: the call follows the hit's.
+        if (e.type === 'out' && e.base !== undefined && e.base >= 2) {
+          speak(THROWN_OUT_SPEECH[e.base as 2 | 3 | 4]);
+        }
+      },
+      endPlay,
+    );
     const detail = [hitSubtitle(kind, plan.zone, script.fielder), runsText(outcome.runs)]
       .filter(Boolean)
       .join(' · ');
@@ -867,13 +886,17 @@ function run(session: GameSession): void {
 
   /** A right answer, a weak swing: the ball is caught. Plain baseball, the announcer says so. */
   const batOut = (kind: OutKind) => {
-    const picked = makeOut(kind, state, devRandom);
+    const picked = makeOut(kind, state, devRandom, devChain() ?? undefined);
     const { spots, leads } = snapshotField();
     const path = planBatted(picked.kind, rolls(), spots[picked.fielder]);
-    // Where the ball really comes down is the zone that counts for the runners.
-    const out: OutCall = { ...picked, zone: path.zone };
+    // Where the ball really comes down is the zone and the depth that count for the runners.
+    const out: OutCall = {
+      ...picked,
+      zone: path.zone,
+      depth: Math.hypot(path.rest.x, path.rest.z),
+    };
     const before = state;
-    const result = applyOut(before, out);
+    const result = applyOut(before, out, devRandom);
     state = result.state;
     saveProgress();
     refresh();
@@ -906,9 +929,10 @@ function run(session: GameSession): void {
         // The call comes with the last out of the play: "Double play!" after both.
         if (seen >= result.retired.length && !called) {
           called = true;
-          hud.showBanner(outPopText(out, result.sacFly), '', 'info', 'top');
+          const thrown = result.retired.some((w) => w > 0) && out.kind === 'fly';
+          hud.showBanner(outPopText(out, result.sacFly, thrown), '', 'info', 'top');
           after(BANNER_FOR, () => hud.hideBanner());
-          speak(outSpeech(out, result.sacFly));
+          speak(outSpeech(out, result.sacFly, thrown));
         }
       },
       endPlay,
@@ -1424,9 +1448,31 @@ function run(session: GameSession): void {
   let devRunnersPending = false;
   const devSetup = () => {
     const start = devStart();
-    if (!start.half && !start.bases && !start.outs) return;
-    if (start.half === 'bottom') state = { ...state, half: 'bottom', them: [0] };
-    state = { ...state, bases: start.bases ?? state.bases, outs: start.outs ?? state.outs };
+    const touched =
+      start.half ||
+      start.bases ||
+      start.outs ||
+      start.inning ||
+      start.us !== undefined ||
+      start.them !== undefined;
+    if (!touched) return;
+    const inning = start.inning ?? 1;
+    const half = start.half ?? 'top';
+    // Each side's total goes into its first inning; the half in play starts with its own runs.
+    const us = Array.from({ length: inning }, (_, i) => (i === 0 ? (start.us ?? 0) : 0));
+    const them = Array.from({ length: half === 'bottom' ? inning : inning - 1 }, (_, i) =>
+      i === 0 ? (start.them ?? 0) : 0,
+    );
+    state = {
+      ...state,
+      inning,
+      half,
+      us,
+      them,
+      runs: (half === 'top' ? us : them).at(-1) ?? 0,
+      bases: start.bases ?? state.bases,
+      outs: start.outs ?? state.outs,
+    };
     devRunnersPending = true;
   };
 

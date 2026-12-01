@@ -14,6 +14,10 @@ const OUT_NAMES: OutKind[] = [
   'ground',
   'double-play',
   'force-second',
+  'force-third',
+  'force-home',
+  'tag-home',
+  'double-off',
 ];
 
 /** The kind of play the address asks for, if this is a dev build and it names one. */
@@ -30,10 +34,26 @@ export function forcedPlay(): { hit?: HitKind; out?: OutKind } {
  * Dev only: `?start=bottom&bases=101&outs=1` begins the game in that half with runners on the
  * bases (first, second, third as three digits) and that many outs, to check a play in context.
  */
-export function devStart(): { half?: Half; bases?: Bases; outs?: number } {
+export function devStart(): {
+  half?: Half;
+  bases?: Bases;
+  outs?: number;
+  inning?: number;
+  us?: number;
+  them?: number;
+} {
   if (!import.meta.env.DEV) return {};
   const q = new URLSearchParams(location.search);
-  const out: { half?: Half; bases?: Bases; outs?: number } = {};
+  const out: ReturnType<typeof devStart> = {};
+  // `?inning=1..6` starts in that inning; `?us=<n>&them=<n>` sets each side's total runs so far,
+  // for reaching a walk-off or the mercy rule without playing the game up to it.
+  const inning = Number(q.get('inning'));
+  if (Number.isInteger(inning) && inning >= 1 && inning <= 6) out.inning = inning;
+  for (const side of ['us', 'them'] as const) {
+    const raw = q.get(side);
+    const n = Number(raw);
+    if (raw !== null && raw !== '' && Number.isInteger(n) && n >= 0 && n <= 30) out[side] = n;
+  }
   const half = q.get('start');
   if (half === 'top' || half === 'bottom') out.half = half;
   const bases = q.get('bases');
@@ -54,6 +74,15 @@ const numberOf = (name: string): number | null => {
   const n = Number(raw);
   return Number.isFinite(n) ? n : null;
 };
+
+/**
+ * Dev only: `?chain=6-4-3` asks for that ground play (scorebook label) when the bases and outs
+ * allow it, whenever a ground ball is the result.
+ */
+export function devChain(): string | null {
+  const raw = query('chain');
+  return raw && /^[1-9]U?(-[1-9]U?)*$/.test(raw) ? raw : null;
+}
 
 /** Dev only: `?power=0.97` holds the power bar at that height (0 to 1); a tap hits there. */
 export function devPower(): number | null {

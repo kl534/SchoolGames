@@ -96,6 +96,13 @@ import {
   questionTopBelowBug,
   rectsOverlap,
 } from '../src/games/batter-up/layout';
+import {
+  runnerTime,
+  sendRunners,
+  SEND_SAFE,
+  SEND_TRY,
+  throwTime,
+} from '../src/games/batter-up/advance';
 import { RAMP, runDistance, runTime } from '../src/games/batter-up/gait';
 import { createMover } from '../src/games/batter-up/mover';
 import {
@@ -133,7 +140,6 @@ import {
   doubleOffPlay,
   groundPlay,
   kindOfPlay,
-  playOf,
   TAG_SURE,
   TAG_TRY,
   THROWN_OUT,
@@ -3285,5 +3291,515 @@ describe('the script of every situation play', () => {
         }
       }
     }
+  });
+});
+
+describe('sending runners on a hit', () => {
+  const seeded = (seed: number) => {
+    let n = seed * 7919 + 13;
+    return () => (n = (n * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  };
+  const leads = [null, BASE_SPOTS[1], BASE_SPOTS[2], BASE_SPOTS[3]];
+  const hitBall = (kind: HitKind, seed: number) => {
+    const next = seeded(seed);
+    return planBatted(kind, { side: next(), a: next(), b: next() });
+  };
+  const KINDS: HitKind[] = ALL_HIT_KINDS.filter((k) => hitOfKind(k) !== 'homer');
+
+  it('always takes the forced bases, and no one passes the runner ahead or shares his base', () => {
+    for (const kind of KINDS) {
+      for (let seed = 0; seed < runs(30, 6); seed++) {
+        const ball = hitBall(kind, seed);
+        for (const bases of ALL_BASES) {
+          for (const r of [0.01, 0.3, 0.7, 0.99]) {
+            const sent = sendRunners(bases, kind, ball, POSITION_SPOTS, leads, () => r);
+            const forced = advance(bases, BASES_FOR[hitOfKind(kind)]);
+            const finals: number[] = [];
+            for (const m of sent.moves) {
+              const least = forced.moves.find((f) => f.from === m.from)!.to;
+              expect(m.to).toBeGreaterThanOrEqual(least);
+              expect(m.to).toBeLessThanOrEqual(least + 1);
+              if (m.to < 4) finals.push(m.to);
+            }
+            expect(new Set(finals).size).toBe(finals.length);
+            // Everybody is either moved or the one thrown out, and at most one is out.
+            const out = sent.thrownOut ? 1 : 0;
+            expect(sent.moves.length + out).toBe(forced.moves.length);
+          }
+        }
+      }
+    }
+  });
+
+  it('never stretches the batter or a hit that is not judged', () => {
+    for (const kind of KINDS) {
+      const ball = hitBall(kind, 1);
+      const sent = sendRunners([true, true, true], kind, ball, POSITION_SPOTS, leads, () => 0.01);
+      expect(sent.moves.find((m) => m.from === 0)!.to).toBe(BASES_FOR[hitOfKind(kind)]);
+    }
+    const triple = sendRunners(
+      [true, true, true],
+      'triple-gap',
+      hitBall('triple-gap', 1),
+      POSITION_SPOTS,
+      leads,
+      () => 0.01,
+    );
+    expect(triple.thrownOut).toBeUndefined();
+    expect(triple.moves.filter((m) => m.to === 4)).toHaveLength(3);
+  });
+
+  it('sends a runner when the throw is early enough and holds him when it would beat him', () => {
+    let went = 0;
+    let held = 0;
+    let tried = 0;
+    for (const kind of KINDS) {
+      for (let seed = 0; seed < runs(20, 5); seed++) {
+        const ball = hitBall(kind, seed);
+        for (const from of [1, 2]) {
+          const bases: Bases = [from === 1, from === 2, false];
+          const full = advanceOnHit(bases, kind, ball.zone);
+          const forced = advance(bases, BASES_FOR[hitOfKind(kind)]);
+          const extra = full.moves.find((m) => m.from === from)!.to;
+          const least = forced.moves.find((m) => m.from === from)!.to;
+          if (extra === least) continue;
+          const margin =
+            throwTime(kind, ball, POSITION_SPOTS, least + 1) -
+            runnerTime(from, least + 1, leads[from]);
+          // With the dice at the extremes: 0.99 never takes a try, 0.01 always does (and is out).
+          const low = sendRunners(bases, kind, ball, POSITION_SPOTS, leads, () => 0.01);
+          const high = sendRunners(bases, kind, ball, POSITION_SPOTS, leads, () => 0.99);
+          const ended = (r: typeof low) => r.moves.find((m) => m.from === from)?.to;
+          if (margin >= SEND_SAFE) {
+            went++;
+            expect(ended(low)).toBe(least + 1);
+            expect(ended(high)).toBe(least + 1);
+            expect(low.thrownOut).toBeUndefined();
+          } else if (margin >= SEND_TRY) {
+            tried++;
+            expect(ended(high)).toBe(least);
+            expect(low.thrownOut).toEqual({ from, base: least + 1 });
+          } else {
+            held++;
+            expect(ended(low)).toBe(least);
+            expect(low.thrownOut).toBeUndefined();
+          }
+        }
+      }
+    }
+    // Over the sweeps every outcome happens.
+    expect(went).toBeGreaterThan(0);
+    expect(held).toBeGreaterThan(0);
+    expect(tried).toBeGreaterThan(0);
+  });
+
+  it('puts one runner in eight out on a try, and half the tries stay home', () => {
+    let tries = 0;
+    let outs = 0;
+    let stayed = 0;
+    const next = seeded(99);
+    for (const kind of KINDS) {
+      for (let seed = 0; seed < 30; seed++) {
+        const ball = hitBall(kind, seed);
+        for (const from of [1, 2]) {
+          const bases: Bases = [from === 1, from === 2, false];
+          const full = advanceOnHit(bases, kind, ball.zone);
+          const forced = advance(bases, BASES_FOR[hitOfKind(kind)]);
+          const least = forced.moves.find((m) => m.from === from)!.to;
+          if (full.moves.find((m) => m.from === from)!.to === least) continue;
+          const margin =
+            throwTime(kind, ball, POSITION_SPOTS, least + 1) -
+            runnerTime(from, least + 1, leads[from]);
+          if (margin >= SEND_SAFE || margin < SEND_TRY) continue;
+          for (let i = 0; i < 400; i++) {
+            const sent = sendRunners(bases, kind, ball, POSITION_SPOTS, leads, next);
+            tries++;
+            if (sent.thrownOut) outs++;
+            else if (sent.moves.find((m) => m.from === from)!.to === least) stayed++;
+          }
+        }
+      }
+    }
+    expect(tries).toBeGreaterThan(400);
+    expect(stayed / tries).toBeGreaterThan(0.44);
+    expect(stayed / tries).toBeLessThan(0.56);
+    expect(outs / tries).toBeGreaterThan(0.5 * THROWN_OUT * 0.8);
+    expect(outs / tries).toBeLessThan(0.5 * THROWN_OUT * 1.2);
+  });
+
+  it('applies a thrown-out runner: an out, no run for him, the batter keeps his hit', () => {
+    const state = midGame(1, 'top', [0], [], { bases: [true, false, false], outs: 0 });
+    const r = applyHit(state, 'single', {
+      kind: 'single-liner',
+      zone: 'RF',
+      send: {
+        moves: [{ from: 0, to: 1 }],
+        thrownOut: { from: 1, base: 3 },
+      },
+    });
+    expect(r.retired).toEqual([1]);
+    expect(r.state.outs).toBe(1);
+    expect(r.state.bases).toEqual([true, false, false]);
+    expect(r.runs).toBe(0);
+  });
+
+  it('counts the runs of those who crossed when a thrown-out runner makes the third out', () => {
+    const state = midGame(1, 'top', [0], [], { bases: [true, false, true], outs: 2 });
+    const r = applyHit(state, 'single', {
+      kind: 'single-grounder',
+      zone: 'LF',
+      send: {
+        moves: [
+          { from: 3, to: 4 },
+          { from: 0, to: 1 },
+        ],
+        thrownOut: { from: 1, base: 3 },
+      },
+    });
+    expect(r.state.outs).toBe(3);
+    expect(r.runs).toBe(1);
+    expect(halfOver(r.state)).toBe('outs');
+  });
+
+  it('can end the game in the bottom of the last inning on a run that crossed before the out', () => {
+    const state = midGame(6, 'bottom', [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], {
+      bases: [true, false, true],
+      outs: 1,
+    });
+    const r = applyHit(state, 'single', {
+      kind: 'single-grounder',
+      zone: 'LF',
+      send: {
+        moves: [
+          { from: 3, to: 4 },
+          { from: 0, to: 1 },
+        ],
+        thrownOut: { from: 1, base: 3 },
+      },
+    });
+    expect(r.state).toMatchObject({ over: true, winner: 'them', walkOff: true });
+    expect(r.state.outs).toBe(2);
+  });
+});
+
+describe('the script of a hit with a runner thrown out', () => {
+  const seeded = (seed: number) => {
+    let n = seed * 7919 + 13;
+    return () => (n = (n * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  };
+  it('breaks no rule for any hit, base state, outs or seed with the dice at their extremes', () => {
+    const leads = [null, BASE_SPOTS[1], BASE_SPOTS[2], BASE_SPOTS[3]];
+    let thrown = 0;
+    for (const kind of ALL_HIT_KINDS.filter((k) => hitOfKind(k) !== 'homer')) {
+      for (let seed = 0; seed < runs(30, 6); seed++) {
+        const next = seeded(seed);
+        const ball = planBatted(kind, { side: next(), a: next(), b: next() });
+        for (let mask = 0; mask < 8; mask++) {
+          const bases: Bases = [Boolean(mask & 1), Boolean(mask & 2), Boolean(mask & 4)];
+          for (const r of [0.01, 0.99]) {
+            const sent = sendRunners(bases, kind, ball, POSITION_SPOTS, leads, () => r);
+            const state = midGame(1, 'top', [0], [], { bases, outs: 0 });
+            const out = applyHit(state, hitOfKind(kind), { kind, zone: ball.zone, send: sent });
+            if (sent.thrownOut) thrown++;
+            const input: PlayInput = {
+              ball,
+              moves: out.moves,
+              retired: out.retired,
+              thrownOut: sent.thrownOut,
+              bases,
+              outs: 0,
+              call: kind,
+              spots: POSITION_SPOTS,
+              leads,
+              runs: out.runs,
+            };
+            expect(checkScript(planPlay(input), input), `${kind} ${seed} ${mask} ${r}`).toEqual([]);
+          }
+        }
+      }
+    }
+    expect(thrown).toBeGreaterThan(0);
+  });
+});
+
+describe('every ground play, applied', () => {
+  const FIELDERS: Position[] = ['SS', '2B', '3B', '1B', 'P'];
+  const seeded = (seed: number) => {
+    let n = seed * 7919 + 13;
+    return () => (n = (n * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  };
+
+  it('loses nobody and counts nobody twice, whatever the fielder, bases, outs or dice', () => {
+    let plays = 0;
+    for (const fielder of FIELDERS) {
+      for (const bases of ALL_BASES) {
+        for (const outs of [0, 1, 2]) {
+          for (const double of [false, true]) {
+            for (let seed = 0; seed < runs(30, 6); seed++) {
+              const state = bottomOf({ bases, outs });
+              const play = groundPlay(fielder, state, double, seeded(seed));
+              const call: OutCall = {
+                kind: kindOfPlay(play),
+                fielder,
+                zone: 'CF',
+                chain: chainLabel(play),
+                play,
+              };
+              const result = applyOut(state, call);
+              plays++;
+              const people = [0, ...[1, 2, 3].filter((b) => bases[b - 1])];
+              // Everybody is out, moves, or (a runner) stays where he was; nobody twice.
+              const homes = new Set<number>();
+              const end: number[] = [];
+              for (const who of people) {
+                const out = result.retired.includes(who);
+                const move = result.moves.find((m) => m.from === who);
+                expect(out && move, `${chainLabel(play)} ${who}`).toBeFalsy();
+                if (out) continue;
+                const to = move ? move.to : who;
+                if (who === 0 && !move) throw new Error('the batter is nowhere');
+                if (outs + result.retired.length >= MAX_OUTS) continue;
+                if (to >= 4) homes.add(who);
+                else end.push(to);
+              }
+              expect(result.retired.length).toBe(play.steps.length);
+              expect(result.state.outs).toBe(Math.min(outs + play.steps.length, MAX_OUTS));
+              expect(result.state.outs).toBeLessThanOrEqual(MAX_OUTS);
+              if (result.state.outs < MAX_OUTS) {
+                expect(new Set(end).size).toBe(end.length);
+                expect(result.state.bases.filter(Boolean)).toHaveLength(end.length);
+                for (const b of end) expect(result.state.bases[b - 1]).toBe(true);
+                expect(result.runs).toBe(homes.size);
+              } else {
+                // No run on the third out, and nobody is left on a base that counts.
+                expect(result.runs).toBe(0);
+              }
+              // A double play (or a force out) with two out is never planned.
+              if (outs === 2) expect(play.steps).toHaveLength(1);
+            }
+          }
+        }
+      }
+    }
+    expect(plays).toBeGreaterThan(1000);
+  });
+
+  it('scores no run on a force that is the third out, and keeps the forced runners moving', () => {
+    const state = bottomOf({ bases: [true, true, true], outs: 2 });
+    const play = groundPlay('SS', state, false, () => 0.5);
+    expect(kindOfPlay(play)).toBe('force-second');
+    const r = applyOut(state, { kind: 'force-second', fielder: 'SS', zone: 'LC', play });
+    expect(r.runs).toBe(0);
+    expect(r.state.outs).toBe(3);
+    expect(r.moves.every((m) => m.to < 4)).toBe(true);
+    expect(r.moves.map((m) => m.from).sort()).toEqual([0, 2]);
+  });
+
+  it('puts the runner on third out at the plate, and the others move up, on a tag', () => {
+    const state = bottomOf({
+      bases: [true, true, true].map((_, i) => i !== 0) as unknown as Bases,
+    });
+    const play = groundPlay('SS', state, false, () => 0.05);
+    const r = applyOut(state, {
+      kind: kindOfPlay(play),
+      fielder: 'SS',
+      zone: 'LC',
+      play,
+    });
+    expect(r.retired).toEqual([3]);
+    expect(r.runs).toBe(0);
+    expect(r.state.outs).toBe(1);
+    // The batter is safe at first and the runner from second is on third.
+    expect(r.state.bases).toEqual([true, false, true]);
+  });
+
+  it('turns every 5U-3 and 1-2-3 into two outs with the right people', () => {
+    const four = groundPlay('3B', bottomOf({ bases: [true, true, false] }), true, () => 0.01);
+    expect(chainLabel(four)).toBe('5U-3');
+    expect(four.steps.map((st) => st.retires)).toEqual([2, 0]);
+    const home = groundPlay('P', bottomOf({ bases: [true, true, true] }), true, () => 0.5);
+    expect(chainLabel(home)).toBe('1-2-3');
+    expect(home.steps.map((st) => [st.by, st.base, st.retires])).toEqual([
+      ['C', 4, 3],
+      ['1B', 1, 0],
+    ]);
+  });
+});
+
+describe('line drives doubled off and tagging up', () => {
+  const state = (on: number[], outs = 0) =>
+    bottomOf({ bases: [on.includes(1), on.includes(2), on.includes(3)], outs });
+
+  it('doubles a runner off one line drive in five, with a runner on and fewer than two out', () => {
+    const kinds = (st: GameState, r: number) =>
+      makeOut(
+        'liner',
+        st,
+        (() => {
+          let i = 0;
+          const v = [0.1, r, 0.5, 0.5];
+          return () => v[i++ % 4];
+        })(),
+      ).kind;
+    expect(kinds(state([1]), 0.1)).toBe('double-off');
+    expect(kinds(state([1]), 0.5)).toBe('liner');
+    expect(kinds(state([]), 0.1)).toBe('liner');
+    expect(kinds(state([1], 2), 0.1)).toBe('liner');
+  });
+
+  it("throws or steps on the fielder's base, else the lead runner's", () => {
+    const base = (f: Position, on: number[]) => doubleOffPlay(f, state(on)).steps[0];
+    expect(base('3B', [3])).toMatchObject({ by: '3B', base: 3, retires: 3 });
+    expect(base('SS', [2])).toMatchObject({ by: 'SS', base: 2, retires: 2 });
+    expect(base('2B', [2])).toMatchObject({ by: '2B', base: 2, retires: 2 });
+    expect(base('1B', [1])).toMatchObject({ by: '1B', base: 1, retires: 1 });
+    expect(base('P', [1])).toMatchObject({ by: '1B', base: 1, retires: 1 });
+    // Nobody on the base he plays: the lead runner's.
+    expect(base('3B', [1, 2])).toMatchObject({ base: 2, retires: 2 });
+    expect(base('SS', [1])).toMatchObject({ base: 1, retires: 1 });
+    expect(base('3B', [1, 2, 3])).toMatchObject({ base: 3, retires: 3 });
+  });
+
+  it('puts out the batter and the runner, and the others hold', () => {
+    const st = state([1, 3]);
+    const play = doubleOffPlay('SS', st);
+    const r = applyOut(st, { kind: 'double-off', fielder: 'SS', zone: 'LC', play });
+    expect(r.retired).toEqual([0, 3]);
+    expect(r.state.outs).toBe(2);
+    expect(r.state.bases).toEqual([true, false, false]);
+    expect(r.runs).toBe(0);
+    expect(r.moves).toEqual([]);
+  });
+
+  it('tags from third on a deep fly, tries on a middling one and holds on a short one', () => {
+    const on3 = state([3]);
+    const fly = (depth: number, rolls: number[]) => {
+      let i = 0;
+      return applyOut(
+        on3,
+        { kind: 'fly', fielder: 'CF', zone: 'CF', depth },
+        () => rolls[i++] ?? 0.99,
+      );
+    };
+    expect(TAG_SURE).toBe(28);
+    expect(TAG_TRY).toBe(26);
+    expect(fly(31, [])).toMatchObject({ runs: 1, sacFly: true, retired: [0] });
+    expect(fly(25, [0.01, 0.01])).toMatchObject({ runs: 0, sacFly: false, retired: [0] });
+    expect(fly(25, []).state.bases).toEqual([false, false, true]);
+    // A try: half go (a roll under 0.5), and one in eight of those is out.
+    expect(fly(27, [0.9]).state.bases).toEqual([false, false, true]);
+    expect(fly(27, [0.4, 0.9])).toMatchObject({ runs: 1, sacFly: true, retired: [0] });
+    const out = fly(27, [0.4, 0.05]);
+    expect(out).toMatchObject({ runs: 0, sacFly: false, retired: [0, 3] });
+    expect(out.state.outs).toBe(2);
+    expect(out.state.bases).toEqual([false, false, false]);
+    expect(THROWN_OUT).toBe(1 / 8);
+  });
+
+  it('makes the third out of the half when the runner is thrown out after the catch', () => {
+    const st = state([3], 1);
+    const r = applyOut(
+      st,
+      { kind: 'fly', fielder: 'CF', zone: 'CF', depth: 27 },
+      (() => {
+        const v = [0.4, 0.05];
+        let i = 0;
+        return () => v[i++];
+      })(),
+    );
+    expect(r.state.outs).toBe(3);
+    expect(r.runs).toBe(0);
+    expect(halfOver(r.state)).toBe('outs');
+  });
+});
+
+describe('what every fielder does on an out', () => {
+  const spot = (kind: OutKind, f: Position): Vec => {
+    const ball = planBatted(kind, { side: 0.3, a: 0.5, b: 0.5 }, POSITION_SPOTS[f]);
+    return { x: ball.rest.x, y: 0, z: ball.rest.z };
+  };
+  const roles = (
+    kind: OutKind,
+    f: Position,
+    bases: Bases,
+    steps: { by: Position; base: number }[] = [],
+  ) =>
+    assignDefense({
+      kind,
+      theta: 0,
+      zone: 'CF',
+      fielder: f,
+      pickup: spot(kind, f),
+      target: 0,
+      moves: [],
+      bases,
+      steps,
+    });
+
+  it('gives every position a role, and every base a runner could take a cover', () => {
+    for (const [kind, f] of [
+      ['ground', 'SS'],
+      ['ground', '1B'],
+      ['ground', '3B'],
+      ['ground', 'P'],
+      ['double-play', '2B'],
+      ['pop', '3B'],
+      ['foul-pop', 'C'],
+      ['fly', 'CF'],
+      ['fly', 'LF'],
+      ['liner', 'SS'],
+      ['diving', 'RF'],
+    ] as [OutKind, Position][]) {
+      for (const bases of ALL_BASES) {
+        const a = roles(kind, f, bases);
+        for (const p of ['P', 'C', '1B', '2B', 'SS', '3B', 'LF', 'CF', 'RF'] as Position[]) {
+          expect(a[p], `${kind} ${f} ${p}`).toBeTruthy();
+        }
+        if (kind !== 'ground' && kind !== 'double-play') continue;
+        const covered = (b: number) =>
+          Object.values(a).some((x) => x.role === 'cover' && x.base === b);
+        expect(covered(1) || f === '1B', `${f} first`).toBe(true);
+        if (bases[0]) expect(covered(2), `${f} second`).toBe(true);
+      }
+    }
+  });
+
+  it('has the first baseman cover first, the pitcher when he fields, and the catcher trail or cover home', () => {
+    const ss = roles('ground', 'SS', EMPTY_BASES);
+    expect(ss['1B']).toMatchObject({ role: 'cover', base: 1 });
+    expect(ss.C).toMatchObject({ role: 'backupBase', base: 1 });
+    expect(ss.RF).toMatchObject({ role: 'backupBase', base: 1 });
+    expect(ss.CF).toMatchObject({ role: 'backupBase', base: 2 });
+    expect(ss.LF).toMatchObject({ role: 'backupBase', base: 3 });
+    const first = roles('ground', '1B', EMPTY_BASES);
+    expect(first.P).toMatchObject({ role: 'cover', base: 1 });
+    const runnerOn2 = roles('ground', 'SS', [false, true, false]);
+    expect(runnerOn2.C).toMatchObject({ role: 'cover', base: 4 });
+    const on1 = roles('ground', 'SS', [true, false, false]);
+    expect(on1['2B']).toMatchObject({ role: 'cover', base: 2 });
+    const on1_2b = roles('ground', '2B', [true, false, false]);
+    expect(on1_2b.SS).toMatchObject({ role: 'cover', base: 2 });
+  });
+
+  it('sends two infielders in for a pop-up and the rest to their bags; the catcher fields a foul pop', () => {
+    const pop = roles('pop', '3B', EMPTY_BASES);
+    expect(pop['3B'].role).toBe('callForIt');
+    const converging = (['1B', '2B', 'SS'] as Position[]).filter(
+      (p) => pop[p].role === 'backupFielder',
+    );
+    expect(converging).toHaveLength(2);
+    const foul = roles('foul-pop', 'C', [false, false, true]);
+    expect(foul.C.role).toBe('field');
+    expect(foul.P).toMatchObject({ role: 'cover', base: 4 });
+  });
+
+  it('has a fly with nobody on backed up by the next outfielder with a middle infielder as the cutoff', () => {
+    const a = roles('fly', 'LF', EMPTY_BASES);
+    expect(a.CF.role).toBe('backupFielder');
+    expect(['SS', '2B'].some((p) => a[p as Position].role === 'cutoff')).toBe(true);
+    const tagging = roles('fly', 'CF', [false, false, true]);
+    expect(tagging.C).toMatchObject({ role: 'cover', base: 4 });
+    expect(tagging.P).toMatchObject({ role: 'backupBase', base: 4 });
+    expect(['3B', '1B'].some((p) => tagging[p as Position].role === 'cutoff')).toBe(true);
   });
 });

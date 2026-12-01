@@ -12,6 +12,7 @@ import {
   pitchStrikeCall,
   PLAY_BALL,
   outSpeech,
+  THROWN_OUT_SPEECH,
   strikeCall,
   YOU_WIN,
   type Half,
@@ -30,6 +31,10 @@ const outKinds: OutKind[] = [
   'ground',
   'double-play',
   'force-second',
+  'force-third',
+  'force-home',
+  'tag-home',
+  'double-off',
 ];
 const halves: Half[] = ['top', 'bottom'];
 /** Counts from none up to one more than the most, which stands for every bigger one. */
@@ -45,6 +50,8 @@ export const VOICE_LINES: string[] = [
   ...outKinds.flatMap((kind) =>
     [false, true].map((sac) => outSpeech({ kind, fielder: 'SS', zone: 'LC' }, sac)),
   ),
+  // A runner thrown out at second, third or home, after the hit is called.
+  ...Object.values(THROWN_OUT_SPEECH),
   ...[1, 2, 3].flatMap((n) => [true, false].map((called) => strikeCall(n, called).spoken)),
   ...[1, 2, 3].map((n) => pitchStrikeCall(n).spoken),
   ...hits.map(cpuHitSpeech),
