@@ -106,6 +106,10 @@ export const BATTED_SLOWER: Record<BattedKind, number> = {
   ground: 1.6,
   'double-play': 1.6,
   'force-second': 1.6,
+  'force-third': 1.6,
+  'force-home': 1.6,
+  'tag-home': 1.6,
+  'double-off': 1.15,
 };
 
 function build(
@@ -421,7 +425,8 @@ export function planBatted(kind: BattedKind, rolls: Rolls, fielderAt?: Vec): Bat
         touchAt: 0,
       });
     }
-    case 'liner': {
+    case 'liner':
+    case 'double-off': {
       const spot = fielderAt ?? DEFAULT_FIELDER_AT.liner;
       const catchAt = inward({ x: spot.x, y: mix([1.6, 2.4], a), z: spot.z });
       return build(kind, [{ p: catchAt, t: 0.35, lift: 0.3 }], { touch: 'air-catch', touchAt: 0 });
@@ -439,7 +444,10 @@ export function planBatted(kind: BattedKind, rolls: Rolls, fielderAt?: Vec): Bat
     }
     case 'ground':
     case 'double-play':
-    case 'force-second': {
+    case 'force-second':
+    case 'force-third':
+    case 'force-home':
+    case 'tag-home': {
       const spot = fielderAt ?? DEFAULT_FIELDER_AT.ground;
       const isPitcher = Math.hypot(spot.x, spot.z + 8.2) < 1.5;
       const total = isPitcher

@@ -566,8 +566,39 @@ export function pitchResult(power: number, state: GameState, random: () => numbe
 // ---------- Outs when we pitch ----------
 
 export type OutKind =
-  'pop' | 'foul-pop' | 'fly' | 'liner' | 'diving' | 'ground' | 'double-play' | 'force-second';
+  | 'pop'
+  | 'foul-pop'
+  | 'fly'
+  | 'liner'
+  | 'diving'
+  | 'ground'
+  | 'double-play'
+  | 'force-second'
+  | 'force-third'
+  | 'force-home'
+  | 'tag-home'
+  | 'double-off';
 export type Position = 'P' | 'C' | '1B' | '2B' | 'SS' | '3B' | 'LF' | 'CF' | 'RF';
+
+/** A throw's end: who takes the ball at a base, and whom that puts out. */
+export interface GroundStep {
+  /** Takes the ball at `base` (he may be the fielder himself: unassisted). */
+  by: Position;
+  /** 1 to 3, and 4 is home. */
+  base: 1 | 2 | 3 | 4;
+  touch: 'force' | 'tag';
+  /** Whom it puts out: 0 the batter, 1 to 3 the runner from that base. */
+  retires: 0 | 1 | 2 | 3;
+}
+
+/** The play of a ground ball (or the throw after a line drive that doubles a runner off). */
+export interface GroundPlay {
+  fielder: Position;
+  /** In order. */
+  steps: GroundStep[];
+  /** The runner on 3rd (or 2nd, ball to the left side) is checked first: +0.25 s, the runners hold. */
+  lookBack: boolean;
+}
 
 export interface OutCall {
   kind: OutKind;
@@ -576,6 +607,86 @@ export interface OutCall {
   zone: FieldZone;
   /** Ground outs: '6-3', '3U', '3-1', '6-4-3', '6-4'... (for the scorebook-style subtitle). */
   chain?: string;
+  /** Ground balls and a doubled-off runner: the throws. Without it the chain (or a default) is used. */
+  play?: GroundPlay;
+  /** A fly ball: how far from home it is caught, which decides if a runner tags up from third. */
+  depth?: number;
+}
+
+/** A runner from third tags up on a catch this far from home or farther, and is safe. */
+export const TAG_SURE = 28;
+/** Shallower than `TAG_SURE` but not shallower than this he may try; nearer, he holds. */
+export const TAG_TRY = 26;
+/** One try in this many is thrown out. */
+export const THROWN_OUT = 1 / 8;
+
+const DIGIT_OF: Record<Position, string> = {
+  P: '1',
+  C: '2',
+  '1B': '3',
+  '2B': '4',
+  '3B': '5',
+  SS: '6',
+  LF: '7',
+  CF: '8',
+  RF: '9',
+};
+const POSITION_OF_DIGIT: Record<string, Position> = {
+  '1': 'P',
+  '2': 'C',
+  '3': '1B',
+  '4': '2B',
+  '5': '3B',
+  '6': 'SS',
+};
+
+/** The scorebook label of a play: '6-4-3', '3U', '5U-3', '3-6-3'. */
+export function chainLabel(play: GroundPlay): string {
+  const parts: string[] = [DIGIT_OF[play.fielder]];
+  let holder = play.fielder;
+  for (const step of play.steps) {
+    if (step.by === holder) parts[parts.length - 1] += 'U';
+    else parts.push(DIGIT_OF[step.by]);
+    holder = step.by;
+  }
+  return parts.join('-');
+}
+
+/** Where each step of a chain of the old kind takes the ball. */
+function stepsOfChain(kind: OutKind, chain: string): GroundPlay {
+  const unassisted = chain.endsWith('U');
+  const players = chain
+    .replace('U', '')
+    .split('-')
+    .map((c) => POSITION_OF_DIGIT[c]);
+  const fielder = players[0];
+  const base = (i: number): 1 | 2 | 3 | 4 => {
+    if (kind === 'double-play') return i === 1 ? 2 : 1;
+    if (kind === 'force-second') return 2;
+    return 1;
+  };
+  const retires = (i: number): 0 | 1 => {
+    if (kind === 'double-play') return i === 1 ? 1 : 0;
+    return kind === 'force-second' ? 1 : 0;
+  };
+  const steps: GroundStep[] = unassisted
+    ? [{ by: fielder, base: 1, touch: 'force', retires: 0 }]
+    : players.slice(1).map((by, i) => ({
+        by,
+        base: base(i + 1),
+        touch: 'force' as const,
+        retires: retires(i + 1),
+      }));
+  return { fielder, steps, lookBack: false };
+}
+
+/** The play of a ground out: the call's own, or the one its chain (or its kind's usual one) says. */
+export function playOf(call: OutCall): GroundPlay {
+  if (call.play) return call.play;
+  const chain =
+    call.chain ??
+    (call.kind === 'double-play' ? '6-4-3' : call.kind === 'force-second' ? '6-4' : '6-3');
+  return stepsOfChain(call.kind, chain);
 }
 
 /** Where a ball goes, from the infielder or pitcher who plays it. */
@@ -695,11 +806,29 @@ function moveUp(bases: Bases, skip: readonly number[] = []): Advance {
   return { bases: next, runs, moves };
 }
 
+const GROUND_KINDS: readonly OutKind[] = [
+  'ground',
+  'double-play',
+  'force-second',
+  'force-third',
+  'force-home',
+  'tag-home',
+];
+
+/** A runner on `from` is forced to run when every base behind him is taken (the batter runs). */
+const isForced = (bases: Bases, from: number) =>
+  from === 1 || (from === 2 && bases[0]) || (from === 3 && bases[0] && bases[1]);
+
 /**
  * Applies an out call: outs, runners moving up or tagging, runs and the walk-off. In the table
- * of the design "outs" are those before the play.
+ * of the design "outs" are those before the play. `random` decides a runner's try on a shallow
+ * fly (it is only asked then).
  */
-export function applyOut(state: GameState, call: OutCall): OutOutcome {
+export function applyOut(
+  state: GameState,
+  call: OutCall,
+  random: () => number = () => 0.5,
+): OutOutcome {
   const outs0 = state.outs;
   const [on1, on2, on3] = state.bases;
   let retired: number[] = [0];
@@ -707,7 +836,6 @@ export function applyOut(state: GameState, call: OutCall): OutOutcome {
   let bases: Bases = state.bases;
   let runs = 0;
   let sacFly = false;
-  let added = 1;
   let batterSafe = false;
 
   const taken = (m: Advance) => {
@@ -716,64 +844,74 @@ export function applyOut(state: GameState, call: OutCall): OutOutcome {
     runs = m.runs;
   };
 
-  switch (call.kind) {
-    case 'fly':
-      if (outs0 < 2) {
-        const next: [boolean, boolean, boolean] = [on1, on2, on3];
-        if (on3) {
-          moves.push({ from: 3, to: 4 });
+  if (call.kind === 'fly') {
+    if (outs0 < 2) {
+      const next: [boolean, boolean, boolean] = [on1, on2, on3];
+      if (on3) {
+        // From third he tags up on a deep catch, tries on a middling one and holds on a short one.
+        const depth = call.depth ?? Infinity;
+        const goes = depth >= TAG_SURE || (depth >= TAG_TRY && random() < 0.5);
+        if (goes) {
           next[2] = false;
-          runs++;
-          sacFly = true;
+          if (depth < TAG_SURE && random() < THROWN_OUT) {
+            // Thrown out at the plate: the catch and the tag are two outs.
+            retired = [0, 3];
+          } else {
+            moves.push({ from: 3, to: 4 });
+            runs++;
+            sacFly = true;
+          }
         }
-        if (on2 && !next[2] && ['CF', 'RC', 'RF', 'RL'].includes(call.zone)) {
-          moves.push({ from: 2, to: 3 });
-          next[1] = false;
-          next[2] = true;
+      }
+      if (on2 && !next[2] && ['CF', 'RC', 'RF', 'RL'].includes(call.zone)) {
+        moves.push({ from: 2, to: 3 });
+        next[1] = false;
+        next[2] = true;
+      }
+      bases = next;
+    }
+  } else if (GROUND_KINDS.includes(call.kind)) {
+    const play = playOf(call);
+    retired = play.steps.map((s) => s.retires);
+    batterSafe = !retired.includes(0);
+    // The old chains hold the runners when the infield is in; a planned play says so itself.
+    const holds = play.lookBack || (!call.play && on3 && !on1);
+    if (batterSafe) {
+      if (call.kind === 'tag-home') {
+        // The runner from third broke for the plate; the others go with him.
+        const moved = moveUp(state.bases, retired);
+        moves = moved.moves;
+        runs = moved.runs;
+        moves.push({ from: 0, to: 1 });
+        bases = [true, moved.bases[1], moved.bases[2]];
+      } else {
+        // Whoever is forced moves up (unless he is the one out), and the batter takes first.
+        const next: [boolean, boolean, boolean] = [true, false, false];
+        for (const from of [3, 2, 1]) {
+          if (!state.bases[from - 1] || retired.includes(from)) continue;
+          if (isForced(state.bases, from)) {
+            moves.push({ from, to: from + 1 });
+            if (from === 3) runs++;
+            else next[from] = true;
+          } else {
+            next[from - 1] = true;
+          }
         }
+        moves.push({ from: 0, to: 1 });
         bases = next;
       }
-      break;
-    case 'ground':
-      if (outs0 < 2) {
-        const infieldIn = on3 && !on1;
-        if (!infieldIn) taken(moveUp(state.bases));
-      }
-      break;
-    case 'double-play':
-      added = 2;
-      retired = [1, 0];
-      if (outs0 + added < MAX_OUTS) taken(moveUp(state.bases, [1]));
-      else bases = state.bases;
-      break;
-    case 'force-second': {
-      retired = [1];
-      batterSafe = true;
-      // The batter takes first, and anybody forced ahead of him moves up.
-      const next: [boolean, boolean, boolean] = [true, false, false];
-      // The runner from first is out at second, so the runner on second was forced by him.
-      if (on3 && on2 && on1) {
-        moves.push({ from: 3, to: 4 });
-        runs++;
-      } else if (on3) {
-        next[2] = true;
-      }
-      if (on2 && on1) {
-        moves.push({ from: 2, to: 3 });
-        next[2] = true;
-      } else if (on2) {
-        next[1] = true;
-      }
-      moves.push({ from: 0, to: 1 });
-      bases = next;
-      break;
+    } else if (!holds) {
+      taken(moveUp(state.bases, retired));
     }
-    default:
-      // A pop-up, a foul pop, a line out or a diving catch: the runners hold.
-      break;
+  } else if (call.kind === 'double-off') {
+    // Caught on the line, and the runner is doubled off his base. The others hold.
+    retired = [0, ...playOf(call).steps.map((s) => s.retires)];
+    const next: [boolean, boolean, boolean] = [on1, on2, on3];
+    for (const who of retired) if (who > 0) next[who - 1] = false;
+    bases = next;
   }
 
-  const outs = Math.min(outs0 + added, MAX_OUTS);
+  const outs = Math.min(outs0 + retired.length, MAX_OUTS);
   if (outs >= MAX_OUTS) {
     // No run counts on a play that makes the third out.
     runs = 0;
@@ -897,6 +1035,15 @@ export const LINER_OUT_SPEECH = 'Line drive! Snagged for the out!';
 export const DIVING_SPEECH = 'Diving catch! What a grab!';
 export const DOUBLE_PLAY_SPEECH = 'Double play!';
 export const FORCE_OUT_SPEECH = 'Force out at second!';
+export const FORCE_THIRD_SPEECH = 'Force out at third!';
+export const FORCE_HOME_SPEECH = 'Force out at home!';
+export const TAG_HOME_SPEECH = 'Out at the plate!';
+export const DOUBLE_OFF_SPEECH = 'Line drive! Doubled off!';
+export const THROWN_OUT_SPEECH: Record<2 | 3 | 4, string> = {
+  2: 'Thrown out at second!',
+  3: 'Thrown out at third!',
+  4: 'Thrown out at the plate!',
+};
 
 /** What the announcer says for an out we pitched. */
 export function outSpeech(call: OutCall, sacFly: boolean): string {
@@ -917,6 +1064,14 @@ export function outSpeech(call: OutCall, sacFly: boolean): string {
       return DOUBLE_PLAY_SPEECH;
     case 'force-second':
       return FORCE_OUT_SPEECH;
+    case 'force-third':
+      return FORCE_THIRD_SPEECH;
+    case 'force-home':
+      return FORCE_HOME_SPEECH;
+    case 'tag-home':
+      return TAG_HOME_SPEECH;
+    case 'double-off':
+      return DOUBLE_OFF_SPEECH;
   }
 }
 
@@ -927,6 +1082,8 @@ export function outPopText(call: OutCall, sacFly = false): string {
       return 'Diving catch!';
     case 'double-play':
       return 'Double play!';
+    case 'double-off':
+      return 'Doubled off!';
     case 'pop':
     case 'foul-pop':
     case 'liner':
