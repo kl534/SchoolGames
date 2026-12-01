@@ -153,6 +153,8 @@ export interface RunnerScript {
   finish: 'stand' | 'slide' | 'overrun' | 'turn-and-back' | 'score' | 'out' | 'retreat';
   /** He slides in (a scoring runner slides into home, then cheers). */
   slides?: boolean;
+  /** A runner who is out leaves the field no sooner than this (after the catch that retires him). */
+  retireAt?: number;
 }
 
 export type PlayEvent =
@@ -1338,8 +1340,12 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
     }
     events.push({ at: tp, type: 'catch', by: F });
     legs.push({ kind: 'batted', start: 0, end: tp, ball });
-    // The batter starts for first and is stopped short.
-    const stopAt = toward(plate, firstBag, 4);
+    // The batter runs for first until the ball is caught, then pulls up; he leaves after the catch.
+    const run0 = Math.min(
+      runDistance(Math.max(tp - BATTER_START, 0.1), 100, RUN_SPEED),
+      dist(plate, firstBag) - 1.5,
+    );
+    const stopAt = toward(plate, firstBag, Math.max(run0, 0.6));
     runners.push({
       from: 0,
       route: [stopAt],
@@ -1349,6 +1355,7 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
       touches: [],
       doneAt: BATTER_START + runTime(dist(plate, stopAt), RUN_SPEED),
       finish: 'out',
+      retireAt: tp + 0.3,
     });
     events.push({ at: tp, type: 'out', who: 0 });
     // Runners tagging up: they go back to the bag and leave at the catch.

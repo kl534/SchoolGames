@@ -4015,3 +4015,44 @@ describe('infielders the ball goes past', () => {
     }
   });
 });
+
+describe('the batter on a ball in the air', () => {
+  it('runs for first until the catch and does not leave the field before it', () => {
+    for (const kind of ['pop', 'foul-pop', 'fly', 'liner', 'diving'] as const) {
+      for (let seed = 0; seed < runs(20, 5); seed++) {
+        let n = seed * 7919 + 13;
+        const next = () => (n = (n * 1664525 + 1013904223) % 4294967296) / 4294967296;
+        const state = bottomOf();
+        const picked = makeOut(kind, state, next);
+        const ball = planBatted(
+          picked.kind,
+          { side: next(), a: next(), b: next() },
+          POSITION_SPOTS[picked.fielder],
+        );
+        const call: OutCall = {
+          ...picked,
+          zone: ball.zone,
+          depth: Math.hypot(ball.rest.x, ball.rest.z),
+        };
+        const result = applyOut(state, call);
+        const input: PlayInput = {
+          ball,
+          moves: result.moves,
+          retired: result.retired,
+          bases: state.bases,
+          outs: 0,
+          call,
+          spots: POSITION_SPOTS,
+          leads: [null, BASE_SPOTS[1], BASE_SPOTS[2], BASE_SPOTS[3]],
+          runs: 0,
+        };
+        const script = planPlay(input);
+        const batter = script.runners.find((r) => r.from === 0)!;
+        const catchAt = script.events.find((e) => e.type === 'catch')!.at;
+        expect(batter.retireAt, kind).toBeGreaterThanOrEqual(catchAt);
+        // He is still on his way (or standing) at the catch, never already walking off.
+        expect(batter.arriveAt).toBeLessThanOrEqual(catchAt + 0.3);
+      }
+    }
+  });
+});
