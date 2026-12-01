@@ -582,7 +582,13 @@ function planHit(input: PlayInput, kind: HitKind): PlayScript {
       ready[p] = 0;
       continue;
     }
-    ready[p] = run(p, spotOf(p, a));
+    // The first baseman who comes over to cover second waits for the trailing infielder to cross.
+    const waits =
+      p === '1B' &&
+      a.role === 'cover' &&
+      a.base === 2 &&
+      POSITIONS.some((q) => assigned[q].role === 'trail');
+    ready[p] = run(p, spotOf(p, a), waits ? REACTION + 0.3 : REACTION);
   }
   const spotFor = (p: Position): Vec => agent[p].pos;
 
@@ -1257,11 +1263,9 @@ function planOut(input: PlayInput, call: OutCall): PlayScript {
     } else if (call.kind === 'liner' || call.kind === 'double-off') {
       pose(F, Math.max(tp - 0.2, 0), 'receive', pickup);
     } else {
-      const f = at(-(pickup.z - from.z) / 1, 0);
       const d = toward(stop, pickup, 1);
       // Face so that his glove side points at the ball, then dive.
       const facePoint = at(stop.x + -(d.z - stop.z) * 5, stop.z + (d.x - stop.x) * 5);
-      void f;
       face(F, Math.max(arrive, tp - 0.35), facePoint);
       pose(F, tp - 0.3, 'dive', facePoint, 1);
     }
@@ -1820,9 +1824,9 @@ export function checkScript(script: PlayScript, input: PlayInput): string[] {
     });
   }
 
-  // 11. Nobody runs through another fielder in an out: two are never closer than 0.8 (a throw's
-  // holder and receiver excepted). The relay plays of hits are older and keep their own spacing.
-  for (let i = 0; typeof input.call !== 'string' && i < POSITIONS.length; i++) {
+  // 11. Nobody runs through another fielder: two are never closer than 0.8 (a throw's holder and
+  // receiver excepted).
+  for (let i = 0; i < POSITIONS.length; i++) {
     for (let j = i + 1; j < POSITIONS.length; j++) {
       const a = POSITIONS[i];
       const b = POSITIONS[j];

@@ -248,6 +248,8 @@ export function assignDefense(input: DefenseInput): Record<Position, Assignment>
   if (target > 0) needed.add(target);
   const dir = target > 0 ? unit(pickup, baseSpot(target)) : { x: 0, z: -1 };
 
+  // Bases whose cover is already the relay, trail or cutoff man standing on them.
+  const handled = new Set<number>();
   // --- Relay and cutoff ---
   if (!infield && target > 0) {
     const longHit = base === 'double' || base === 'triple';
@@ -258,19 +260,35 @@ export function assignDefense(input: DefenseInput): Record<Position, Assignment>
       const out = Math.min(0.45 * total, 14);
       const at = along(pickup, dir, out);
       set(relay, { role: 'relay', at });
-      set(other, { role: 'trail', at: along(at, dir, TRAIL) });
+      // Not on top of the man who covers the base: nearer the relay man then.
+      let trailAt = along(at, dir, TRAIL);
+      for (const b of needed) {
+        if (b >= 1 && b <= 3 && dist(trailAt, coverSpot(b)) < 3) {
+          // He ends up on the bag anyway, so he covers it.
+          trailAt = coverSpot(b);
+          handled.add(b);
+        }
+      }
+      // On a ball to the right the shortstop would cross the first baseman coming over to second,
+      // so he takes second himself.
+      if (theta >= 0 && needed.has(2)) {
+        trailAt = coverSpot(2);
+        handled.add(2);
+      }
+      set(other, { role: 'trail', at: trailAt });
     } else {
       const man = cutoffMan(input);
-      set(man, {
-        role: 'cutoff',
-        at: along(baseSpot(target), dir, -Math.min(9, dist(baseSpot(target), pickup) * 0.5)),
-      });
+      const out = cutoffOut(target, pickup);
+      set(man, { role: 'cutoff', at: along(baseSpot(target), dir, -out) });
+      // Standing on the bag already (a ball fielded close to it), he covers it too.
+      if (out < 2) handled.add(target);
     }
   }
 
   // --- Base covers ---
   const free = (p: Position) => !result[p];
   const cover = (b: number, candidates: Position[]) => {
+    if (handled.has(b)) return;
     const p = candidates.find(free);
     if (p) set(p, { role: 'cover', base: b, at: coverSpot(b) });
   };
@@ -548,7 +566,11 @@ function assignOutDefense(input: DefenseInput): Record<Position, Assignment> {
 }
 
 /** How far from a base the cutoff man stands towards the ball: nine, or half way if it is near. */
-const cutoffOut = (base: number, pickup: Vec) => Math.min(9, dist(baseSpot(base), pickup) * 0.5);
+const cutoffOut = (base: number, pickup: Vec) => {
+  const d = dist(baseSpot(base), pickup);
+  // Never so close to the fielder that they would run into each other.
+  return Math.max(0, Math.min(9, d * 0.5, d - 2.5));
+};
 
 const near2 = (p: Position, to: Vec) => dist(POSITION_SPOTS[p], to);
 const toward = (from: Vec, to: Vec, by: number): Vec => along(from, unit(from, to), by);

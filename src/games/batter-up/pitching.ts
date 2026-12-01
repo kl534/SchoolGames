@@ -14,7 +14,16 @@ import { sendRunners } from './advance';
 import { planBatted, type BattedBall } from './batted';
 import { planPlay, type PlayEvent, type PlayScript } from './choreo';
 import { devBar, devChain, devRandom, devSweep, devSwing, forcedPlay } from './dev';
-import { BASE_SPOTS, CONTACT, GLOVE, GLOVE_TIME, MISS_POINT, ZIP_TIME, arcPosition, type Vec } from './flight';
+import {
+  BASE_SPOTS,
+  CONTACT,
+  GLOVE,
+  GLOVE_TIME,
+  MISS_POINT,
+  ZIP_TIME,
+  arcPosition,
+  type Vec,
+} from './flight';
 import type { Hud } from './hud';
 import { barSweep } from './power';
 import type { PowerBar } from './powerbar';
