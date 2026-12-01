@@ -96,6 +96,7 @@ import {
   questionTopBelowBug,
   rectsOverlap,
 } from '../src/games/batter-up/layout';
+import { seededRandom } from '../src/games/batter-up/dev';
 import {
   runnerTime,
   sendRunners,
@@ -136,6 +137,10 @@ import {
   CPU_HIT_WEIGHTS,
   dots,
   GROUND_FIELDERS,
+  newThrownLine,
+  thrownLineDone,
+  thrownLineStep,
+  THROWN_OUT_SPEECH,
   chainLabel,
   doubleOffPlay,
   groundPlay,
@@ -3482,6 +3487,77 @@ describe('sending runners on a hit', () => {
   });
 });
 
+describe('who takes the extra base over many real hits', () => {
+  const chances = (hit: 'single' | 'double', count: number) => {
+    const r = seededRandom(7);
+    const found: {
+      margin: number;
+      from: number;
+      sent: ReturnType<typeof sendRunners>;
+      base: number;
+    }[] = [];
+    for (let i = 0; i < count; i++) {
+      const kind = pickHitKind(hit, r());
+      const ball = planBatted(kind, { side: r(), a: r(), b: r() });
+      for (const from of [1, 2]) {
+        const bases: Bases = [from === 1, from === 2, false];
+        const spots = fieldingSpots(bases, 0);
+        const leads: (Vec | null)[] = [null, null, null, null];
+        leads[from] = leadSpot(from as 1 | 2);
+        const forced = advance(bases, BASES_FOR[hit]);
+        const full = advanceOnHit(bases, kind, ball.zone);
+        const least = forced.moves.find((m) => m.from === from)!.to;
+        if (full.moves.find((m) => m.from === from)!.to === least) continue;
+        const margin =
+          throwTime(kind, ball, spots, least + 1) - runnerTime(from, least + 1, leads[from]);
+        found.push({
+          margin,
+          from,
+          base: least + 1,
+          sent: sendRunners(bases, kind, ball, spots, leads, r),
+        });
+      }
+    }
+    return found;
+  };
+  const share = (list: { margin: number }[], test: (m: number) => boolean) =>
+    list.filter((c) => test(c.margin)).length / list.length;
+
+  it('has singles mostly safe or tried, and a few held, from where the ball goes', () => {
+    const list = chances('single', runs(6000, 1500));
+    expect(share(list, (m) => m >= SEND_SAFE)).toBeGreaterThan(0.4);
+    expect(share(list, (m) => m >= SEND_SAFE)).toBeLessThan(0.6);
+    const tries = share(list, (m) => m < SEND_SAFE && m >= SEND_TRY);
+    expect(tries).toBeGreaterThan(0.25);
+    expect(tries).toBeLessThan(0.4);
+    expect(share(list, (m) => m < SEND_TRY)).toBeGreaterThan(0.03);
+  });
+
+  it('has doubles safe, tried and held each at least a tenth of the time', () => {
+    const list = chances('double', runs(6000, 1500));
+    expect(share(list, (m) => m >= SEND_SAFE)).toBeGreaterThan(0.1);
+    expect(share(list, (m) => m < SEND_TRY)).toBeGreaterThan(0.1);
+    const tries = share(list, (m) => m < SEND_SAFE && m >= SEND_TRY);
+    expect(tries).toBeGreaterThan(0.3);
+    expect(tries).toBeLessThan(0.6);
+  });
+
+  it('throws out about one in eight of the tries that are taken, and the runner from second can be one', () => {
+    const list = chances('single', runs(6000, 3000));
+    const tried = list.filter((c) => c.margin < SEND_SAFE && c.margin >= SEND_TRY);
+    const taken = tried.filter(
+      (c) =>
+        c.sent.thrownOut?.from === c.from ||
+        c.sent.moves.some((m) => m.from === c.from && m.to === c.base),
+    );
+    const out = tried.filter((c) => c.sent.thrownOut?.from === c.from);
+    expect(taken.length).toBeGreaterThan(200);
+    expect(out.length / taken.length).toBeGreaterThan(0.07);
+    expect(out.length / taken.length).toBeLessThan(0.2);
+    expect(out.some((c) => c.from === 2 && c.base === 4)).toBe(true);
+  });
+});
+
 describe('the script of a hit with a runner thrown out', () => {
   const seeded = (seed: number) => {
     let n = seed * 7919 + 13;
@@ -3801,5 +3877,57 @@ describe('what every fielder does on an out', () => {
     expect(tagging.C).toMatchObject({ role: 'cover', base: 4 });
     expect(tagging.P).toMatchObject({ role: 'backupBase', base: 4 });
     expect(['3B', '1B'].some((p) => tagging[p as Position].role === 'cutoff')).toBe(true);
+  });
+});
+
+describe('the call of a runner thrown out', () => {
+  it('is only shown, never spoken, while the green answer is being read after a miss', () => {
+    const r = thrownLineStep(newThrownLine(), { type: 'out', base: 3, waitsForTap: true });
+    expect(r.say).toBeNull();
+    expect(r.show).toBe('Thrown out at third!');
+    expect(thrownLineDone(r.state)).toBe(true);
+  });
+
+  it('waits for the hit call to end, then is said, and the play waits for it', () => {
+    let s = newThrownLine();
+    let r = thrownLineStep(s, { type: 'out', base: 4, waitsForTap: false });
+    expect(r.say).toBeNull();
+    expect(thrownLineDone(r.state)).toBe(false);
+    s = r.state;
+    r = thrownLineStep(s, { type: 'callEnded' });
+    expect(r.say).toBe(THROWN_OUT_SPEECH[4]);
+    expect(thrownLineDone(r.state)).toBe(false);
+    r = thrownLineStep(r.state, { type: 'lineEnded' });
+    expect(thrownLineDone(r.state)).toBe(true);
+  });
+
+  it('is said at once when the hit call has already ended, and finishes at once when muted', () => {
+    let r = thrownLineStep(newThrownLine(), { type: 'callEnded' });
+    expect(thrownLineDone(r.state)).toBe(true);
+    r = thrownLineStep(r.state, { type: 'out', base: 2, waitsForTap: false });
+    expect(r.say).toBe('Thrown out at second!');
+    // A muted line ends on the next tick, which is just the same event.
+    r = thrownLineStep(r.state, { type: 'lineEnded' });
+    expect(thrownLineDone(r.state)).toBe(true);
+  });
+
+  it('has nothing to say for a base that is not thrown to, or if no runner is out', () => {
+    const r = thrownLineStep(newThrownLine(), { type: 'out', base: 1, waitsForTap: false });
+    expect(r.say).toBeNull();
+    expect(thrownLineDone(r.state)).toBe(true);
+  });
+
+  it('counts a catch clamped to 26 as 26 whatever the float says', () => {
+    const on3 = bottomOf({ bases: [false, false, true] });
+    const fly = (depth: number) =>
+      applyOut(on3, { kind: 'fly', fielder: 'CF', zone: 'CF', depth }, () => 0.9);
+    // Both are tries (he stays home on the 0.9 roll); neither is a hold that would be a sure stay.
+    expect(fly(26).state.bases).toEqual(fly(26 - 1e-9).state.bases);
+    expect(fly(26 - 1e-9).state.bases).toEqual([false, false, true]);
+    const goes = (depth: number) =>
+      applyOut(on3, { kind: 'fly', fielder: 'CF', zone: 'CF', depth }, () => 0.3 as number).runs;
+    expect(goes(26 - 1e-9)).toBe(goes(26));
+    expect(goes(25.9)).toBe(0);
+    expect(goes(28 - 1e-9)).toBe(1);
   });
 });
