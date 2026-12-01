@@ -19,3 +19,16 @@ export function runDistance(t: number, d: number, speed: number): number {
   const along = t < RAMP ? (speed * t * t) / (2 * RAMP) : speed * t - (speed * RAMP) / 2;
   return Math.min(along, d);
 }
+
+/** The top speed that gets a runner `d` units from standing in `t` seconds (the inverse of `runTime` in speed). */
+export function speedToCover(d: number, t: number): number {
+  if (d <= 0) return 0;
+  const time = Math.max(t, 1e-3);
+  // Long enough to reach top speed: d = s * (t - RAMP / 2). Otherwise it speeds up the whole way.
+  if (time >= RAMP) return d / (time - RAMP / 2);
+  return (2 * d * RAMP) / (time * time);
+}
+
+/** Seconds to cover `d` at `speed`: from standing it speeds up first; already running it does not. */
+export const travelTime = (d: number, speed: number, running: boolean): number =>
+  running ? d / speed : runTime(d, speed);

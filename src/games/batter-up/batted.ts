@@ -81,9 +81,36 @@ function hops(from: Vec, to: Vec, t0: number, t1: number, firstLift: number, cou
   return ways;
 }
 
+/**
+ * How much slower every kind of ball goes than its waypoints say, to fit people who run at a
+ * runner's pace: grounders most, then flies, gaps and the wall, liners, and home runs a little.
+ */
+export const BATTED_SLOWER: Record<BattedKind, number> = {
+  'single-liner': 1.15,
+  'single-grounder': 1.6,
+  'single-bloop': 1.25,
+  'single-chopper': 1.25,
+  'double-gap': 1.25,
+  'double-line': 1.25,
+  'double-wall': 1.25,
+  'triple-corner': 1.25,
+  'triple-gap': 1.25,
+  'homer-liner': 1.1,
+  'homer-moonshot': 1.1,
+  'homer-scraper': 1.1,
+  pop: 1.25,
+  'foul-pop': 1.25,
+  fly: 1.25,
+  liner: 1.15,
+  diving: 1.15,
+  ground: 1.6,
+  'double-play': 1.6,
+  'force-second': 1.6,
+};
+
 function build(
   kind: BattedKind,
-  ways: Way[],
+  slowWays: Way[],
   options: {
     touch: 'ground' | 'wall' | 'stands' | 'air-catch';
     /** The index of the waypoint where the ball first touches something. */
@@ -91,6 +118,8 @@ function build(
     overWall?: boolean;
   },
 ): BattedBall {
+  const slower = BATTED_SLOWER[kind];
+  const ways = slowWays.map((w) => ({ ...w, t: w.t * slower }));
   const touch = ways[options.touchAt];
   const last = ways[ways.length - 1];
   const rest = { ...last.p };

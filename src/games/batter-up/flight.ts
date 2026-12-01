@@ -49,8 +49,9 @@ export const POSITION_SPOTS: Record<Position, Vec> = {
 /** Where the bat meets the ball, and where the catcher's glove is. */
 export const CONTACT: Vec = { x: 0, y: 1.0, z: 0.05 };
 export const GLOVE: Vec = { x: 0.04, y: 0.85, z: 1.0 };
-/** How fast base runners run (units per second). */
-export const RUN_SPEED = 12;
+/** How fast base runners run (units per second), and how fast a home run trot goes. */
+export const RUN_SPEED = 6.6;
+export const TROT_SPEED = 9;
 /** The ball goes just over the bat when the swing misses. */
 export const MISS_POINT: Vec = { x: 0.05, y: CONTACT.y + 0.42, z: CONTACT.z };
 /** Seconds the ball takes to zip in once an answer is chosen, and from the plate to the glove. */

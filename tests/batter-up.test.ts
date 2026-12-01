@@ -56,12 +56,13 @@ import {
 } from '../src/games/batter-up/defense';
 import {
   checkScript,
+  PLAY_MAX,
   planPlay,
   roundRoute,
   roundRouteInfo,
   type PlayInput,
 } from '../src/games/batter-up/choreo';
-import { isFair, planBatted, type BattedBall } from '../src/games/batter-up/batted';
+import { BATTED_SLOWER, isFair, planBatted, type BattedBall } from '../src/games/batter-up/batted';
 import {
   ballRadiusPx,
   ballScale,
@@ -1625,9 +1626,9 @@ describe('the people', () => {
     let arrived = false;
     mover.runTo([at(0, 0, -10), at(10, 0, -10)], 10, () => (arrived = true));
     for (let i = 0; i < 15; i++) mover.update(0.1, i * 0.1);
-    // 1.5 seconds at 10 units/s is 15 of the 20 units.
+    // 1.5 seconds at 10 units/s, after speeding up for the first RAMP seconds, is 13.25 of the 20.
     expect(arrived).toBe(false);
-    expect(person.root.position.x).toBeCloseTo(5, 6);
+    expect(person.root.position.x).toBeCloseTo(1.5 * 10 - (10 * RAMP) / 2 - 10, 6);
     for (let i = 0; i < 10; i++) mover.update(0.1, 1.5 + i * 0.1);
     expect(arrived).toBe(true);
     expect(person.root.position.x).toBeCloseTo(10, 6);
@@ -1643,7 +1644,19 @@ describe('the people', () => {
     mover.halt();
     mover.update(0.5, 0.5);
     expect(arrived).toBe(false);
-    expect(mover.person.root.position.z).toBeCloseTo(-5, 6);
+    expect(mover.person.root.position.z).toBeCloseTo(-runDistance(0.5, 50, 10), 6);
+  });
+
+  it('speeds up from standing as the script says, and not again while it keeps running', () => {
+    const mover = createMover(createPerson({ shirt: 1, pants: 2 }));
+    mover.runTo([at(0, 0, -100)], 6.6);
+    for (let i = 0; i < 120; i++) mover.update(1 / 60, i / 60);
+    expect(-mover.person.root.position.z).toBeCloseTo(runDistance(2, 100, 6.6), 6);
+    // A new leg at once carries on at the speed he has.
+    mover.runTo([at(0, 0, -200)], 6.6);
+    const z = mover.person.root.position.z;
+    for (let i = 0; i < 60; i++) mover.update(1 / 60, 2 + i / 60);
+    expect(z - mover.person.root.position.z).toBeCloseTo(6.6, 6);
   });
 
   it('keeps the ball and its shadow together, drawing it bigger when asked', () => {
@@ -2193,11 +2206,12 @@ describe('batted ball paths', () => {
       expect(
         Math.hypot(ground.rest.x - POSITION_SPOTS.SS.x, ground.rest.z - POSITION_SPOTS.SS.z),
       ).toBeLessThan(3.1);
-      expect(ground.end).toBeGreaterThanOrEqual(0.55);
-      expect(ground.end).toBeLessThanOrEqual(0.8);
+      const slow = BATTED_SLOWER.ground;
+      expect(ground.end).toBeGreaterThanOrEqual(0.55 * slow - 1e-9);
+      expect(ground.end).toBeLessThanOrEqual(0.8 * slow + 1e-9);
       const dp = planBatted('double-play', rolls, POSITION_SPOTS.SS);
-      expect(dp.end).toBeLessThanOrEqual(0.65);
-      expect(planBatted('ground', rolls, POSITION_SPOTS.P).end).toBeCloseTo(0.35, 6);
+      expect(dp.end).toBeLessThanOrEqual(0.65 * BATTED_SLOWER['double-play'] + 1e-9);
+      expect(planBatted('ground', rolls, POSITION_SPOTS.P).end).toBeCloseTo(0.35 * slow, 6);
     }
   });
 
@@ -2207,7 +2221,7 @@ describe('batted ball paths', () => {
       expect(Math.hypot(liner.firstTouch.p.x, liner.firstTouch.p.z)).toBeGreaterThan(17.9);
       expect(Math.hypot(liner.firstTouch.p.x, liner.firstTouch.p.z)).toBeLessThan(22.1);
       const bloop = planBatted('single-bloop', rolls);
-      expect(bloop.firstTouch.t).toBeCloseTo(1.35, 6);
+      expect(bloop.firstTouch.t).toBeCloseTo(1.35 * BATTED_SLOWER['single-bloop'], 6);
       const chopper = planBatted('single-chopper', rolls);
       expect(Math.hypot(chopper.firstTouch.p.x, chopper.firstTouch.p.z)).toBeLessThan(2);
       const hole = Math.abs(zoneOf(planBatted('single-grounder', rolls).theta) === 'CF' ? 0 : 30);
@@ -2265,15 +2279,46 @@ describe('the play script', () => {
     }
   });
 
+  it('has the batter at first about 2.2 seconds after he sets off on a single', () => {
+    for (const kind of ['single-liner', 'single-grounder', 'single-bloop'] as const) {
+      const script = planPlay(inputFor(kind, rolls(2), 0));
+      const batter = script.runners.find((r) => r.from === 0)!;
+      const first = batter.touches.find((x) => x.base === 1)!;
+      expect(first.at - batter.leaveAt).toBeGreaterThan(1.9);
+      expect(first.at - batter.leaveAt).toBeLessThan(2.4);
+    }
+  });
+
+  it('lets the people run the script: a runner on the field is where the script says', () => {
+    for (const kind of ['double-gap', 'single-liner'] as const) {
+      const script = planPlay(inputFor(kind, rolls(4), 3));
+      for (const runner of script.runners) {
+        if (runner.holdAt) continue;
+        const person = createPerson({ shirt: 1, pants: 2 });
+        const mover = createMover(person);
+        const start = runner.from === 0 ? BASE_SPOTS[0] : BASE_SPOTS[runner.from];
+        person.root.position.set(start.x, 0, start.z);
+        mover.runTo(runner.route, runner.speed);
+        const arriveBase = runner.touches.at(-1)!;
+        const frames = Math.round((arriveBase.at - runner.leaveAt) * 60);
+        for (let i = 0; i < frames; i++) mover.update(1 / 60, i / 60);
+        const there = BASE_SPOTS[arriveBase.base % 4];
+        expect(
+          Math.hypot(person.root.position.x - there.x, person.root.position.z - there.z),
+        ).toBeLessThan(0.6);
+      }
+    }
+  });
+
   it('plans the same play twice for the same input', () => {
     const input = inputFor('double-gap', rolls(3), 3);
     expect(JSON.stringify(planPlay(input).legs)).toBe(JSON.stringify(planPlay(input).legs));
   });
 
-  it('keeps a play within five seconds unless it is a home run', () => {
+  it('keeps a play within eight seconds unless it is a home run', () => {
     for (const kind of ALL_HIT_KINDS.filter((k) => !k.startsWith('homer'))) {
       for (let mask = 0; mask < 8; mask++) {
-        expect(planPlay(inputFor(kind, rolls(5), mask)).duration).toBeLessThanOrEqual(5);
+        expect(planPlay(inputFor(kind, rolls(5), mask)).duration).toBeLessThanOrEqual(PLAY_MAX);
       }
     }
   });

@@ -1,7 +1,7 @@
 /**
  * The bottom half of an inning: we pitch. The question is read while the pitcher stands set, then
- * the clock runs. A right answer is a pop fly, a ground out or a strike by how fast it came; a
- * wrong one (or none) is a hit for the rival. A ball in play is a planned play on the field, seen
+ * the clock runs. A right answer opens the power bar and the height it is tapped at sets the odds
+ * of a strike, an out or a hit for the rival; a wrong answer (or none) is a hit for the rival. A ball in play is a planned play on the field, seen
  * from a camera that swoops up to a high wide shot behind the plate.
  */
 import { Vector3 } from 'three';
