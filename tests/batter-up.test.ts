@@ -105,7 +105,39 @@ import {
   throwTime,
 } from '../src/games/batter-up/advance';
 import { RAMP, runDistance, runTime } from '../src/games/batter-up/gait';
-import { createMover } from '../src/games/batter-up/mover';
+import {
+  arcVia,
+  BANK_MAX,
+  bankFor,
+  FIRST_STEP,
+  firstStepFor,
+  gatherK,
+  headGoal,
+  HEAD_JUMP,
+  HEAD_PITCH_MAX,
+  HEAD_RATE,
+  HEAD_YAW_MAX,
+  createMover,
+  LEAN_IN,
+  leanIn,
+  routeVia,
+  stepHead,
+  type Head,
+} from '../src/games/batter-up/mover';
+import {
+  buildPose,
+  CROW_HOP,
+  crowHop,
+  FIELDER_POSES,
+  posesHead,
+} from '../src/games/batter-up/actions';
+import {
+  createPlayRunner,
+  refinePose,
+  transferBlend,
+  TRANSFER,
+  type PlayHost,
+} from '../src/games/batter-up/play';
 import {
   BAR_CURVE,
   BAR_QUICK,
@@ -4054,5 +4086,417 @@ describe('the batter on a ball in the air', () => {
         expect(batter.arriveAt).toBeLessThanOrEqual(catchAt + 0.3);
       }
     }
+  });
+});
+
+describe('realistic movement', () => {
+  const DEG = Math.PI / 180;
+  const finite = (v: unknown): boolean =>
+    typeof v === 'number'
+      ? Number.isFinite(v)
+      : v !== null && typeof v === 'object' && Object.values(v).every(finite);
+
+  it('turns the head toward the ball, never past 70 degrees sideways or 40 up or down', () => {
+    const me = at(0, 0, 0);
+    for (const target of [
+      at(0, 1, 10),
+      at(10, 1, 0),
+      at(0, 1, -10),
+      at(-3, 40, 1),
+      at(2, -5, 0.5),
+    ]) {
+      for (const body of [0, 1, 2.5, -2, Math.PI]) {
+        const goal = headGoal(me, body, target);
+        expect(Math.abs(goal.yaw)).toBeLessThanOrEqual(HEAD_YAW_MAX + 1e-9);
+        expect(Math.abs(goal.pitch)).toBeLessThanOrEqual(HEAD_PITCH_MAX + 1e-9);
+      }
+    }
+    // Straight ahead and level needs no turn; a ball to his left turns the head left (+).
+    expect(headGoal(me, 0, at(0, 1.48, 10)).yaw).toBeCloseTo(0, 9);
+    expect(headGoal(me, 0, at(5, 1.48, 5)).yaw).toBeCloseTo(45 * DEG, 6);
+    expect(headGoal(me, 0, at(0, 20, 10)).pitch).toBeGreaterThan(0);
+    expect(headGoal(me, 0, at(0, 0, 10)).pitch).toBeLessThan(0);
+  });
+
+  it('eases the head after the ball, never faster than its quickest turn', () => {
+    const head: Head = { yaw: 0, pitch: 0 };
+    const goal: Head = { yaw: HEAD_YAW_MAX, pitch: -HEAD_PITCH_MAX };
+    let last = 0;
+    for (let i = 0; i < 120; i++) {
+      stepHead(head, goal, 1 / 12);
+      expect(head.yaw - last).toBeLessThanOrEqual(HEAD_RATE / 12 + 1e-9);
+      expect(Math.abs(head.yaw)).toBeLessThanOrEqual(HEAD_YAW_MAX + 1e-9);
+      last = head.yaw;
+    }
+    expect(head.yaw).toBeCloseTo(goal.yaw, 3);
+    expect(HEAD_RATE / 12).toBeLessThan(30 * DEG);
+  });
+
+  it('has a person watch what he is told to, and let go of the head when a pose has it', () => {
+    const fielder = createFielder('SS', 0);
+    fielder.mover.look = at(10, 1.5, -5);
+    for (let i = 0; i < 90; i++) fielder.mover.update(1 / 60, i / 60);
+    const turned = fielder.mover.head.yaw;
+    expect(Math.abs(turned)).toBeGreaterThan(0.3);
+    expect(Math.abs(turned)).toBeLessThanOrEqual(HEAD_YAW_MAX + 1e-9);
+    // A pose that holds the head (a catch looking up) keeps its own.
+    fielder.act('settle');
+    expect(posesHead('settle')).toBe(true);
+    expect(posesHead('throw')).toBe(false);
+    for (let i = 0; i < 60; i++) fielder.mover.update(1 / 60, 2 + i / 60);
+    expect(fielder.mover.person.head.rotation.y).toBeCloseTo(0, 6);
+    // With nothing to watch the head comes back to the front.
+    fielder.actions.stop();
+    fielder.mover.look = null;
+    for (let i = 0; i < 90; i++) fielder.mover.update(1 / 60, 4 + i / 60);
+    expect(Math.abs(fielder.mover.head.yaw)).toBeLessThan(0.01);
+  });
+
+  it('never shows a head jump or a head past its limits, whatever the pose asks for', () => {
+    const fielder = createFielder('3B', 1);
+    const rotation = fielder.mover.person.head.rotation;
+    let lastYaw = rotation.y;
+    let lastPitch = -rotation.x;
+    const poses = ['settle', 'ready', 'leap', 'scoop', 'watch', 'throw', 'over-shoulder'] as const;
+    for (let i = 0; i < 12 * 14; i++) {
+      if (i % 9 === 0) fielder.act(poses[(i / 9) % poses.length], { toward: at(10, 1, -10) });
+      fielder.mover.look = i % 20 < 10 ? at(-12, 30, 5) : at(9, 0, -9);
+      fielder.mover.update(1 / 12, i / 12);
+      expect(Math.abs(rotation.y - lastYaw)).toBeLessThanOrEqual((HEAD_JUMP * 1) / 12 + 1e-9);
+      expect(Math.abs(-rotation.x - lastPitch)).toBeLessThanOrEqual((HEAD_JUMP * 1) / 12 + 1e-9);
+      expect(Math.abs(rotation.y)).toBeLessThanOrEqual(HEAD_YAW_MAX + 1e-9);
+      expect(Math.abs(rotation.x)).toBeLessThanOrEqual(HEAD_PITCH_MAX + 1e-9);
+      lastYaw = rotation.y;
+      lastPitch = -rotation.x;
+    }
+    expect((HEAD_JUMP * 1) / 12).toBeLessThan(30 * DEG);
+  });
+
+  it('picks the first step by where the ball is: behind, to the side or ahead', () => {
+    expect(firstStepFor(Math.PI)).toBe('drop');
+    expect(firstStepFor(-150 * DEG)).toBe('drop');
+    expect(firstStepFor(80 * DEG)).toBe('cross');
+    expect(firstStepFor(-60 * DEG)).toBe('cross');
+    expect(firstStepFor(10 * DEG)).toBe('charge');
+  });
+
+  it('leans into the first 0.35 s, banks no more than 8 degrees and gathers over the last 1.5', () => {
+    expect(leanIn(0)).toBeCloseTo(LEAN_IN, 9);
+    expect(leanIn(FIRST_STEP)).toBe(0);
+    expect(leanIn(5)).toBe(0);
+    for (let t = 0; t < 1; t += 0.05) {
+      expect(leanIn(t)).toBeGreaterThanOrEqual(0);
+      expect(leanIn(t)).toBeLessThanOrEqual(LEAN_IN);
+    }
+    for (const rate of [-40, -3, 0, 2, 9, 40]) {
+      expect(Math.abs(bankFor(rate))).toBeLessThanOrEqual(BANK_MAX + 1e-12);
+    }
+    expect(bankFor(5)).toBeGreaterThan(0);
+    expect(gatherK(5)).toBe(0);
+    expect(gatherK(1.5)).toBe(0);
+    expect(gatherK(1.2)).toBe(1);
+    expect(gatherK(0)).toBe(1);
+    expect(gatherK(1.35)).toBeGreaterThan(0);
+    expect(gatherK(1.35)).toBeLessThan(1);
+  });
+
+  it('keeps a running person inside his ranges: roll under 8 degrees, lean and legs finite', () => {
+    const person = createPerson({ shirt: 1, pants: 2 });
+    const mover = createMover(person);
+    mover.setYaw(0);
+    mover.runTo([at(-5, 0, -12), at(6, 0, -3)], 6.6, undefined, { gather: true });
+    for (let i = 0; i < 400; i++) {
+      mover.update(1 / 60, i / 60);
+      expect(Math.abs(person.body.rotation.z)).toBeLessThanOrEqual(BANK_MAX + 1e-6);
+      expect(Math.abs(person.torso.rotation.x)).toBeLessThan(1.2);
+      expect(Number.isFinite(person.body.position.y)).toBe(true);
+    }
+  });
+
+  it('runs a curved route that ends on the spot and gets there when the straight run would', () => {
+    const goal = at(-9, 0, -14);
+    const times = (via?: Vec[], warm = false) => {
+      const mover = createMover(createPerson({ shirt: 1, pants: 2 }));
+      mover.place(2, 3);
+      if (warm) {
+        // Already running when the new leg begins: no speeding up again.
+        mover.runTo([at(2, 0, -100)], 6.6);
+        for (let i = 0; i < 90; i++) mover.update(1 / 120, i / 120);
+        mover.place(2, 3);
+      }
+      let arrivedAt = -1;
+      const dt = 1 / 240;
+      mover.runTo([goal], 6.6, () => (arrivedAt = t), { via });
+      let t = 0;
+      while (arrivedAt < 0 && t < 10) {
+        t += dt;
+        mover.update(dt, t);
+      }
+      expect(mover.person.root.position.x).toBeCloseTo(goal.x, 6);
+      expect(mover.person.root.position.z).toBeCloseTo(goal.z, 6);
+      return arrivedAt;
+    };
+    const via = arcVia(at(2, 0, 3), goal, 2, 1);
+    expect(via.length).toBe(1);
+    // It really bends: two units off the straight line.
+    expect(Math.abs(via[0].x - (2 + (goal.x - 2) * 0.6))).toBeGreaterThan(0.5);
+    for (const warm of [false, true]) {
+      expect(times(via, warm)).toBeCloseTo(times(undefined, warm), 1);
+      expect(Math.abs(times(via, warm) - times(undefined, warm))).toBeLessThan(0.02);
+    }
+    expect(times([at(5, 0, 0), at(-5, 0, -5)])).toBeCloseTo(times(), 1);
+  });
+
+  it('curves an outfielder around a ground ball and an infielder to his glove side', () => {
+    const from = at(0, 0, -20);
+    const to = at(6, 0, -5);
+    expect(routeVia('outfield', from, to, false)).toEqual([]);
+    const round = routeVia('outfield', from, to, true);
+    expect(round.length).toBe(1);
+    expect(
+      Math.hypot(
+        round[0].x - (from.x + (to.x - from.x) * 0.6),
+        round[0].z - (from.z + (to.z - from.z) * 0.6),
+      ),
+    ).toBeCloseTo(2, 6);
+    const circle = routeVia('infield', at(0, 0, -10), at(8, 0, -4), true);
+    expect(circle.length).toBe(1);
+    // Short runs go straight.
+    expect(routeVia('infield', at(0, 0, 0), at(1, 0, 1), true)).toEqual([]);
+  });
+
+  it('builds every fielder pose without a NaN, at any moment, side, throw and height', () => {
+    const person = createPerson({ shirt: 1, pants: 2, glove: 'left' });
+    const names = Object.keys(FIELDER_POSES) as (keyof typeof FIELDER_POSES)[];
+    expect(names.length).toBeGreaterThanOrEqual(27);
+    for (const name of names) {
+      for (const side of [-1, 1] as const) {
+        for (const sidearm of [false, true]) {
+          for (const aim of [0, 1, 3]) {
+            for (let t = 0; t <= 2; t += 0.04) {
+              const pose = neutralPose();
+              buildPose(name, pose, t, t * 3, side, t % 0.2 < 0.1 ? 0.22 : 0.38, sidearm, aim);
+              expect(finite(pose), `${name} ${t}`).toBe(true);
+              person.apply(pose);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it('keeps a throw, a tag and a stretch in range through their whole length', () => {
+    for (const name of ['throw', 'pivot', 'tag', 'stretch', 'flip', 'lob'] as const) {
+      for (let t = 0; t <= 2; t += 0.02) {
+        const pose = neutralPose();
+        buildPose(name, pose, t, 0, 1, 0.38, true, 2);
+        expect(Math.abs(pose.lean), `${name} lean`).toBeLessThan(1.3);
+        expect(Math.abs(pose.twist), `${name} twist`).toBeLessThan(1);
+        expect(Math.abs(pose.lift), `${name} lift`).toBeLessThan(0.5);
+        for (const limb of [pose.armL, pose.armR, pose.legL, pose.legR]) {
+          expect(Math.abs(limb.raise)).toBeLessThan(3.2);
+          expect(limb.bend).toBeGreaterThanOrEqual(-1e-9);
+          expect(limb.bend).toBeLessThan(2.1);
+        }
+      }
+    }
+  });
+
+  it('holds the tag on the foot, then shows it', () => {
+    const early = neutralPose();
+    const held = neutralPose();
+    const shown = neutralPose();
+    buildPose('tag', early, 0.3, 0, 1, 0.22);
+    buildPose('tag', held, 0.5, 0, 1, 0.22);
+    buildPose('tag', shown, 1.2, 0, 1, 0.22);
+    expect(held.armL.raise).toBeCloseTo(early.armL.raise, 6);
+    expect(shown.armL.raise).toBeGreaterThan(early.armL.raise + 1);
+  });
+
+  it('stretches higher for a high throw at first base', () => {
+    const low = neutralPose();
+    const high = neutralPose();
+    buildPose('stretch', low, 1, 0, 1, 0.22, false, 0);
+    buildPose('stretch', high, 1, 0, 1, 0.22, false, 3);
+    expect(high.armL.raise).toBeGreaterThan(low.armL.raise);
+    expect(high.lean).toBeLessThan(low.lean);
+  });
+
+  it('hops an outfielder 0.4 forward on a crow hop, and nobody else', () => {
+    const from = at(3, 0, -30);
+    const dir = { x: 0, z: 1 };
+    expect(crowHop(from, dir, 0, 0.38).z).toBeCloseTo(-30, 9);
+    expect(crowHop(from, dir, 0.38, 0.38).z).toBeCloseTo(-30 + CROW_HOP, 9);
+    expect(crowHop(from, dir, 9, 0.38).x).toBeCloseTo(3, 9);
+    const fielder = createFielder('CF', 3);
+    fielder.mover.place(0, -30);
+    fielder.act('throw', { toward: at(0, 0, 0) });
+    for (let i = 0; i < 60; i++) fielder.mover.update(1 / 60, i / 60);
+    expect(fielder.mover.person.root.position.z).toBeCloseTo(-30 + CROW_HOP, 6);
+    const infielder = createFielder('SS', 4);
+    const start = infielder.mover.person.root.position.z;
+    infielder.act('throw', { toward: at(8, 0, -8) });
+    for (let i = 0; i < 60; i++) infielder.mover.update(1 / 60, i / 60);
+    expect(infielder.mover.person.root.position.z).toBeCloseTo(start, 9);
+  });
+
+  it('moves the ball from the glove to the throwing hand just before the throw', () => {
+    const end = 2;
+    expect(transferBlend(0, end)).toBe(0);
+    expect(transferBlend(end - 0.5, end)).toBe(0);
+    expect(transferBlend(end, end)).toBe(1);
+    expect(transferBlend(end + 1, end)).toBe(1);
+    let last = 0;
+    for (let t = end - 0.5; t <= end; t += 0.005) {
+      const k = transferBlend(t, end);
+      expect(k).toBeGreaterThanOrEqual(last - 1e-12);
+      last = k;
+    }
+    expect(TRANSFER).toBeGreaterThan(0.1);
+  });
+
+  it('turns a scoop, a catch and a receive into the pose that fits the ball', () => {
+    const ctx = {
+      position: 'SS' as const,
+      speed: 0,
+      behind: false,
+      ballHeight: 0,
+      longThrow: false,
+    };
+    expect(refinePose('scoop', ctx)).toBe('scoop');
+    expect(refinePose('scoop', { ...ctx, speed: 5 })).toBe('charge');
+    expect(refinePose('scoop', { ...ctx, ballHeight: 0.5 })).toBe('short-hop');
+    expect(refinePose('settle', { ...ctx, ballHeight: 8 })).toBe('settle');
+    expect(refinePose('settle', { ...ctx, ballHeight: 2 })).toBe('basket');
+    expect(refinePose('settle', { ...ctx, ballHeight: 1, speed: 6 })).toBe('slide-catch');
+    expect(refinePose('settle', { ...ctx, ballHeight: 8, behind: true, speed: 5 })).toBe(
+      'over-shoulder',
+    );
+    expect(refinePose('receive', { ...ctx, position: 'C', longThrow: true })).toBe('block');
+    expect(refinePose('receive', { ...ctx, position: 'C' })).toBe('receive');
+    expect(refinePose('tag', ctx)).toBe('tag');
+  });
+
+  describe('a whole play on the real people', () => {
+    const POS = ['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'] as const;
+    const build = () => {
+      const state = midGame(1, 'bottom', [0], [0], { outs: 0, bases: [false, false, false] });
+      let n = 11;
+      const rnd = () => (n = (n * 1664525 + 1013904223) % 4294967296) / 4294967296;
+      const picked = makeOut('ground', state, rnd);
+      const ball = planBatted(
+        picked.kind,
+        { side: rnd(), a: rnd(), b: rnd() },
+        POSITION_SPOTS[picked.fielder],
+      );
+      const call: OutCall = {
+        ...picked,
+        zone: ball.zone,
+        depth: Math.hypot(ball.rest.x, ball.rest.z),
+      };
+      const result = applyOut(state, call, rnd);
+      const input: PlayInput = {
+        ball,
+        moves: result.moves,
+        retired: result.retired,
+        bases: state.bases,
+        outs: 0,
+        call,
+        spots: POSITION_SPOTS,
+        leads: [null, BASE_SPOTS[1], BASE_SPOTS[2], BASE_SPOTS[3]],
+        runs: 0,
+      };
+      return planPlay(input);
+    };
+    const actors = () => {
+      const ids = ['1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'] as const;
+      const map: Record<
+        string,
+        | ReturnType<typeof createFielder>
+        | ReturnType<typeof createPitcher>
+        | ReturnType<typeof createCatcher>
+      > = {
+        P: createPitcher(),
+        C: createCatcher(),
+      };
+      ids.forEach((id, i) => (map[id] = createFielder(id, i)));
+      return map;
+    };
+
+    it('shows the ball in the hand, passes it, and sends it back to the pitcher before the end', () => {
+      const script = build();
+      const map = actors();
+      const balls: { kind: string; at: Vec; t: number }[] = [];
+      let time = 0;
+      let endedAt = -1;
+      const host: PlayHost = {
+        actor: (p) => map[p] as ReturnType<typeof createFielder>,
+        runner: () => null,
+        ball: (p, kind) => balls.push({ kind, at: { ...p }, t: time }),
+        hideBall: () => {},
+        scored: () => {},
+        retired: () => {},
+      };
+      const runner = createPlayRunner(host);
+      runner.start(
+        script,
+        () => {},
+        () => (endedAt = time),
+      );
+      const heads = new Set<string>();
+      for (let i = 0; i < 60 * 14 && endedAt < 0; i++) {
+        time += 1 / 60;
+        runner.update(1 / 60);
+        for (const p of POS)
+          (map[p] as ReturnType<typeof createFielder>).mover.update(1 / 60, time);
+        for (const p of POS) {
+          const head = (map[p] as ReturnType<typeof createFielder>).mover.head;
+          expect(Math.abs(head.yaw)).toBeLessThanOrEqual(HEAD_YAW_MAX + 1e-9);
+          if (Math.abs(head.yaw) > 0.1) heads.add(p);
+        }
+      }
+      // The play and its return both ran: it ended after the script, with the ball back to the pitcher.
+      expect(endedAt).toBeGreaterThan(script.duration + 0.4);
+      expect(endedAt).toBeLessThan(script.duration + 2);
+      expect(heads.size).toBeGreaterThan(2);
+      const last = balls[balls.length - 1];
+      expect(last.kind).toBe('held');
+      const pitcher = (map.P as ReturnType<typeof createPitcher>).mover.person.root.position;
+      expect(Math.hypot(last.at.x - pitcher.x, last.at.z - pitcher.z)).toBeLessThan(1.6);
+      expect(balls.some((b) => b.kind === 'throw' && b.t > script.duration)).toBe(true);
+      // Settling leaves nobody watching the ball.
+      runner.settle();
+      for (const p of POS)
+        expect((map[p] as ReturnType<typeof createFielder>).mover.look).toBeNull();
+    });
+
+    it('a skip before the end puts everybody where the script ends, with no return throw', () => {
+      const script = build();
+      const map = actors();
+      const host: PlayHost = {
+        actor: (p) => map[p] as ReturnType<typeof createFielder>,
+        runner: () => null,
+        ball: () => {},
+        hideBall: () => {},
+        scored: () => {},
+        retired: () => {},
+      };
+      const runner = createPlayRunner(host);
+      runner.start(
+        script,
+        () => {},
+        () => {},
+      );
+      for (let i = 0; i < 30; i++) runner.update(1 / 60);
+      runner.settle();
+      expect(runner.active).toBe(false);
+      const f = script.fielder;
+      const last = script.fielders[f].filter((a) => a.do === 'run').at(-1);
+      if (last && last.do === 'run') {
+        const pos = (map[f] as ReturnType<typeof createFielder>).mover.person.root.position;
+        expect(pos.x).toBeCloseTo(last.to.x, 6);
+        expect(pos.z).toBeCloseTo(last.to.z, 6);
+      }
+    });
   });
 });
