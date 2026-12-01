@@ -37,6 +37,7 @@ export const FIELDER_POSES: Record<FielderPose, true> = {
   'over-shoulder': true,
   'slide-catch': true,
   block: true,
+  'plate-force': true,
 };
 
 /** Poses that put the head where they want it; in the others he keeps his eye on the ball. */
@@ -310,6 +311,23 @@ export function buildPose(
       pose.armL.raise = 1.9 * d;
       pose.armL.bend = 0.1;
       pose.armR.raise = 0.9 * d;
+      return;
+    }
+    case 'plate-force': {
+      // The catcher sets up for a force at home: a foot on the plate out in front, squared to the
+      // throw, the glove out as a target.
+      const k = easeOut(clamp01(t / 0.2));
+      pose.lift = -0.1 * k;
+      pose.lean = 0.25 * k;
+      pose.legL.raise = 0.95 * k;
+      pose.legL.bend = 0.15;
+      pose.legR.raise = -0.2 * k;
+      pose.legR.bend = 0.4 * k;
+      pose.legL.out = pose.legR.out = 0.25;
+      pose.armL.raise = 1.55 * k;
+      pose.armL.bend = 0.25;
+      pose.armR.raise = 0.8 * k;
+      pose.armR.bend = 0.6;
       return;
     }
     case 'block': {

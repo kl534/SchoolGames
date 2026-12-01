@@ -53,9 +53,11 @@ import {
   fieldingSpots,
   leadSpot,
   pickFielder,
+  POSITIONS,
 } from '../src/games/batter-up/defense';
 import {
   checkScript,
+  fielderTrack,
   PLAY_MAX,
   planPlay,
   roundRoute,
@@ -133,8 +135,11 @@ import {
 } from '../src/games/batter-up/actions';
 import {
   createPlayRunner,
+  bentTrack,
   refinePose,
+  safeVia,
   transferBlend,
+  wideTurn,
   TRANSFER,
   type PlayHost,
 } from '../src/games/batter-up/play';
@@ -4096,6 +4101,55 @@ describe('realistic movement', () => {
       ? Number.isFinite(v)
       : v !== null && typeof v === 'object' && Object.values(v).every(finite);
 
+  const buildScript = (kind: string, mask: number, outs: number, seed: number, out = false) => {
+    let n = seed * 7919 + 13;
+    const next = () => (n = (n * 1664525 + 1013904223) % 4294967296) / 4294967296;
+    const bases: Bases = [Boolean(mask & 1), Boolean(mask & 2), Boolean(mask & 4)];
+    const state = midGame(1, 'bottom', [0], [0], { outs, bases });
+    const leads = [null, BASE_SPOTS[1], BASE_SPOTS[2], BASE_SPOTS[3]];
+    if (!out) {
+      const hit = kind as HitKind;
+      const ball = planBatted(hit, { side: next(), a: next(), b: next() });
+      const result = applyHit(state, hitOfKind(hit), { kind: hit, zone: ball.zone });
+      const input: PlayInput = {
+        ball,
+        moves: result.moves,
+        retired: result.retired,
+        bases,
+        outs,
+        call: hit,
+        spots: POSITION_SPOTS,
+        leads,
+        runs: result.runs,
+      };
+      return { script: planPlay(input), input };
+    }
+    const picked = makeOut(kind as OutKind, state, next);
+    const ball = planBatted(
+      picked.kind,
+      { side: next(), a: next(), b: next() },
+      POSITION_SPOTS[picked.fielder],
+    );
+    const call: OutCall = {
+      ...picked,
+      zone: ball.zone,
+      depth: Math.hypot(ball.rest.x, ball.rest.z),
+    };
+    const result = applyOut(state, call, next);
+    const input: PlayInput = {
+      ball,
+      moves: result.moves,
+      retired: result.retired,
+      bases,
+      outs,
+      call,
+      spots: POSITION_SPOTS,
+      leads,
+      runs: result.runs,
+    };
+    return { script: planPlay(input), input };
+  };
+
   it('turns the head toward the ball, never past 70 degrees sideways or 40 up or down', () => {
     const me = at(0, 0, 0);
     for (const target of [
@@ -4375,6 +4429,129 @@ describe('realistic movement', () => {
     expect(refinePose('receive', { ...ctx, position: 'C', longThrow: true })).toBe('block');
     expect(refinePose('receive', { ...ctx, position: 'C' })).toBe('receive');
     expect(refinePose('tag', ctx)).toBe('tag');
+  });
+
+  it('hides the bat of anyone running, and gives it back for the next swing', () => {
+    const batter = createBatter();
+    const bat = () => {
+      const pivot = batter.person.torso.children.find(
+        (c) => c.children.length === 1 && c.children[0].type === 'Group',
+      )!;
+      return pivot.children[0];
+    };
+    expect(bat().visible).toBe(true);
+    for (const go of ['runnerStance', 'lead', 'slide', 'retreat'] as const) {
+      batter[go]();
+      expect(bat().visible, go).toBe(false);
+    }
+    batter.tagUp(at(0, 0, -5));
+    expect(bat().visible).toBe(false);
+    batter.ready();
+    expect(bat().visible).toBe(true);
+  });
+
+  it('sets the catcher up on the plate for a force at home, and blocks only a long throw', () => {
+    const ctx = {
+      position: 'C' as const,
+      speed: 0,
+      behind: false,
+      ballHeight: 1,
+      longThrow: false,
+    };
+    expect(refinePose('receive', { ...ctx, forceHome: true })).toBe('plate-force');
+    expect(refinePose('receive', { ...ctx, forceHome: true, longThrow: true })).toBe('plate-force');
+    expect(refinePose('receive', { ...ctx, longThrow: true })).toBe('block');
+    expect(refinePose('receive', { ...ctx, position: 'SS', forceHome: true })).toBe('receive');
+    const pose = neutralPose();
+    buildPose('plate-force', pose, 0.5, 0, 1, 0.3);
+    expect(pose.legL.raise).toBeGreaterThan(0.5);
+  });
+
+  it('rounds the turn at a bag wide and comes back, reaching the bag when the script says', () => {
+    const { script } = buildScript('single-grounder', 0, 0, 3);
+    const batter = script.runners.find((r) => r.from === 0)!;
+    expect(batter.finish).toBe('turn-and-back');
+    const turn = wideTurn(batter, at(0, 0, 0))!;
+    expect(turn).not.toBeNull();
+    expect(turn.in).toEqual(batter.route.slice(0, batter.route.length - 2));
+    expect(turn.via.length).toBe(1);
+    const bag = batter.route[batter.route.length - 1];
+    expect(turn.round.at(-1)).toEqual(bag);
+    // Round, not a hairpin: part of the loop is well off the line out to the far point and back.
+    const far = batter.route[batter.route.length - 2];
+    const along = Math.hypot(far.x - bag.x, far.z - bag.z);
+    const lateral = (p: Vec) =>
+      Math.abs(((far.x - bag.x) * (p.z - bag.z) - (far.z - bag.z) * (p.x - bag.x)) / along);
+    expect(Math.max(...turn.round.map(lateral))).toBeGreaterThan(1.2);
+    const arrive = (via?: Vec[]) => {
+      const mover = createMover(createPerson({ shirt: 1, pants: 2 }));
+      mover.place(0, 0);
+      let t = 0;
+      let when = -1;
+      mover.runTo(turn.in, batter.speed, () => (when = t), { via });
+      while (when < 0 && t < 20) {
+        t += 1 / 240;
+        mover.update(1 / 240, t);
+      }
+      return when;
+    };
+    expect(Math.abs(arrive(turn.via) - arrive(undefined))).toBeLessThan(0.02);
+    expect(wideTurn({ ...batter, route: [bag] }, at(0, 0, 0))).toBeNull();
+  });
+
+  it('bends no fielder within 0.8 of another, and to the glove side or away from the throw', () => {
+    let bent = 0;
+    for (const kind of ['ground', 'double-play', 'liner', 'fly', 'diving', 'pop'] as const) {
+      for (let seed = 0; seed < runs(40, 6); seed++) {
+        for (let mask = 0; mask < 8; mask++) {
+          for (const outs of [0, 1, 2]) {
+            const { script } = buildScript(kind, mask, outs, seed, true);
+            const F = script.fielder;
+            const run = script.fielders[F].find((a) => a.do === 'run');
+            if (!run || run.do !== 'run') continue;
+            const from = POSITION_SPOTS[F];
+            const outfield = F === 'LF' || F === 'CF' || F === 'RF';
+            const ground = /ground|double-play/.test(kind);
+            const others = Object.fromEntries(
+              POSITIONS.filter((q) => q !== F).map((q) => [
+                q,
+                fielderTrack(script.fielders[q], POSITION_SPOTS[q]),
+              ]),
+            );
+            const make = (o: number) =>
+              routeVia(outfield ? 'outfield' : 'infield', from, run.to, ground, o);
+            const via = safeVia(from, run.to, run.at, run.speed, script.duration, others, make);
+            if (make(2).length) bent++;
+            const straight = bentTrack(from, run.to, [], run.at, run.speed);
+            const track = bentTrack(from, run.to, via, run.at, run.speed);
+            for (const q of Object.keys(others)) {
+              let a = Infinity;
+              let b = Infinity;
+              for (let t = run.at; t <= script.duration; t += 0.1) {
+                const o = others[q](t);
+                a = Math.min(a, Math.hypot(straight(t).x - o.x, straight(t).z - o.z));
+                b = Math.min(b, Math.hypot(track(t).x - o.x, track(t).z - o.z));
+              }
+              expect(b, `${kind} ${seed} ${mask} ${outs} ${F} vs ${q}`).toBeGreaterThanOrEqual(
+                Math.min(0.8, a) - 1e-9,
+              );
+            }
+            const full = make(2);
+            if (full.length) {
+              const dx = run.to.x - from.x;
+              const dz = run.to.z - from.z;
+              const d = Math.hypot(dx, dz);
+              // Positive is to his left (the glove side when he faces where he runs).
+              const side = (dz * (full[0].x - from.x) - dx * (full[0].z - from.z)) / d;
+              const home = (dz * (0 - run.to.x) - dx * (0 - run.to.z)) / d;
+              if (!outfield) expect(side).toBeGreaterThan(0);
+              else expect(Math.sign(side)).toBe(home > 0 ? -1 : 1);
+            }
+          }
+        }
+      }
+    }
+    expect(bent).toBeGreaterThan(0);
   });
 
   describe('a whole play on the real people', () => {

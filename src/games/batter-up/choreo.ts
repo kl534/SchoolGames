@@ -118,7 +118,8 @@ export type FielderPose =
   | 'short-hop'
   | 'over-shoulder'
   | 'slide-catch'
-  | 'block';
+  | 'block'
+  | 'plate-force';
 
 export type FielderAction =
   | { at: number; do: 'run'; to: Vec; speed: number; face?: Vec; via?: Vec[] }

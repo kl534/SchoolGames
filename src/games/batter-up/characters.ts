@@ -817,6 +817,8 @@ export function createBatter(): Batter {
 
   const setMode = (next: Mode, blend = 0.12) => {
     mode = next;
+    // A runner has no bat in his hands (a dropped one is a prop lying on the grass, left alone).
+    if (!batDropped) bat.visible = next === 'stance' || next === 'swing' || next === 'slump';
     t = 0;
     mover.anim.transition(blend);
   };

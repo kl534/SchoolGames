@@ -4,10 +4,18 @@
  */
 import { Vector3 } from 'three';
 import type { Actor, Batter } from './characters';
-import type { FielderAction, FielderPose, PlayEvent, PlayScript, RunnerScript } from './choreo';
+import {
+  fielderTrack,
+  type FielderAction,
+  type FielderPose,
+  type PlayEvent,
+  type PlayScript,
+  type RunnerScript,
+} from './choreo';
 import { POSITIONS as POSITIONS_ALL } from './defense';
-import { arcPosition, groundBallPosition, type Vec } from './flight';
+import { arcPosition, BASE_SPOTS, groundBallPosition, type Vec } from './flight';
 import { routeVia } from './mover';
+import { runDistance, runTime } from './gait';
 import { clamp01, easeInOut } from './person';
 import type { Position } from './rules';
 
@@ -65,6 +73,8 @@ export interface PoseContext {
   ballHeight: number;
   /** A throw is coming in from far away (the catcher blocks it). */
   longThrow: boolean;
+  /** The catcher's catch is a force out at home (no tag): he sets up on the plate. */
+  forceHome?: boolean;
 }
 
 /**
@@ -83,7 +93,10 @@ export function refinePose(pose: FielderPose, ctx: PoseContext): FielderPose {
     if (ctx.ballHeight < 3) return 'basket';
     return 'settle';
   }
-  if (pose === 'receive' && ctx.position === 'C' && ctx.longThrow) return 'block';
+  if (pose === 'receive' && ctx.position === 'C') {
+    if (ctx.forceHome) return 'plate-force';
+    if (ctx.longThrow) return 'block';
+  }
   return pose;
 }
 
@@ -91,6 +104,116 @@ export function refinePose(pose: FielderPose, ctx: PoseContext): FielderPose {
 const SLIDE_STAND = 0.75;
 /** How fast the fielders jog back to their spots after a play. */
 const JOG = 5;
+/**
+ * A runner's turn at a bag on a hit that stops there: out wide of the line into the bag, on past it in
+ * a rounded loop, and back. The script's route is `[... bag, beyond, bag]`; the bag is reached at the
+ * same time as the script says, only the approach and the loop bend.
+ */
+export function wideTurn(
+  r: RunnerScript,
+  from: Vec,
+): { in: Vec[]; via: Vec[]; round: Vec[] } | null {
+  const n = r.route.length;
+  if (n < 3) return null;
+  const bag = r.route[n - 1];
+  const beyond = r.route[n - 2];
+  if (dist(bag, r.route[n - 3]) > 1e-6) return null;
+  const into = r.route.slice(0, n - 2);
+  const prev = into.length > 1 ? into[into.length - 2] : from;
+  const d = dist(prev, bag);
+  if (d < 6) return null;
+  // Outward is away from the middle of the diamond.
+  const centre = { x: 0, y: 0, z: BASE_SPOTS[2].z / 2 };
+  const px = -(bag.z - prev.z) / d;
+  const pz = (bag.x - prev.x) / d;
+  const side = (bag.x - centre.x) * px + (bag.z - centre.z) * pz >= 0 ? 1 : -1;
+  const off = (p: Vec, k: number): Vec => ({
+    x: p.x + px * side * k,
+    y: 0,
+    z: p.z + pz * side * k,
+  });
+  const mid = { x: prev.x + (bag.x - prev.x) * 0.65, y: 0, z: prev.z + (bag.z - prev.z) * 0.65 };
+  // Past the bag along the way he came, curving round toward the next base, and back in.
+  const ux = (bag.x - prev.x) / d;
+  const uz = (bag.z - prev.z) / d;
+  const w = Math.hypot(beyond.x - bag.x, beyond.z - bag.z) || 1;
+  const wx = (beyond.x - bag.x) / w;
+  const wz = (beyond.z - bag.z) / w;
+  const loop = (a: number, b: number): Vec => ({
+    x: bag.x + ux * a + wx * b,
+    y: 0,
+    z: bag.z + uz * a + wz * b,
+  });
+  return {
+    in: into,
+    via: into.length > 1 ? [] : [off(mid, 1.8)],
+    round: [loop(1.4, 0.6), loop(1.2, 2.4), loop(0.5, 1.4), bag],
+  };
+}
+
+/** Points along a run bent through `via`, at the straight run's times from `at`: path fraction follows time. */
+export function bentTrack(from: Vec, to: Vec, via: Vec[], t0: number, speed: number) {
+  const pts = [from, ...via, to];
+  const lens: number[] = [];
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const d = dist(pts[i - 1], pts[i]);
+    lens.push(d);
+    total += d;
+  }
+  const straight = dist(from, to);
+  const span = runTime(straight, speed);
+  return (t: number): Vec => {
+    const k = span <= 0 ? 1 : Math.min(Math.max((t - t0) / span, 0), 1);
+    let left = (runDistance(k * span, straight, speed) / Math.max(straight, 1e-6)) * total;
+    for (let i = 0; i < lens.length; i++) {
+      if (left <= lens[i] || i === lens.length - 1) {
+        const f = lens[i] > 0 ? Math.min(left / lens[i], 1) : 1;
+        return {
+          x: pts[i].x + (pts[i + 1].x - pts[i].x) * f,
+          y: 0,
+          z: pts[i].z + (pts[i + 1].z - pts[i].z) * f,
+        };
+      }
+      left -= lens[i];
+    }
+    return to;
+  };
+}
+
+/**
+ * The bend for a fielder's run, shrunk (2 units, 1, half, then none) until it never takes him closer
+ * than 0.8 to another fielder, unless the straight run is already that close.
+ */
+export function safeVia(
+  from: Vec,
+  to: Vec,
+  t0: number,
+  speed: number,
+  until: number,
+  others: Record<string, (t: number) => Vec>,
+  make: (offset: number) => Vec[],
+): Vec[] {
+  const straight = bentTrack(from, to, [], t0, speed);
+  const names = Object.keys(others);
+  const closest = (track: (t: number) => Vec) =>
+    Object.fromEntries(
+      names.map((q) => {
+        let m = Infinity;
+        for (let t = t0; t <= until; t += 0.1) m = Math.min(m, dist(track(t), others[q](t)));
+        return [q, m];
+      }),
+    );
+  const base = closest(straight);
+  for (const offset of [2, 1, 0.5]) {
+    const via = make(offset);
+    if (via.length === 0) return via;
+    const now = closest(bentTrack(from, to, via, t0, speed));
+    if (names.every((q) => now[q] >= Math.min(0.8, base[q]))) return via;
+  }
+  return [];
+}
+
 const GROUND_KIND = /ground|chopper|double-play|force|tag-home/;
 
 export function createPlayRunner(host: PlayHost): PlayRunner {
@@ -154,7 +277,18 @@ export function createPlayRunner(host: PlayHost): PlayRunner {
       figure.runnerStance();
       // A slide slows into the bag; so does a runner who is out (he knows it).
       const slow = r.slides ? { slowEnd: 2.5 } : r.finish === 'out' ? { slowEnd: 2 } : undefined;
-      figure.mover.runTo(r.route, r.speed, finished, slow);
+      const turn = r.finish === 'turn-and-back' ? wideTurn(r, figure.person.root.position) : null;
+      if (turn) {
+        // Swings wide into the bag (he is there when the script says), carries on round it, and back.
+        figure.mover.runTo(
+          turn.in,
+          r.speed,
+          () => figure.mover.runTo(turn.round, r.speed, finished),
+          {
+            via: turn.via,
+          },
+        );
+      } else figure.mover.runTo(r.route, r.speed, finished, slow);
     };
     figure.runnerStance();
     if (r.holdAt) {
@@ -227,7 +361,17 @@ export function createPlayRunner(host: PlayHost): PlayRunner {
     const ground = first?.kind === 'batted' && GROUND_KIND.test(first.ball.kind);
     const pos = host.actor(p).mover.person.root.position;
     const outfield = p === 'LF' || p === 'CF' || p === 'RF';
-    return routeVia(outfield ? 'outfield' : 'infield', { x: pos.x, y: 0, z: pos.z }, a.to, ground);
+    const from = { x: pos.x, y: 0, z: pos.z };
+    // The bend must not take him within 0.8 of anyone the straight run keeps clear of.
+    const others = Object.fromEntries(
+      POSITIONS_ALL.filter((q) => q !== p).map((q) => {
+        const o = host.actor(q).mover.person.root.position;
+        return [q, fielderTrack(current.fielders[q], { x: o.x, y: 0, z: o.z })];
+      }),
+    );
+    return safeVia(from, a.to, a.at, a.speed, current.duration, others, (offset) =>
+      routeVia(outfield ? 'outfield' : 'infield', from, a.to, ground, offset),
+    );
   };
 
   const poseContext = (
@@ -248,8 +392,13 @@ export function createPlayRunner(host: PlayHost): PlayRunner {
         Math.abs(l.end - a.at) < 0.6 &&
         dist(l.from, l.to) > 25,
     );
+    const forceHome =
+      p === 'C' &&
+      current.events.some((e) => e.type === 'out' && e.base === 4 && Math.abs(e.at - a.at) < 0.8) &&
+      !current.fielders.C.some((x) => x.do === 'pose' && x.pose === 'tag');
     return {
       position: p,
+      forceHome,
       speed: mover.speed,
       behind: off > (110 * Math.PI) / 180,
       ballHeight: ballAt.y,
@@ -280,7 +429,12 @@ export function createPlayRunner(host: PlayHost): PlayRunner {
       actor.actions.aim = ballAt.y;
     }
     for (const s of started) {
-      s.batter.mover.look = s.batter.mover.moving ? null : ballAt;
+      const m = s.batter.mover;
+      // Running between bases he looks back over his shoulder at the ball; not sliding, and not
+      // within 2 units of a bag (home included).
+      const pos = m.person.root.position;
+      const nearBag = BASE_SPOTS.some((b) => dist({ x: pos.x, y: 0, z: pos.z }, b) < 2);
+      m.look = !m.moving || (!s.sliding && !nearBag) ? ballAt : null;
     }
   };
 

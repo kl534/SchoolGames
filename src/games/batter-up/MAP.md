@@ -15,7 +15,7 @@ Baseball over six innings: answer right, then time a tap on the power bar to hit
 - `defense.ts`: who fields, relays, covers and backs up, from the textbook (`assignDefense` for hits and outs, `REACTION`, `POSITIONS`, `baseSpot`)
 - `batted.ts`: batted-ball paths for every hit and out kind (`planBatted`, `isFair`, `BattedKind`)
 - `flight.ts`: ball paths and field measurements (`BASE_SPOTS`, `MOUND`, `POSITION_SPOTS`, `groundHeight`)
-- `play.ts`: runs a planned play on the real people (`createPlayRunner`, `PlayHost`): curved routes (`viaFor`), the pose each ball calls for (`refinePose`), glove to hand (`transferBlend`), every fielder's eyes on the ball, and the return of the ball to the pitcher after the play (the last second, which a tap skips)
+- `play.ts`: runs a planned play on the real people (`createPlayRunner`, `PlayHost`): curved routes (`viaFor`), the pose each ball calls for (`refinePose`), glove to hand (`transferBlend`), every fielder's eyes on the ball, the wide turn at a bag (`wideTurn`), a bend that never crowds another fielder (`safeVia`), runners looking back at the ball between bags, and the return of the ball to the pitcher after the play (the last second, which a tap skips)
 - `actions.ts`: fielding actions such as scoop, charge, short hop, throw (overhand, sidearm, crow hop), catch (basket, over the shoulder, sliding), dive, stretch, pivot and tag (`createActions`, `buildPose`, `FIELDER_POSES`, `posesHead`)
 - `mover.ts`: running (speeding up from standing), the head following the ball (`headGoal`, `stepHead`), first steps, banking, gathering and curved routes (`arcVia`, `routeVia`, `RunOptions`) for people (`createMover`, `yawTo`, `lunge`)
 - `person.ts`: the jointed person rig (`createPerson`, `Pose`, `PERSON_SCALE`)

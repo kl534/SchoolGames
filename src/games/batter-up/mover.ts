@@ -118,11 +118,21 @@ export function routeVia(
   from: Vec,
   to: Vec,
   groundBall: boolean,
+  /** The most the bend may be (units); a smaller one is a gentler curve. */
+  most = 2,
+  /** Outfielders bend away from where the throw will go (usually home, at the origin). */
+  target: Vec = { x: 0, y: 0, z: 0 },
 ): Vec[] {
   const d = Math.hypot(to.x - from.x, to.z - from.z);
   if (d < 4) return [];
-  if (kind === 'outfield') return groundBall ? arcVia(from, to, Math.min(2, d * 0.15), 1) : [];
-  return arcVia(from, to, Math.min(1, d * 0.12), 1);
+  if (kind === 'infield') return arcVia(from, to, Math.min(most / 2, d * 0.12), 1);
+  if (!groundBall) return [];
+  // Outfielder: round the ball on the side away from the target, so he comes through it moving
+  // toward the throw. `arcVia` puts a positive side to his left of the way he runs.
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const leftOfRun = (dz * (target.x - to.x) - dx * (target.z - to.z)) / d;
+  return arcVia(from, to, Math.min(most, d * 0.15), leftOfRun > 0 ? -1 : 1);
 }
 
 export interface RunOptions {
