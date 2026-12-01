@@ -55,6 +55,12 @@ import {
 export const IMPOSTOR_CELL = 256;
 /** Pixels across the atlas: a 4 x 4 grid, 9 cells used (row = species, column = variant). */
 export const IMPOSTOR_ATLAS = 1024;
+/**
+ * Clear pixels kept round each tree inside its cell, so a card never samples the next cell (a
+ * tree's trunk or skirt touching the bottom of its cell showed as a line floating over the tree
+ * below it in the atlas). Wide enough to hold down to the 16 px mip level.
+ */
+export const IMPOSTOR_GUTTER = 16;
 
 const SPECIES: readonly Species[] = ['oak', 'pine', 'birch'];
 /** Leaf-coloured, so the mip levels do not get dark fringes at the edge of a tree. */
@@ -107,10 +113,17 @@ export function crossedCards(): BufferGeometry {
   return g;
 }
 
-const cellRect = (species: Species, variant: number): [number, number, number, number] => {
-  const row = SPECIES.indexOf(species);
-  const n = IMPOSTOR_ATLAS / IMPOSTOR_CELL;
-  return [variant / n, row / n, (variant + 1) / n, (row + 1) / n];
+/** UV rect of the tree inside its cell: the cell less the gutter on every side. */
+export const cellRect = (species: Species, variant: number): [number, number, number, number] => {
+  const x = variant * IMPOSTOR_CELL + IMPOSTOR_GUTTER;
+  const y = SPECIES.indexOf(species) * IMPOSTOR_CELL + IMPOSTOR_GUTTER;
+  const inner = IMPOSTOR_CELL - 2 * IMPOSTOR_GUTTER;
+  return [
+    x / IMPOSTOR_ATLAS,
+    y / IMPOSTOR_ATLAS,
+    (x + inner) / IMPOSTOR_ATLAS,
+    (y + inner) / IMPOSTOR_ATLAS,
+  ];
 };
 
 /** Renders the nine trees (3 species × 3 variants) once into one atlas. Browser only. */
@@ -168,8 +181,8 @@ export function bakeImpostors(renderer: WebGLRenderer, assets: ForeAssets): Impo
         const group = new Group();
         group.add(new Mesh(trunk, bark), new Mesh(crown, leaves));
         scene.add(group);
-        const [u0, v0] = cellRect(species, variant);
-        target.viewport.set(u0 * IMPOSTOR_ATLAS, v0 * IMPOSTOR_ATLAS, IMPOSTOR_CELL, IMPOSTOR_CELL);
+        const [u0, v0, u1, v1] = cellRect(species, variant).map((c) => c * IMPOSTOR_ATLAS);
+        target.viewport.set(u0, v0, u1 - u0, v1 - v0);
         renderer.setRenderTarget(target);
         renderer.render(scene, camera);
         scene.remove(group);

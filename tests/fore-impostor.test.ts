@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { FALLBACK_LOOK, type Look } from '../src/games/fore/ground';
 import {
   buildImpostorLayer,
+  cellRect,
   crossedCards,
   IMPOSTOR_ATLAS,
   IMPOSTOR_CELL,
+  IMPOSTOR_GUTTER,
   type ImpostorAtlas,
 } from '../src/games/fore/impostor';
 import { GFX_SETTINGS } from '../src/games/fore/quality';
@@ -140,5 +142,21 @@ describe('buildImpostorLayer', () => {
   it('keeps the atlas arithmetic: 9 cells of 256 px on a 4 by 4 grid of 1024', () => {
     expect(IMPOSTOR_CELL).toBe(256);
     expect(IMPOSTOR_ATLAS / IMPOSTOR_CELL).toBe(4);
+  });
+
+  it('keeps a clear gutter between the trees, so no card picks up its neighbour', () => {
+    const px = IMPOSTOR_GUTTER / IMPOSTOR_ATLAS;
+    const species: Species[] = ['oak', 'pine', 'birch'];
+    for (const [row, sp] of species.entries()) {
+      for (const v of [0, 1, 2]) {
+        const [u0, v0, u1, v1] = cellRect(sp, v);
+        const cell = IMPOSTOR_CELL / IMPOSTOR_ATLAS;
+        expect(u0).toBeCloseTo(v * cell + px, 9);
+        expect(v0).toBeCloseTo(row * cell + px, 9);
+        expect(u1).toBeCloseTo((v + 1) * cell - px, 9);
+        expect(v1).toBeCloseTo((row + 1) * cell - px, 9);
+      }
+    }
+    expect(IMPOSTOR_GUTTER).toBeGreaterThanOrEqual(16);
   });
 });
