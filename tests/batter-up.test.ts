@@ -128,8 +128,16 @@ import {
   cpuHitSpeech,
   CPU_HIT_WEIGHTS,
   dots,
-  DOUBLE_PLAYS,
-  GROUND_OUTS,
+  GROUND_FIELDERS,
+  chainLabel,
+  doubleOffPlay,
+  groundPlay,
+  kindOfPlay,
+  playOf,
+  TAG_SURE,
+  TAG_TRY,
+  THROWN_OUT,
+  type GroundPlay,
   hitOfKind,
   hitSubtitle,
   isRightSide,
@@ -1858,7 +1866,7 @@ describe('outs when we pitch', () => {
   const bases = (...on: number[]): Bases => [on.includes(1), on.includes(2), on.includes(3)];
 
   it('weights every pick so they add up to one', () => {
-    for (const list of [LINER_FIELDERS, DOUBLE_PLAYS, GROUND_OUTS]) {
+    for (const list of [LINER_FIELDERS, GROUND_FIELDERS]) {
       expect(list.reduce((n, item) => n + item.weight, 0)).toBeCloseTo(1, 9);
     }
   });
@@ -1915,7 +1923,6 @@ describe('outs when we pitch', () => {
     const two = bottomOf({ bases: bases(1), outs: 2 });
     expect(kinds('double-play', two).has('double-play')).toBe(false);
     expect(kinds('ground', two).has('force-second')).toBe(true);
-    expect(kinds('ground', bottomOf({ bases: bases(1), outs: 1 })).has('force-second')).toBe(false);
   });
 
   it('holds the runners on a pop, a foul pop, a line out and a diving catch', () => {
@@ -3083,5 +3090,192 @@ describe('running up to speed', () => {
   it('speeds up evenly, then runs at the top speed', () => {
     expect(runDistance(RAMP / 2, 100, 6)).toBeCloseTo((6 * (RAMP / 2) ** 2) / (2 * RAMP), 12);
     expect(runDistance(RAMP + 1, 100, 6) - runDistance(RAMP, 100, 6)).toBeCloseTo(6, 9);
+  });
+});
+
+describe('ground plays by situation', () => {
+  const state = (on: number[], outs: number) =>
+    bottomOf({ bases: [on.includes(1), on.includes(2), on.includes(3)], outs });
+  /** Every label a fielder can make with these bases and outs, over a spread of dice. */
+  const labels = (fielder: Position, on: number[], outs: number, double: boolean) => {
+    const seen = new Map<string, GroundPlay>();
+    for (let i = 0; i < 40; i++) {
+      for (const r of [0.01, 0.3, 0.55, 0.9, i / 40]) {
+        const play = groundPlay(fielder, state(on, outs), double, () => r);
+        seen.set(chainLabel(play), play);
+      }
+    }
+    return seen;
+  };
+  const only = (fielder: Position, on: number[], outs: number, double: boolean) =>
+    [...labels(fielder, on, outs, double).keys()].sort();
+
+  it('labels a play like a scorebook', () => {
+    const play = (fielder: Position, ...steps: [Position, 1 | 2 | 3 | 4][]): GroundPlay => ({
+      fielder,
+      lookBack: false,
+      steps: steps.map(([by, base]) => ({ by, base, touch: 'force', retires: 0 })),
+    });
+    expect(chainLabel(play('SS', ['2B', 2], ['1B', 1]))).toBe('6-4-3');
+    expect(chainLabel(play('1B', ['1B', 1]))).toBe('3U');
+    expect(chainLabel(play('3B', ['3B', 3], ['1B', 1]))).toBe('5U-3');
+    expect(chainLabel(play('1B', ['SS', 2], ['1B', 1]))).toBe('3-6-3');
+    expect(chainLabel(play('P', ['C', 4], ['1B', 1]))).toBe('1-2-3');
+  });
+
+  it('throws to first with nobody on, or with runners not in force', () => {
+    for (const outs of [0, 1, 2]) {
+      expect(only('SS', [], outs, false)).toEqual(['6-3']);
+      expect(only('2B', [], outs, false)).toEqual(['4-3']);
+      expect(only('3B', [], outs, false)).toEqual(['5-3']);
+      expect(only('P', [], outs, false)).toEqual(['1-3']);
+      expect(only('1B', [], outs, false)).toEqual(['3-1', '3U']);
+    }
+    expect(only('SS', [2], 2, false)).toEqual(['6-3']);
+    expect(only('SS', [3], 2, false)).toEqual(['6-3']);
+  });
+
+  it('forces at second or goes to first with a runner on first and two out', () => {
+    expect(only('SS', [1], 2, false)).toEqual(['6-3', '6-4']);
+    expect(only('2B', [1], 2, false)).toEqual(['4-3', '4-6']);
+    expect(only('3B', [1], 2, false)).toEqual(['5-3']);
+    expect(only('1B', [1], 2, false)).toEqual(['3-1', '3U']);
+    expect(only('P', [1], 2, false)).toEqual(['1-3']);
+    // With two out a double play is never asked for or made.
+    expect(only('SS', [1], 2, true)).toEqual(['6-3', '6-4']);
+  });
+
+  it('steps on third or throws to second with first and second on and two out', () => {
+    expect(only('3B', [1, 2], 2, false)).toEqual(['5-4', '5U']);
+    expect(only('SS', [1, 2], 2, false)).toEqual(['6-4']);
+    expect(only('2B', [1, 2], 2, false)).toEqual(['4-6']);
+    expect(only('3B', [1, 2, 3], 2, false)).toEqual(['5-4', '5U']);
+    // Never home with two out.
+    for (const f of ['P', '1B', '3B', 'SS', '2B'] as const) {
+      for (const label of only(f, [1, 2, 3], 2, true)) expect(label.includes('2')).toBe(false);
+    }
+  });
+
+  it('turns two, or forces at second, with a runner on first and fewer than two out', () => {
+    for (const outs of [0, 1]) {
+      expect(only('SS', [1], outs, true)).toEqual(['6-4-3']);
+      expect(only('2B', [1], outs, true)).toEqual(['4-6-3']);
+      expect(only('3B', [1], outs, true)).toEqual(['5-4-3']);
+      expect(only('1B', [1], outs, true)).toEqual(['3-6-3']);
+      expect(only('P', [1], outs, true)).toEqual(['1-6-3']);
+      expect(only('SS', [1], outs, false)).toEqual(['6-4']);
+      expect(only('2B', [1], outs, false)).toEqual(['4-6']);
+      expect(only('3B', [1], outs, false)).toEqual(['5-4']);
+      expect(only('1B', [1], outs, false)).toEqual(['3U']);
+      expect(only('P', [1], outs, false)).toEqual(['1-6']);
+    }
+  });
+
+  it('turns two with first and second on: 5U-3 or 5-4-3 for the third baseman', () => {
+    expect(only('3B', [1, 2], 0, true)).toEqual(['5-4-3', '5U-3']);
+    expect(only('3B', [1, 2], 1, false)).toEqual(['5-4', '5U']);
+    expect(only('SS', [1, 2], 0, true)).toEqual(['6-4-3']);
+  });
+
+  it('forces the runner out at home with the bases loaded, with one out or none', () => {
+    expect(only('P', [1, 2, 3], 0, true)).toEqual(['1-2-3']);
+    expect(only('1B', [1, 2, 3], 1, true)).toEqual(['3-2-3']);
+    expect(only('3B', [1, 2, 3], 0, true)).toEqual(['5-2-3']);
+    expect(only('P', [1, 2, 3], 0, false)).toEqual(['1-2']);
+    expect(only('1B', [1, 2, 3], 0, false)).toEqual(['3-2']);
+    expect(only('3B', [1, 2, 3], 1, false)).toEqual(['5-2']);
+    // The middle infielders play it as with a runner on first.
+    expect(only('SS', [1, 2, 3], 0, true)).toEqual(['6-4-3']);
+    expect(only('2B', [1, 2, 3], 0, false)).toEqual(['4-6']);
+    const home = groundPlay('P', state([1, 2, 3], 0), false, () => 0.5);
+    expect(kindOfPlay(home)).toBe('force-home');
+    expect(home.steps[0]).toMatchObject({ by: 'C', base: 4, retires: 3, touch: 'force' });
+  });
+
+  it('looks a runner on third back and throws to first, or tags him out at home one time in five', () => {
+    for (const on of [[3], [2, 3]]) {
+      const plain = groundPlay('SS', state(on, 0), false, () => 0.5);
+      expect(chainLabel(plain)).toBe('6-3');
+      expect(plain.lookBack).toBe(true);
+      const break_ = groundPlay('SS', state(on, 1), false, () => 0.05);
+      expect(chainLabel(break_)).toBe('6-2');
+      expect(kindOfPlay(break_)).toBe('tag-home');
+      expect(break_.steps[0]).toMatchObject({ by: 'C', base: 4, touch: 'tag', retires: 3 });
+    }
+    // With two out he is not looked back and does not break first.
+    const two = groundPlay('SS', state([3], 2), false, () => 0.05);
+    expect(chainLabel(two)).toBe('6-3');
+    expect(two.lookBack).toBe(false);
+  });
+
+  it('checks a runner on second only when the ball goes to the left side or the mound', () => {
+    for (const f of ['SS', '3B', 'P'] as const) {
+      expect(groundPlay(f, state([2], 0), false, () => 0.5).lookBack).toBe(true);
+    }
+    for (const f of ['2B', '1B'] as const) {
+      expect(groundPlay(f, state([2], 1), false, () => 0.5).lookBack).toBe(false);
+    }
+  });
+
+  it('applies every play: the runner on first is forced out at second and the batter is safe', () => {
+    const r = applyOut(
+      state([1], 0),
+      makeOut('ground', state([1], 0), () => 0.5, '6-4'),
+    );
+    expect(r.retired).toEqual([1]);
+    expect(r.state.bases).toEqual([true, false, false]);
+    expect(r.state.outs).toBe(1);
+  });
+});
+
+describe('the script of every situation play', () => {
+  const seeded = (seed: number) => {
+    let n = seed * 7919 + 13;
+    return () => (n = (n * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  };
+  const planFor = (kind: OutKind, mask: number, outs: number, seed: number, chain?: string) => {
+    const next = seeded(seed);
+    const bases: Bases = [Boolean(mask & 1), Boolean(mask & 2), Boolean(mask & 4)];
+    const state = midGame(1, 'bottom', [0], [0], { outs, bases });
+    const picked = makeOut(kind, state, next, chain);
+    const ball = planBatted(
+      picked.kind,
+      { side: next(), a: next(), b: next() },
+      POSITION_SPOTS[picked.fielder],
+    );
+    const call: OutCall = {
+      ...picked,
+      zone: ball.zone,
+      depth: Math.hypot(ball.rest.x, ball.rest.z),
+    };
+    const result = applyOut(state, call, next);
+    const input: PlayInput = {
+      ball,
+      moves: result.moves,
+      retired: result.retired,
+      bases,
+      outs,
+      call,
+      spots: POSITION_SPOTS,
+      leads: [null, BASE_SPOTS[1], BASE_SPOTS[2], BASE_SPOTS[3]],
+      runs: result.runs,
+    };
+    return { input, script: planPlay(input), result, call };
+  };
+
+  it('breaks no rule for any ground ball, base state, outs or seed', () => {
+    for (const kind of ['ground', 'double-play'] as const) {
+      for (let seed = 0; seed < runs(40, 6); seed++) {
+        for (let mask = 0; mask < 8; mask++) {
+          for (const outs of [0, 1, 2]) {
+            const { input, script, call } = planFor(kind, mask, outs, seed);
+            expect(
+              checkScript(script, input),
+              `${kind} ${call.chain} ${seed} ${mask} ${outs}`,
+            ).toEqual([]);
+          }
+        }
+      }
+    }
   });
 });

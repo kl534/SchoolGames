@@ -683,6 +683,7 @@ function stepsOfChain(kind: OutKind, chain: string): GroundPlay {
 /** The play of a ground out: the call's own, or the one its chain (or its kind's usual one) says. */
 export function playOf(call: OutCall): GroundPlay {
   if (call.play) return call.play;
+  if (call.kind === 'double-off') return { fielder: call.fielder, steps: [], lookBack: false };
   const chain =
     call.chain ??
     (call.kind === 'double-play' ? '6-4-3' : call.kind === 'force-second' ? '6-4' : '6-3');
@@ -706,41 +707,124 @@ export const LINER_FIELDERS: readonly { value: Position; weight: number }[] = [
   { value: '1B', weight: 0.15 },
   { value: 'P', weight: 0.1 },
 ];
-export const DOUBLE_PLAYS: readonly { value: string; weight: number }[] = [
-  { value: '6-4-3', weight: 0.35 },
-  { value: '4-6-3', weight: 0.3 },
-  { value: '5-4-3', weight: 0.2 },
-  { value: '1-6-3', weight: 0.15 },
-];
-export const FORCE_OUTS: readonly { value: string; weight: number }[] = [
-  { value: '6-4', weight: 1 },
-  { value: '4-6', weight: 1 },
-  { value: '5-4', weight: 1 },
-];
-export const GROUND_OUTS: readonly { value: string; weight: number }[] = [
-  { value: '6-3', weight: 0.3 },
-  { value: '4-3', weight: 0.25 },
-  { value: '5-3', weight: 0.2 },
-  { value: '3U', weight: 0.075 },
-  { value: '3-1', weight: 0.075 },
-  { value: '1-3', weight: 0.1 },
+/** Who fields a ground ball. */
+export const GROUND_FIELDERS: readonly { value: Position; weight: number }[] = [
+  { value: 'SS', weight: 0.3 },
+  { value: '2B', weight: 0.25 },
+  { value: '3B', weight: 0.2 },
+  { value: '1B', weight: 0.15 },
+  { value: 'P', weight: 0.1 },
 ];
 
-/** The infielder a ground-out chain starts with (its first digit). */
-const CHAIN_FIELDER: Record<string, Position> = {
-  '1': 'P',
-  '3': '1B',
-  '4': '2B',
-  '5': '3B',
-  '6': 'SS',
-};
+const step = (
+  by: Position,
+  base: 1 | 2 | 3 | 4,
+  retires: 0 | 1 | 2 | 3,
+  touch: 'force' | 'tag' = 'force',
+): GroundStep => ({ by, base, touch, retires });
+
+/** The man who takes the throw at second when this one fields. */
+const secondMan = (fielder: Position): Position =>
+  fielder === 'SS' ? '2B' : fielder === '2B' ? 'SS' : fielder === '3B' ? '2B' : 'SS';
+
+/**
+ * The textbook play of a ground ball to `fielder` for the bases and outs: who takes the ball
+ * where, and whom it puts out. `wantDouble` asks for a double play and is only heard with fewer
+ * than two out and a runner on first. `random` is called a few times, from 0 up to (not including) 1.
+ */
+export function groundPlay(
+  fielder: Position,
+  state: GameState,
+  wantDouble: boolean,
+  random: () => number,
+): GroundPlay {
+  const [b1, b2, b3] = state.bases;
+  const outs = state.outs;
+  const half = () => random() < 0.5;
+  const toFirst = (lookBack = false): GroundPlay => ({
+    fielder,
+    // The first baseman takes it to the bag himself (3U) or flips it to the pitcher (3-1).
+    steps: [step(fielder === '1B' && half() ? 'P' : '1B', 1, 0)],
+    lookBack,
+  });
+  const play = (steps: GroundStep[]): GroundPlay => ({ fielder, steps, lookBack: false });
+  const atSecond = step(secondMan(fielder), 2, 1);
+  const atFirst = step('1B', 1, 0);
+
+  if (!b1) {
+    if (outs < 2 && b3) {
+      // The runner on third breaks one time in five and is tagged at the plate.
+      if (random() < 0.2) return play([step('C', 4, 3, 'tag')]);
+      return toFirst(true);
+    }
+    // A runner on second alone is checked by the third baseman, the shortstop and the pitcher.
+    return toFirst(outs < 2 && b2 && ['SS', '3B', 'P'].includes(fielder));
+  }
+
+  if (outs >= 2) {
+    if (b2) {
+      if (fielder === '3B') return play([half() ? step('3B', 3, 2) : step('2B', 2, 1)]);
+      if (fielder === 'SS' || fielder === '2B') return play([atSecond]);
+      return toFirst();
+    }
+    if ((fielder === 'SS' || fielder === '2B') && half()) return play([atSecond]);
+    return toFirst();
+  }
+
+  // A runner on first, fewer than two out: a double play, or a force.
+  const double = wantDouble;
+  if (b2 && b3 && ['P', '1B', '3B'].includes(fielder)) {
+    return play(double ? [step('C', 4, 3), atFirst] : [step('C', 4, 3)]);
+  }
+  if (b2 && fielder === '3B') {
+    const first = half() ? step('3B', 3, 2) : step('2B', 2, 1);
+    return play(double ? [first, atFirst] : [first]);
+  }
+  if (fielder === '1B') return play(double ? [step('SS', 2, 1), atFirst] : [atFirst]);
+  return play(double ? [atSecond, atFirst] : [atSecond]);
+}
+
+/** The kind of out a play is: by whom it puts out and where. */
+export function kindOfPlay(play: GroundPlay): OutKind {
+  if (play.steps.length > 1) return 'double-play';
+  const only = play.steps[0];
+  if (only.retires === 0) return 'ground';
+  if (only.touch === 'tag') return 'tag-home';
+  return only.base === 2 ? 'force-second' : only.base === 3 ? 'force-third' : 'force-home';
+}
+
+/** A line drive caught with a runner on: the throw (or step) that doubles one off. */
+export function doubleOffPlay(fielder: Position, state: GameState): GroundPlay {
+  const natural: Partial<Record<Position, 1 | 2 | 3>> = {
+    '3B': 3,
+    SS: 2,
+    '2B': 2,
+    '1B': 1,
+    P: 1,
+  };
+  let base = natural[fielder] ?? 1;
+  if (!state.bases[base - 1]) base = state.bases[2] ? 3 : state.bases[1] ? 2 : 1;
+  const by: Position =
+    base === 3 ? '3B' : base === 1 ? '1B' : fielder === 'SS' || fielder === '2B' ? fielder : 'SS';
+  return { fielder, steps: [step(by, base, base as 1 | 2 | 3)], lookBack: false };
+}
+
+/** A line drive is doubled off this often, with a runner on and fewer than two out. */
+export const DOUBLE_OFF_CHANCE = 0.2;
 
 /**
  * The play of an out of the given kind: who fields it, where it goes and, for a ground ball, the
- * chain of throws. A double play with nobody on first (or two out) is an ordinary ground out.
- * `random` is called a few times, each from 0 up to (not including) 1.
+ * throws. Every kind of ground out is made from the bases and outs (`groundPlay`); a double play
+ * with nobody on first (or two out) is an ordinary ground out. `chain` (dev) asks for that play
+ * of the scorebook when the situation allows it. `random` is called a few times, each from 0 up
+ * to (not including) 1.
  */
-export function makeOut(kind: OutKind, state: GameState, random: () => number): OutCall {
+export function makeOut(
+  kind: OutKind,
+  state: GameState,
+  random: () => number,
+  chain?: string,
+): OutCall {
   const equally = <T>(list: readonly T[]) =>
     list[Math.min(Math.floor(random() * list.length), list.length - 1)];
   switch (kind) {
@@ -750,9 +834,16 @@ export function makeOut(kind: OutKind, state: GameState, random: () => number): 
     }
     case 'foul-pop':
       return { kind, fielder: 'C', zone: random() < 0.5 ? 'LL' : 'RL' };
-    case 'liner': {
+    case 'liner':
+    case 'double-off': {
       const fielder = pickWeighted(LINER_FIELDERS, random());
-      return { kind, fielder, zone: INFIELD_ZONE[fielder]! };
+      const zone = INFIELD_ZONE[fielder]!;
+      const anyOn = state.bases.some(Boolean);
+      if (anyOn && state.outs < 2 && (kind === 'double-off' || random() < DOUBLE_OFF_CHANCE)) {
+        const play = doubleOffPlay(fielder, state);
+        return { kind: 'double-off', fielder, zone, play, chain: chainLabel(play) };
+      }
+      return { kind: 'liner', fielder, zone };
     }
     case 'fly':
     case 'diving': {
@@ -761,22 +852,46 @@ export function makeOut(kind: OutKind, state: GameState, random: () => number): 
       return { kind, fielder, zone: OUTFIELD_ZONE[fielder]! };
     }
     default: {
-      const runnerOnFirst = state.bases[0];
-      let groundKind: OutKind = 'ground';
-      let chain: string;
-      if (kind === 'double-play' && runnerOnFirst && state.outs < 2) {
-        groundKind = 'double-play';
-        chain = pickWeighted(DOUBLE_PLAYS, random());
-      } else if (runnerOnFirst && state.outs >= 2 && random() < 0.5) {
-        groundKind = 'force-second';
-        chain = pickWeighted(FORCE_OUTS, random());
-      } else {
-        chain = pickWeighted(GROUND_OUTS, random());
+      const double = kind === 'double-play' && state.bases[0] && state.outs < 2;
+      let play: GroundPlay | undefined;
+      if (chain) play = playForChain(chain, state, double);
+      if (!play) {
+        const fielder = pickWeighted(GROUND_FIELDERS, random());
+        play = groundPlay(fielder, state, double, random);
       }
-      const fielder = CHAIN_FIELDER[chain[0]];
-      return { kind: groundKind, fielder, zone: INFIELD_ZONE[fielder]!, chain };
+      return {
+        kind: kindOfPlay(play),
+        fielder: play.fielder,
+        zone: INFIELD_ZONE[play.fielder]!,
+        chain: chainLabel(play),
+        play,
+      };
     }
   }
+}
+
+/** Dev: a ground play with this scorebook label, if the bases and outs ever allow one. */
+function playForChain(
+  chain: string,
+  state: GameState,
+  wantDouble: boolean,
+): GroundPlay | undefined {
+  const fielder = POSITION_OF_DIGIT[chain[0]];
+  if (!fielder) return undefined;
+  for (const double of [wantDouble, !wantDouble]) {
+    for (let i = 0; i < 64; i++) {
+      // A fixed little sequence of rolls, so the same label is found every time.
+      let n = i * 7 + 3;
+      const play = groundPlay(
+        fielder,
+        state,
+        double,
+        () => ((n = (n * 37 + 11) % 101) % 100) / 100,
+      );
+      if (chainLabel(play) === chain) return play;
+    }
+  }
+  return undefined;
 }
 
 export interface OutOutcome extends Outcome {
