@@ -1,5 +1,7 @@
 /** Pure game rules, kept free of three.js and the DOM so they are easy to test. */
 
+import { batZone, pitchZone } from './power';
+
 /** A half-inning ends at this many outs. */
 export const MAX_OUTS = 3;
 /** A game is this many innings, and goes on past it only while it is tied. */
@@ -23,19 +25,6 @@ export type Hit = 'single' | 'double' | 'triple' | 'homer';
 export const BASES_FOR: Record<Hit, number> = { single: 1, double: 2, triple: 3, homer: 4 };
 
 /**
- * Answer times, in seconds from the end of the question, under which each better hit is earned.
- * They are the same however long the clock is.
- */
-export const HOMER_UNDER_SECONDS = 0.4;
-export const TRIPLE_UNDER_SECONDS = 0.6;
-export const DOUBLE_UNDER_SECONDS = 1;
-
-/** When we pitch, the answer time in seconds under which a right answer is a pop fly... */
-export const POP_OUT_UNDER_SECONDS = 0.5;
-/** ...or a ground out; a slower right answer is a strike. */
-export const GROUND_OUT_UNDER_SECONDS = 1;
-
-/**
  * How likely each hit is when the rival gets one, as the share of the whole (they add up to 1).
  * Mostly singles: it is a miss that gave them the hit, not a good swing.
  */
@@ -47,23 +36,6 @@ export const CPU_HIT_WEIGHTS: Record<Hit, number> = {
 };
 
 const clamp01 = (n: number) => Math.min(Math.max(n, 0), 1);
-
-/** The hit a correct answer earns: the sooner the answer (in seconds), the further the ball goes. */
-export function hitFor(seconds: number): Hit {
-  if (seconds < HOMER_UNDER_SECONDS) return 'homer';
-  if (seconds < TRIPLE_UNDER_SECONDS) return 'triple';
-  if (seconds < DOUBLE_UNDER_SECONDS) return 'double';
-  return 'single';
-}
-
-export type PitchOutcome = 'popout' | 'groundout' | 'strike';
-
-/** What a right answer does when we pitch: the sooner the answer (in seconds), the surer the out. */
-export function pitchOutcomeFor(seconds: number): PitchOutcome {
-  if (seconds < POP_OUT_UNDER_SECONDS) return 'popout';
-  if (seconds < GROUND_OUT_UNDER_SECONDS) return 'groundout';
-  return 'strike';
-}
 
 /** The hit the rival gets from a wrong answer. `random` is from 0 up to (not including) 1. */
 export function cpuHitFor(random: number): Hit {
@@ -135,10 +107,12 @@ export function pickWeighted<T>(items: readonly { value: T; weight: number }[], 
   return items[items.length - 1].value;
 }
 
-/** Picks a kind for a hit; `random` from 0 up to (not including) 1. Like `cpuHitFor`. */
-export function pickHitKind(hit: Hit, random: number): HitKind {
+/** Picks a kind for a hit (from `only`, if given); `random` from 0 up to (not including) 1. */
+export function pickHitKind(hit: Hit, random: number, only?: readonly HitKind[]): HitKind {
   return pickWeighted(
-    HIT_KINDS[hit].map((k) => ({ value: k.kind, weight: k.weight })),
+    HIT_KINDS[hit]
+      .filter((k) => !only || only.includes(k.kind))
+      .map((k) => ({ value: k.kind, weight: k.weight })),
     random,
   );
 }
@@ -445,6 +419,144 @@ export function applyFieldOut(state: GameState): Outcome {
   return { state: next, out: true, runs: 0, moves: [] };
 }
 
+// ---------- What a tap on the power bar does ----------
+
+/** What the bat does with a right answer tapped at a height: a hit (of some kinds) or an out. */
+export type SwingResult =
+  { kind: 'hit'; hit: Hit; kinds?: HitKind[] } | { kind: 'out'; out: OutKind };
+
+/** What a right answer does when we pitch: a strike, a hit for the rival or an out. */
+export type PitchResult =
+  { kind: 'strike' } | { kind: 'hit'; hit: Hit } | { kind: 'out'; out: OutKind };
+
+/** Chance a ground ball with a runner on first and fewer than two out is a double play, batting. */
+export const BAT_DP_CHANCE = 0.45;
+/** The same for the 'high' pitch, when we pitch. */
+export const PITCH_DP_CHANCE = 0.25;
+/** A perfect pitch with a runner on first and fewer than two out is a double play this often. */
+export const PERFECT_DP_CHANCE = 0.7;
+
+/** Chance the rival's hit off a low pitch is a hit and not a hard-hit out. */
+export const LOW_PITCH_HIT_CHANCE = 0.5;
+
+const WEAK_SINGLES: HitKind[] = ['single-grounder', 'single-bloop', 'single-chopper'];
+
+/** A ground ball, or a double play when one is possible and the dice say so. */
+function groundBall(state: GameState, chance: number, random: () => number): OutKind {
+  return state.bases[0] && state.outs < 2 && random() < chance ? 'double-play' : 'ground';
+}
+
+/**
+ * What our swing does. A perfect tap is always a home run and nothing else is one; a strong tap
+ * is mostly extra bases, a solid one mostly a single, and a weak one mostly an out.
+ */
+export function swingResult(power: number, state: GameState, random: () => number): SwingResult {
+  const zone = batZone(power);
+  const r = random();
+  switch (zone) {
+    case 'perfect':
+      return { kind: 'hit', hit: 'homer' };
+    case 'strong':
+      if (r < 0.1) return { kind: 'hit', hit: 'single' };
+      if (r < 0.65) return { kind: 'hit', hit: 'double' };
+      if (r < 0.85) return { kind: 'hit', hit: 'triple' };
+      return {
+        kind: 'out',
+        out: pickWeighted(
+          [
+            { value: 'fly' as OutKind, weight: 0.4 },
+            { value: 'liner' as OutKind, weight: 0.3 },
+            { value: 'diving' as OutKind, weight: 0.3 },
+          ],
+          random(),
+        ),
+      };
+    case 'solid':
+      if (r < 0.6) return { kind: 'hit', hit: 'single' };
+      if (r < 0.75) return { kind: 'hit', hit: 'double' };
+      return outOfWeights(
+        [
+          ['fly', 0.3],
+          ['liner', 0.2],
+          ['diving', 0.15],
+          ['ground', 0.35],
+        ],
+        state,
+        BAT_DP_CHANCE,
+        random,
+      );
+    case 'weak':
+      if (r < 0.25) return { kind: 'hit', hit: 'single', kinds: WEAK_SINGLES };
+      return outOfWeights(
+        [
+          ['ground', 0.55],
+          ['pop', 0.35],
+          ['foul-pop', 0.1],
+        ],
+        state,
+        BAT_DP_CHANCE,
+        random,
+      );
+  }
+}
+
+/** An out picked by weight; a ground ball may be a double play. */
+function outOfWeights(
+  weights: readonly [OutKind, number][],
+  state: GameState,
+  dpChance: number,
+  random: () => number,
+): { kind: 'out'; out: OutKind } {
+  const out = pickWeighted(
+    weights.map(([value, weight]) => ({ value, weight })),
+    random(),
+  );
+  return { kind: 'out', out: out === 'ground' ? groundBall(state, dpChance, random) : out };
+}
+
+/**
+ * What our pitch does. A perfect one is always an out, a high one an easy out, a middle one a
+ * strike, and a low one is a hit for the rival or a hard-hit out about half and half (never a
+ * home run).
+ */
+export function pitchResult(power: number, state: GameState, random: () => number): PitchResult {
+  switch (pitchZone(power)) {
+    case 'perfect': {
+      if (state.bases[0] && state.outs < 2) {
+        return { kind: 'out', out: random() < PERFECT_DP_CHANCE ? 'double-play' : 'pop' };
+      }
+      return { kind: 'out', out: random() < 0.5 ? 'ground' : 'pop' };
+    }
+    case 'high':
+      return outOfWeights(
+        [
+          ['ground', 0.55],
+          ['fly', 0.3],
+          ['pop', 0.15],
+        ],
+        state,
+        PITCH_DP_CHANCE,
+        random,
+      );
+    case 'middle':
+      return { kind: 'strike' };
+    case 'low':
+      if (random() < LOW_PITCH_HIT_CHANCE) {
+        return { kind: 'hit', hit: random() < 0.8 ? 'single' : 'double' };
+      }
+      return outOfWeights(
+        [
+          ['liner', 0.35],
+          ['ground', 0.45],
+          ['diving', 0.2],
+        ],
+        state,
+        PITCH_DP_CHANCE,
+        random,
+      );
+  }
+}
+
 // ---------- Outs when we pitch ----------
 
 export type OutKind =
@@ -460,9 +572,6 @@ export interface OutCall {
   chain?: string;
 }
 
-/** A ground ball hit this quickly (seconds) can be turned into two. */
-export const DP_UNDER_SECONDS = 0.75;
-
 /** Where a ball goes, from the infielder or pitcher who plays it. */
 const INFIELD_ZONE: Partial<Record<Position, FieldZone>> = {
   '3B': 'LF',
@@ -473,13 +582,6 @@ const INFIELD_ZONE: Partial<Record<Position, FieldZone>> = {
 };
 const OUTFIELD_ZONE: Partial<Record<Position, FieldZone>> = { LF: 'LF', CF: 'CF', RF: 'RF' };
 
-export const AIR_OUTS: readonly { value: OutKind; weight: number }[] = [
-  { value: 'pop', weight: 0.25 },
-  { value: 'foul-pop', weight: 0.1 },
-  { value: 'fly', weight: 0.35 },
-  { value: 'liner', weight: 0.15 },
-  { value: 'diving', weight: 0.15 },
-];
 export const LINER_FIELDERS: readonly { value: Position; weight: number }[] = [
   { value: '3B', weight: 0.25 },
   { value: 'SS', weight: 0.25 },
@@ -517,52 +619,47 @@ const CHAIN_FIELDER: Record<string, Position> = {
 };
 
 /**
- * The out a right answer gives, from its kind of out, the answer time and the game. `random`
- * is called a few times, each from 0 up to (not including) 1.
+ * The play of an out of the given kind: who fields it, where it goes and, for a ground ball, the
+ * chain of throws. A double play with nobody on first (or two out) is an ordinary ground out.
+ * `random` is called a few times, each from 0 up to (not including) 1.
  */
-export function pickOut(
-  outcome: 'popout' | 'groundout',
-  seconds: number,
-  state: GameState,
-  random: () => number,
-): OutCall {
-  if (outcome === 'popout') {
-    const kind = pickWeighted(AIR_OUTS, random());
-    const equally = <T>(list: readonly T[]) =>
-      list[Math.min(Math.floor(random() * list.length), list.length - 1)];
-    switch (kind) {
-      case 'pop': {
-        const fielder = equally<Position>(['1B', '2B', 'SS', '3B']);
-        return { kind, fielder, zone: INFIELD_ZONE[fielder]! };
+export function makeOut(kind: OutKind, state: GameState, random: () => number): OutCall {
+  const equally = <T>(list: readonly T[]) =>
+    list[Math.min(Math.floor(random() * list.length), list.length - 1)];
+  switch (kind) {
+    case 'pop': {
+      const fielder = equally<Position>(['1B', '2B', 'SS', '3B']);
+      return { kind, fielder, zone: INFIELD_ZONE[fielder]! };
+    }
+    case 'foul-pop':
+      return { kind, fielder: 'C', zone: random() < 0.5 ? 'LL' : 'RL' };
+    case 'liner': {
+      const fielder = pickWeighted(LINER_FIELDERS, random());
+      return { kind, fielder, zone: INFIELD_ZONE[fielder]! };
+    }
+    case 'fly':
+    case 'diving': {
+      // A fly ball or a diving catch is made by an outfielder.
+      const fielder = equally<Position>(['LF', 'CF', 'RF']);
+      return { kind, fielder, zone: OUTFIELD_ZONE[fielder]! };
+    }
+    default: {
+      const runnerOnFirst = state.bases[0];
+      let groundKind: OutKind = 'ground';
+      let chain: string;
+      if (kind === 'double-play' && runnerOnFirst && state.outs < 2) {
+        groundKind = 'double-play';
+        chain = pickWeighted(DOUBLE_PLAYS, random());
+      } else if (runnerOnFirst && state.outs >= 2 && random() < 0.5) {
+        groundKind = 'force-second';
+        chain = pickWeighted(FORCE_OUTS, random());
+      } else {
+        chain = pickWeighted(GROUND_OUTS, random());
       }
-      case 'foul-pop': {
-        return { kind, fielder: 'C', zone: random() < 0.5 ? 'LL' : 'RL' };
-      }
-      case 'liner': {
-        const fielder = pickWeighted(LINER_FIELDERS, random());
-        return { kind, fielder, zone: INFIELD_ZONE[fielder]! };
-      }
-      default: {
-        // A fly ball or a diving catch is made by an outfielder.
-        const fielder = equally<Position>(['LF', 'CF', 'RF']);
-        return { kind, fielder, zone: OUTFIELD_ZONE[fielder]! };
-      }
+      const fielder = CHAIN_FIELDER[chain[0]];
+      return { kind: groundKind, fielder, zone: INFIELD_ZONE[fielder]!, chain };
     }
   }
-  const runnerOnFirst = state.bases[0];
-  let kind: OutKind = 'ground';
-  let chain: string;
-  if (runnerOnFirst && state.outs < 2 && seconds < DP_UNDER_SECONDS) {
-    kind = 'double-play';
-    chain = pickWeighted(DOUBLE_PLAYS, random());
-  } else if (runnerOnFirst && state.outs >= 2 && random() < 0.5) {
-    kind = 'force-second';
-    chain = pickWeighted(FORCE_OUTS, random());
-  } else {
-    chain = pickWeighted(GROUND_OUTS, random());
-  }
-  const fielder = CHAIN_FIELDER[chain[0]];
-  return { kind, fielder, zone: INFIELD_ZONE[fielder]!, chain };
 }
 
 export interface OutOutcome extends Outcome {
