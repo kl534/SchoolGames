@@ -78,7 +78,7 @@ describe('sightFact', () => {
     expect(fact.prompt).toBe(SIGHT_PROMPT);
     expect(fact.answer).toBe('their');
     expect(fact.statement).toBe('their — It is their dog.');
-    expect(sightLine(row)).toBe('Their. It is their dog. Their.');
+    expect(sightLine(row)).toBe('Their. … It is their dog. … Their.');
     expect(fact.spokenPrompt).toBe(sightLine(row));
     expect(fact.spokenStatement).toBe(sightLine(row));
     expect(fact.sight).toEqual({ word: 'their', sentence: 'It is *their* dog.' });
@@ -86,9 +86,9 @@ describe('sightFact', () => {
   });
 
   it('respells the words Kokoro says wrong alone, only in the spoken line', () => {
-    expect(sightLine(['a', 'I see *a* cat.'])).toBe('Uh. I see a cat. Uh.');
-    expect(sightLine(['am', 'I *am* happy.'])).toBe('Amm. I am happy. Amm.');
-    expect(sightLine(['live', 'I *live* in a house.'])).toBe('Liv. I live in a house. Liv.');
+    expect(sightLine(['a', 'I see *a* cat.'])).toBe('Uh. … I see a cat. … Uh.');
+    expect(sightLine(['am', 'I *am* happy.'])).toBe('Amm. … I am happy. … Amm.');
+    expect(sightLine(['live', 'I *live* in a house.'])).toBe('Liv. … I live in a house. … Liv.');
     expect(sightFact(['use', 'We *use* pencils at school.']).statement).toBe(
       'use — We use pencils at school.',
     );

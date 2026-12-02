@@ -33,13 +33,14 @@ export const SPOKEN_ALONE: Readonly<Record<string, string>> = {
 };
 
 /**
- * What is said for a word: the word, a sentence with it, the word again
- * ('Their. It is their dog. Their.'). The lone word is capitalised: in lower case Kokoro sometimes
- * drops the full stop before it and runs it into the sentence ("Mom said hello said").
+ * What is said for a word: the word, a sentence with it, the word again, with a pause between
+ * ('Their. … It is their dog. … Their.'). `scripts/voice/generate.py` records the parts apart with
+ * `PAUSE_MS` of silence for each " … "; a browser voice pauses there too. The lone word is
+ * capitalised: in lower case Kokoro sometimes dropped its full stop.
  */
 export function sightLine([word, sentence]: SightRow): string {
   const alone = SPOKEN_ALONE[word] ?? word.charAt(0).toUpperCase() + word.slice(1);
-  return `${alone}. ${plain(sentence)} ${alone}.`;
+  return `${alone}. … ${plain(sentence)} … ${alone}.`;
 }
 
 export function sightFact(row: SightRow): Fact {
