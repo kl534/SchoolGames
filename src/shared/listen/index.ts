@@ -8,6 +8,17 @@ export const LISTEN_DEBOUNCE_MS = 400;
 let button: HTMLButtonElement | null = null;
 let current: Fact | null = null;
 let lastTap = -Infinity;
+let ownButton = false;
+
+/**
+ * For a game whose question bar already has its own 🔊 (it says `promptSpeech(fact)` for any
+ * fact): the shared button stays hidden for the rest of the page, so only one speaker shows.
+ * Pass false to show it again (tests).
+ */
+export function useOwnHearButton(own = true): void {
+  ownButton = own;
+  if (own) hideListenButton();
+}
 
 function onTap(event: Event): void {
   event.stopPropagation();
@@ -40,7 +51,7 @@ function ensureButton(): HTMLButtonElement {
  * so no game reads it as a swing or a kick). `showFactMap` / `hideFactMap` call this.
  */
 export function showListenButton(fact: Fact): void {
-  if (!fact.listen) {
+  if (!fact.listen || ownButton) {
     hideListenButton();
     return;
   }

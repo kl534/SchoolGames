@@ -23,6 +23,7 @@ import { createTimers } from '../../shared/timers';
 import { answerOptions, promptSpeech, type Fact } from '../../shared/topics';
 import { createBackButton, createMuteButton, createPauseOverlay, menuUrl } from '../../shared/ui';
 import { hideFactMap, showFactMap } from '../../shared/maps';
+import { useOwnHearButton } from '../../shared/listen';
 import { buildField, buildGoalBodies, GOAL_HEIGHT, GOAL_WIDTH } from './field';
 import { createGoalie } from './goalie';
 
@@ -136,6 +137,8 @@ function run(session: GameSession): void {
   hear.type = 'button';
   hear.textContent = '🔊';
   hear.setAttribute('aria-label', 'Hear the question');
+  // The bar's own 🔊 repeats a sight word too, so the shared hear-again button stays hidden.
+  useOwnHearButton();
   const clockBar = el('div', 'pk-clock', hud);
   const clockFill = el('div', 'pk-clock-fill', clockBar);
   const kicksBar = el('div', 'pk-kicks', document.body);

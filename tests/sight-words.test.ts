@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { hideListenButton, showListenButton } from '../src/shared/listen';
+import { hideListenButton, showListenButton, useOwnHearButton } from '../src/shared/listen';
 import { hideFactMap, showFactMap } from '../src/shared/maps';
 import { seededRandom } from '../src/shared/random';
 import { answerOptions, getTopic, TOPICS, validateTopic } from '../src/shared/topics';
@@ -208,6 +208,19 @@ describe('hear-again button', () => {
     showFactMap(fact);
     hideFactMap();
     expect(button()?.classList.contains('is-shown')).toBe(false);
+    hideListenButton();
+  });
+
+  it('stays hidden in a game with its own hear button', () => {
+    showListenButton(fact);
+    useOwnHearButton();
+    expect(button()?.classList.contains('is-shown')).toBe(false);
+    showFactMap(fact);
+    expect(button()?.classList.contains('is-shown')).toBe(false);
+    hideFactMap();
+    useOwnHearButton(false);
+    showListenButton(fact);
+    expect(button()?.classList.contains('is-shown')).toBe(true);
     hideListenButton();
   });
 

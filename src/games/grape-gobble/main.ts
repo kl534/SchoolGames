@@ -13,6 +13,7 @@ import { createTimers } from '../../shared/timers';
 import { answerOptions, promptSpeech, type Fact } from '../../shared/topics';
 import { createBackButton, createMuteButton, createPauseOverlay, menuUrl } from '../../shared/ui';
 import { hideFactMap, showFactMap } from '../../shared/maps';
+import { useOwnHearButton } from '../../shared/listen';
 import { devFrame, devRoundSeconds, forcedGag } from './dev';
 import { createEffects } from './effects';
 import { gagFrame, HEAD_REST, type Cue } from './gags';
@@ -89,6 +90,8 @@ function run(session: GameSession): void {
   hear.type = 'button';
   hear.textContent = '🔊';
   hear.setAttribute('aria-label', 'Hear the question');
+  // The bar's own 🔊 repeats a sight word too, so the shared hear-again button stays hidden.
+  useOwnHearButton();
   const clockBar = el('div', 'gg-clock', hud);
   const clockFill = el('div', 'gg-clock-fill', clockBar);
   const timeBadge = el('div', 'gg-time', document.body);
