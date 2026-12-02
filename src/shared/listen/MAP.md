@@ -1,6 +1,6 @@
 # Listen map (`src/shared/listen/`)
 
-The hear-again button of a sight-word question (`fact.listen`, from `src/shared/topics/sight-words.ts`): the word is only heard, so the bar says `🔊 Which word?` and this round 🔊 button says the line again. It sits centred under the question bar (`top: 30%`, 72 px, z-index 6, under the pause overlay) and does not touch the game's timer.
+The hear-again button of a sight-word question (`fact.listen`, from `src/shared/topics/sight-words.ts`): the word is only heard, so the bar says `🔊 Which word?` and this round 🔊 button says the line again. It sits centred under the question bar (`top: 30%`, 72 px, z-index 6, under the pause overlay); on a phone on its side (landscape, 500 px high or less) it moves to the left edge at mid height, because Batter Up's bar can drop below its scorebug and cover the centre and does not touch the game's timer.
 
 No game calls it. `showFactMap(fact)` in `src/shared/maps/index.ts` shows it for a question (no `marks`) and `hideFactMap()` and a miss (`marks`) hide it.
 
