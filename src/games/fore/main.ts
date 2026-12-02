@@ -21,7 +21,14 @@ import {
 } from 'three';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { pressAnswers } from '../../shared/answers';
-import { scheduleClick, sfx, speak, stopSpeaking, unlockAudio } from '../../shared/audio';
+import {
+  preloadGolfSounds,
+  scheduleClick,
+  sfx,
+  speak,
+  stopSpeaking,
+  unlockAudio,
+} from '../../shared/audio';
 import { createFactFeed, type FactFeed } from '../../shared/feed';
 import { createPointerInput, onPress } from '../../shared/input';
 import { showPreview } from '../../shared/preview';
@@ -38,6 +45,7 @@ import { answerOptions, promptSpeech, type Fact } from '../../shared/topics';
 import { createBackButton, createMuteButton, createPauseOverlay, menuUrl } from '../../shared/ui';
 import { hideFactMap, showFactMap } from '../../shared/maps';
 import { BALL_R, createBall, flightPoint, flightSeconds } from './ball';
+import { CHEER_AFTER_CUP, CUP_SOUND_DELAY, strikeSound } from './sounds';
 import { createTravel, type Travel } from './travel';
 import { HOLES, holeYards, surfaceAt, type Hole } from './course';
 import {
@@ -1335,7 +1343,8 @@ function run(session: GameSession): void {
     if (phase !== 'swing') return;
     if (!launched && gameTime - swingAt >= timingFor(plan.club).impact) {
       launched = true;
-      sfx.kick();
+      const strike = strikeSound(plan, hstate.lie, outcome?.quality ?? 'perfect');
+      sfx.golfStrike(strike.kind, strike.power);
       arrow.setVisible(false);
       // The club throws up grass or sand where it meets the ground (the putter just rolls it).
       if (!isPutt(plan)) {
@@ -1392,8 +1401,11 @@ function run(session: GameSession): void {
     }
     if (result.kind === 'water' || outcome.quality === 'miss' || outcome.quality === 'duff')
       sfx.miss();
-    else if (result.kind === 'holed') sfx.cheer();
-    else sfx.tick();
+    else if (result.kind === 'holed') {
+      // The clunk and rattle in the cup, then the crowd.
+      sfx.cupDrop(CUP_SOUND_DELAY);
+      after(CHEER_AFTER_CUP, () => sfx.cheer());
+    } else sfx.tick();
     ballPos = { x: hstate.at.x, y: 0, z: hstate.at.z };
     goTo('land', 1.0);
     renderCard();
@@ -2015,5 +2027,7 @@ function run(session: GameSession): void {
 }
 
 const session = startGameSession(GAME_ID);
-if (session) run(session);
-else location.replace(menuUrl());
+if (session) {
+  preloadGolfSounds();
+  run(session);
+} else location.replace(menuUrl());
