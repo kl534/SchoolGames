@@ -11,6 +11,7 @@ import {
   SIGHT_PROMPT,
   SIGHT_WORD_PATH_TOPICS,
   SIGHT_WORD_TOPICS,
+  SPOKEN_ALONE,
   sightDistractors,
   sightFact,
   sightLine,
@@ -77,11 +78,22 @@ describe('sightFact', () => {
     expect(fact.prompt).toBe(SIGHT_PROMPT);
     expect(fact.answer).toBe('their');
     expect(fact.statement).toBe('their — It is their dog.');
-    expect(sightLine(row)).toBe('their. It is their dog. their.');
+    expect(sightLine(row)).toBe('Their. It is their dog. Their.');
     expect(fact.spokenPrompt).toBe(sightLine(row));
     expect(fact.spokenStatement).toBe(sightLine(row));
     expect(fact.sight).toEqual({ word: 'their', sentence: 'It is *their* dog.' });
     expect(fact.listen).toBe(true);
+  });
+
+  it('respells the words Kokoro says wrong alone, only in the spoken line', () => {
+    expect(sightLine(['a', 'I see *a* cat.'])).toBe('Uh. I see a cat. Uh.');
+    expect(sightLine(['am', 'I *am* happy.'])).toBe('Amm. I am happy. Amm.');
+    expect(sightLine(['live', 'I *live* in a house.'])).toBe('Liv. I live in a house. Liv.');
+    expect(sightFact(['use', 'We *use* pencils at school.']).statement).toBe(
+      'use — We use pencils at school.',
+    );
+    const words = new Set(SIGHT_WORD_TOPICS.flatMap((t) => t.facts.map((f) => f.id)));
+    for (const word of Object.keys(SPOKEN_ALONE)) expect(words.has(word)).toBe(true);
   });
 
   it('keeps the word as written', () => {

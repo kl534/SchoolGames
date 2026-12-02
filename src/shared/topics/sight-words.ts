@@ -16,9 +16,30 @@ export const SIGHT_PROMPT = '🔊 Which word?';
 
 const plain = (sentence: string): string => sentence.replaceAll('*', '');
 
-/** What is said for a word: the word, a sentence with it, the word again ('their. It is their dog. their.'). */
+/**
+ * How the word is spelled when it is said on its own, where Kokoro reads the plain word wrong:
+ * "a." and "I." as abbreviations (letter names, no pause), "am" as A.M., "an" as "un", "live"
+ * rhyming with five and "use" as the noun; "wash" stays lower case because "Wash." is read as
+ * the abbreviation for Washington. The text is only spoken, never shown.
+ */
+export const SPOKEN_ALONE: Readonly<Record<string, string>> = {
+  a: 'Uh',
+  I: 'Eye',
+  am: 'Amm',
+  an: 'Ann',
+  live: 'Liv',
+  use: 'Yooz',
+  wash: 'wash',
+};
+
+/**
+ * What is said for a word: the word, a sentence with it, the word again
+ * ('Their. It is their dog. Their.'). The lone word is capitalised: in lower case Kokoro sometimes
+ * drops the full stop before it and runs it into the sentence ("Mom said hello said").
+ */
 export function sightLine([word, sentence]: SightRow): string {
-  return `${word}. ${plain(sentence)} ${word}.`;
+  const alone = SPOKEN_ALONE[word] ?? word.charAt(0).toUpperCase() + word.slice(1);
+  return `${alone}. ${plain(sentence)} ${alone}.`;
 }
 
 export function sightFact(row: SightRow): Fact {
