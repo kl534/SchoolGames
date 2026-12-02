@@ -67,3 +67,21 @@
   color: #5cf2b0;
   font-weight: 700;
 }
+
+/* A missed sight word: the word big and exactly as printed, then its sentence. */
+.sg-wc-card.is-sight {
+  text-align: center;
+}
+
+.sg-wc-card.is-sight .sg-wc-word {
+  display: block;
+  font-size: calc(var(--sg-wc-scale, 1) * 62px);
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.sg-wc-card.is-sight .sg-wc-example {
+  margin-top: 6px;
+  font-size: calc(var(--sg-wc-scale, 1) * 24px);
+}

@@ -57,3 +57,27 @@ export function createWordCardElement(meaning: FactMeaning, answer: string): Tap
     },
   };
 }
+
+/** The card for a missed sight word: the word big, as written, and its sentence with the word in yellow. */
+export function createSightCardElement(sight: { word: string; sentence: string }): TapCard {
+  const card = part('div', 'sg-wc-card is-sight');
+  card.setAttribute('role', 'note');
+
+  const [before, word, after] = exampleParts(sight.sentence);
+  const example = part('div', 'sg-wc-example');
+  example.append(`“${before}`, part('b', 'sg-wc-mark', word), `${after}”`);
+  card.append(part('div', 'sg-wc-word', sight.word), example);
+
+  return {
+    element: card,
+    fit(maxWidth, maxHeight) {
+      const width = Math.min(Math.max(maxWidth, MIN_WIDTH), WORD_CARD_MAX_WIDTH);
+      card.style.width = `${width}px`;
+      const fits = FIT_SCALES.some((scale) => {
+        card.style.setProperty('--sg-wc-scale', String(scale));
+        return card.offsetHeight <= maxHeight;
+      });
+      if (!fits) card.style.setProperty('--sg-wc-scale', String(FIT_SCALES.at(-1)));
+    },
+  };
+}
