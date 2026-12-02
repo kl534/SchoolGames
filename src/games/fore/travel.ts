@@ -53,8 +53,9 @@ export type Spot = { x: number; y: number; z: number };
 /**
  * The travel of a struck shot: the flight to where it touches down (`result.land`), then a run in a
  * straight line to the rest point with hops that get lower and an even slowdown. A holed ball runs
- * to the pin, a splash runs to the splash point, a ball that hit a tree stops where it hit. A putt
- * just rolls, slowing evenly, to where it stops. `ground` is the ground's height under a point;
+ * on its own line into the cup still moving, a lipped-out one bends off the rim, a splash runs to
+ * the splash point, a ball that hit a tree stops where it hit. A putt just rolls, slowing evenly,
+ * to where it stops (or drops). `ground` is the ground's height under a point;
  * it is added to the ball's height (a ball in a bunker rests below grade).
  */
 export function createTravel(
@@ -74,32 +75,90 @@ export function createTravel(
   };
 }
 
+/** A run along `pts` (a straight line, or two legs for a lip-out): the point `s` yards along it. */
+function polyline(pts: XZ[]): { length: number; at(s: number): XZ } {
+  const legs = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.z - pts[i].z));
+  const length = legs.reduce((a, b) => a + b, 0);
+  return {
+    length,
+    at(s) {
+      let left = Math.min(Math.max(s, 0), length);
+      for (let i = 0; i < legs.length; i++) {
+        if (left <= legs[i] || i === legs.length - 1) {
+          const k = legs[i] > 0 ? Math.min(left / legs[i], 1) : 1;
+          const a = pts[i];
+          const b = pts[i + 1];
+          return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k };
+        }
+        left -= legs[i];
+      }
+      return { ...pts[pts.length - 1] };
+    },
+  };
+}
+
+/**
+ * The ground run of a shot or a putt from `start`: to where it rests, round the cup's lip on the
+ * way when it lipped out, or into the cup. A holed ball keeps the pace it would have had to roll
+ * on to `run`, so it drops in moving, as a real one does. Returns the path and the length of the
+ * full run the slowdown is spread over (longer than the path for a holed ball).
+ */
+function groundRun(
+  start: XZ,
+  result: Result,
+  pin: XZ,
+): { path: ReturnType<typeof polyline>; full: number } {
+  if (result.kind === 'holed') {
+    const drop = result.at ?? pin;
+    const path = polyline([start, drop]);
+    const run = result.run ?? drop;
+    return { path, full: Math.max(Math.hypot(run.x - start.x, run.z - start.z), path.length) };
+  }
+  const end = result.kind === 'water' ? result.splash : result.at;
+  const path = polyline(result.lip ? [start, result.lip, end] : [start, end]);
+  return { path, full: path.length };
+}
+
+/** For an even slowdown over `full` yards: the share of its time when it has gone `d` yards. */
+const timeShare = (d: number, full: number): number =>
+  full > 0 ? 1 - Math.sqrt(Math.max(1 - d / full, 0)) : 1;
+
 function flatTravel(plan: Plan, outcome: Outcome, result: Result, pin: XZ): Travel {
   const { from } = plan;
   const { land } = outcome;
-  const end = result.kind === 'holed' ? pin : result.kind === 'water' ? result.splash : result.at;
   const surface: Surface =
     result.kind === 'holed' ? 'green' : result.kind === 'rest' ? result.surface : 'water';
 
   if (isPutt(plan)) {
-    // Friction slows a putt evenly, so it is quickest off the face and stops dead on the spot.
-    const flight = flightSeconds(plan, { ...outcome, land: end });
+    // Friction slows a putt evenly, so it is quickest off the face and stops dead on the spot
+    // (or drops in the cup still rolling).
+    const { path, full } = groundRun(from, result, pin);
+    // Its time is that of the whole run (only the distance counts), cut short by a drop.
+    const fullSeconds = flightSeconds(plan, { ...outcome, land: { x: from.x, z: from.z + full } });
+    const flight = Math.max(fullSeconds * timeShare(path.length, full), 1e-3);
     return {
       seconds: flight,
       airSeconds: 0,
-      roll: Math.hypot(end.x - from.x, end.z - from.z),
+      roll: path.length,
       at(t) {
-        const u = Math.min(Math.max(t / flight, 0), 1);
-        const s = 1 - (1 - u) * (1 - u);
-        return { x: from.x + (end.x - from.x) * s, y: BALL_R, z: from.z + (end.z - from.z) * s };
+        const u = Math.min(Math.max(t / fullSeconds, 0), 1);
+        const s = Math.min(full * (1 - (1 - u) * (1 - u)), path.length);
+        const p = path.at(s);
+        return { x: p.x, y: BALL_R, z: p.z };
       },
     };
   }
 
-  if (outcome.quality === 'duff') return duffTravel(plan, end);
+  if (outcome.quality === 'duff') {
+    return duffTravel(
+      plan,
+      result.kind === 'water' ? result.splash : result.kind === 'rest' ? result.at : pin,
+    );
+  }
 
   const flight = flightSeconds(plan, outcome);
-  const roll = Math.hypot(end.x - land.x, end.z - land.z);
+  const { path, full } = groundRun(land, result, pin);
+  const roll = path.length;
   const straight = (): Travel => ({
     seconds: flight,
     airSeconds: flight,
@@ -107,13 +166,13 @@ function flatTravel(plan: Plan, outcome: Outcome, result: Result, pin: XZ): Trav
     at: (t) => flightPoint(plan, outcome, Math.min(Math.max(t / flight, 0), 1)),
   });
   if (roll < 1e-6) return straight();
-  const dx = (end.x - land.x) / roll;
-  const dz = (end.z - land.z) / roll;
 
-  // Slows evenly from touchdown speed `v0` to a stop after `rollTime` seconds.
+  // Slows evenly from touchdown speed `v0` to a stop after `fullTime` seconds (a holed ball is
+  // gone before then).
   const groundSpeed = Math.hypot(land.x - from.x, land.z - from.z) / flight;
-  const v0 = Math.max(KEEP_SPEED * groundSpeed, (2 * roll) / MAX_ROLL_SECONDS);
-  const rollTime = (2 * roll) / v0;
+  const v0 = Math.max(KEEP_SPEED * groundSpeed, (2 * full) / MAX_ROLL_SECONDS);
+  const fullTime = (2 * full) / v0;
+  const rollTime = fullTime * timeShare(roll, full);
 
   // Each hop is lower and shorter than the last, and none outlasts most of the run.
   const id = plan.club.id;
@@ -140,7 +199,7 @@ function flatTravel(plan: Plan, outcome: Outcome, result: Result, pin: XZ): Trav
         return flightPoint(plan, outcome, Math.min(Math.max(t / flight, 0), 1));
       }
       const tau = Math.min(t - flight, rollTime);
-      const s = v0 * tau - (v0 / rollTime) * ((tau * tau) / 2);
+      const s = Math.min(v0 * tau - (v0 / fullTime) * ((tau * tau) / 2), roll);
       let h = 0;
       for (const hop of hops) {
         if (tau >= hop.start && tau < hop.start + hop.seconds) {
@@ -148,7 +207,8 @@ function flatTravel(plan: Plan, outcome: Outcome, result: Result, pin: XZ): Trav
           h = hop.height * 4 * x * (1 - x);
         }
       }
-      return { x: land.x + dx * s, y: BALL_R + h, z: land.z + dz * s };
+      const p = path.at(s);
+      return { x: p.x, y: BALL_R + h, z: p.z };
     },
   };
 }

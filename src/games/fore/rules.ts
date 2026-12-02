@@ -91,7 +91,16 @@ export function roundOutcome(total: number, rel: number): string {
 // ---------- Spoken lines ----------
 
 export type CallKind =
-  'fairway' | 'rough' | 'sand' | 'green' | 'water' | 'holed' | 'puttGood' | 'puttMiss' | 'duff';
+  | 'fairway'
+  | 'rough'
+  | 'sand'
+  | 'green'
+  | 'water'
+  | 'holed'
+  | 'lipOut'
+  | 'puttGood'
+  | 'puttMiss'
+  | 'duff';
 
 const SHOT_CALLS: Record<CallKind, string> = {
   fairway: 'Fairway!',
@@ -100,6 +109,7 @@ const SHOT_CALLS: Record<CallKind, string> = {
   green: 'On the green!',
   water: 'Splash!',
   holed: 'In the hole!',
+  lipOut: 'Lipped out!',
   puttGood: 'Nice putt.',
   puttMiss: 'Missed it.',
   duff: 'Duffed it.',
@@ -110,6 +120,7 @@ export const shotCall = (kind: CallKind): string => SHOT_CALLS[kind];
 /** Which call a finished shot gets. */
 export function callKindFor(result: Result, quality: Quality, putt: boolean): CallKind {
   if (result.kind === 'holed') return 'holed';
+  if (result.kind === 'rest' && result.lip) return 'lipOut';
   if (putt) return quality === 'miss' ? 'puttMiss' : 'puttGood';
   if (result.kind === 'water') return 'water';
   if (quality === 'duff') return 'duff';

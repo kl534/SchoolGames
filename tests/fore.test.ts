@@ -39,8 +39,10 @@ import {
   type Shape,
 } from '../src/games/fore/course';
 import {
+  captureRun,
   clampTarget,
   clubFor,
+  cupOnRoll,
   CUP_R,
   SWEEP_QUICK,
   SWEEP_SLOW,
@@ -768,13 +770,82 @@ describe('rollFrom and finishShot', () => {
     });
   });
 
-  it('holes anything that ends within the cup radius', () => {
-    const plan = planShot(flat, { x: 0, z: flat.length - 12 }, 'green', flat.pin);
+  it('holes a putt whose line crosses the cup slowly enough, never one that stops beside it', () => {
+    const from = { x: 0, z: flat.length - 12 };
+    const plan = planShot(flat, from, 'green', flat.pin);
     const put = (x: number, z: number) =>
       finishShot(flat, plan, { quality: 'perfect', land: { x, z }, off: 0 }).kind;
     expect(put(0, flat.length)).toBe('holed');
     expect(put(CUP_R - 0.01, flat.length)).toBe('holed');
     expect(put(CUP_R + 0.05, flat.length)).toBe('rest');
+    // Stopping a foot short, or half a yard to the side, is not in.
+    expect(put(0, flat.length - 0.35)).toBe('rest');
+    expect(put(0.5, flat.length)).toBe('rest');
+    // Dead centre it still drops a couple of yards too firm; much firmer hops over the back.
+    expect(put(0, flat.length + 2)).toBe('holed');
+    expect(put(0, flat.length + 4)).toBe('rest');
+  });
+
+  it('a putt a degree off from 12 yd follows its line past the cup', () => {
+    const from = { x: 0, z: flat.length - 12 };
+    const plan = planShot(flat, from, 'green', { x: 0, z: flat.length + 0.5 });
+    const r = finishShot(flat, plan, strikeShot(plan, 1));
+    expect(r.kind).toBe('rest');
+    if (r.kind !== 'rest') return;
+    expect(r.lip).toBeUndefined();
+    expect(r.at).toEqual(strikeShot(plan, 1).land);
+  });
+
+  it('a shot that rolls up beside the cup stays beside it', () => {
+    const from = { x: 0, z: flat.length - 60 };
+    for (const off of [0.3, -0.3, 0.8]) {
+      const plan = planShot(flat, from, 'fairway', { x: off, z: flat.length - 1.5 });
+      const r = finishShot(flat, plan, { quality: 'perfect', land: plan.landing, off: 0 });
+      expect(r.kind).not.toBe('holed');
+    }
+  });
+
+  describe('the cup', () => {
+    const pin = { x: 0, z: 10 };
+    it('drops a ball dead centre up to about 2.7 yd too firm, and only a dying one at the edge', () => {
+      expect(captureRun(0)).toBeGreaterThan(2.5);
+      expect(captureRun(0)).toBeLessThan(2.9);
+      expect(captureRun(CUP_R * 0.9)).toBeLessThan(captureRun(0) / 4);
+      expect(captureRun(CUP_R)).toBe(0);
+    });
+
+    it('misses when the centre never passes over the cup, or the ball stops short', () => {
+      expect(cupOnRoll({ x: CUP_R + 0.001, z: 0 }, { x: CUP_R + 0.001, z: 11 }, pin)).toBeNull();
+      expect(cupOnRoll({ x: 0, z: 0 }, { x: 0, z: 9.9 }, pin)).toBeNull();
+      expect(cupOnRoll({ x: 0, z: 12 }, { x: 0, z: 20 }, pin)).toBeNull();
+    });
+
+    it('lips a firm ball out away from the side it caught, slower than it came', () => {
+      for (const side of [1, -1]) {
+        const a = { x: side * 0.045, z: 0 };
+        const r = cupOnRoll(a, { x: a.x, z: 14 }, pin);
+        expect(r?.kind).toBe('lip');
+        if (r?.kind !== 'lip') return;
+        expect(Math.sign(r.rest.x - a.x)).toBe(side);
+        expect(Math.hypot(r.rest.x - r.at.x, r.rest.z - r.at.z)).toBeLessThan(4);
+      }
+      // Dead centre it hops straight over.
+      const over = cupOnRoll({ x: 0, z: 0 }, { x: 0, z: 15 }, pin);
+      expect(over?.kind).toBe('lip');
+      if (over?.kind === 'lip') expect(over.rest.x).toBeCloseTo(0, 9);
+    });
+
+    it('calls a lip-out', () => {
+      const r: Result = {
+        kind: 'rest',
+        land: pin,
+        at: { x: 1, z: 11 },
+        surface: 'green',
+        lip: pin,
+      };
+      expect(shotCall(callKindFor(r, 'perfect', true))).toBe('Lipped out!');
+      expect(VOICE_LINES).toContain('Lipped out!');
+    });
   });
 
   it('a ball at rest knows its surface', () => {

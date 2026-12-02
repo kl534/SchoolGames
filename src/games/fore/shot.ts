@@ -145,8 +145,8 @@ export interface Outcome {
   off: number;
 }
 
-/** A putt ends this close to the pin or less is holed (a generous "gimme"). */
-export const CUP_R = 1.2;
+/** The real cup's radius, yards (4.25 in across): the ball's centre must pass over it to drop. */
+export const CUP_R = 0.059;
 /** The arrow's widest angle either side of the aim, degrees. */
 export const AIM_SWING = 8;
 export const PUTT_AIM_SWING = 4;
@@ -166,8 +166,8 @@ export const MISS_SPREAD = 3;
 export const DUFF_SKIP = 0.45;
 /** The highest a topped ball skips, yards, for a mis-hit that goes `d` yards. */
 export const duffApex = (d: number): number => Math.min(0.5, 0.025 * d);
-/** A mis-hit stops at least this far from the pin. */
-export const PIN_CLEAR = CUP_R + 0.5;
+/** A mis-hit stops at least this far from the pin, yards (it never runs over the cup). */
+export const PIN_CLEAR = 1.7;
 
 export const aimSwingFor = (plan: Plan): number => (isPutt(plan) ? PUTT_AIM_SWING : AIM_SWING);
 
@@ -284,10 +284,92 @@ export function rollFrom(h: Hole, plan: Plan, land: XZ): XZ {
   return at;
 }
 
+// ---------- The cup ----------
+
+/** The ball's real radius, yards (1.68 in across), and gravity, yd/s². */
+const BALL_TRUE_R = 0.0233;
+const GRAVITY = 10.73;
+/** How hard the green slows a rolling ball, yd/s² (about 10 on the Stimpmeter). */
+export const GREEN_DRAG = 0.6;
+/** A lipped-out ball is turned away from the cup by up to this much, degrees: more when slower... */
+const LIP_TURN_SLOW = 70;
+/** ...and at least this much for a ball that caught the very edge at speed. */
+const LIP_TURN_FAST = 20;
+
+/**
+ * The farthest a ball crossing the cup `b` yards off its centre may still have been going to roll,
+ * yards, and drop. Over the chord across the cup (`L`) it must fall its own radius before it meets
+ * the far wall: v² ≤ L² g / (2 r), and an evenly slowing ball with `d` yards still to go is going
+ * v² = 2 · GREEN_DRAG · d. Dead centre that is about 2.7 yd (1.6 m/s, as measured by Holmes);
+ * near the edge the chord is short and only a dying ball drops in the side door.
+ */
+export function captureRun(b: number): number {
+  const half2 = CUP_R * CUP_R - b * b;
+  if (half2 <= 0) return 0;
+  return (4 * half2 * GRAVITY) / (4 * BALL_TRUE_R * GREEN_DRAG);
+}
+
+export type CupPass = { kind: 'in'; at: XZ } | { kind: 'lip'; at: XZ; rest: XZ };
+
+/**
+ * A ball rolling in a straight line from `a`, slowing evenly to a stop at `b`: what the cup at
+ * `pin` does to it. Null when its centre never passes over the cup (it stops short or misses by
+ * a whisker). `in` when it stops over the cup or crosses it slowly enough to fall (`captureRun`):
+ * `at` is where it drops. Otherwise it lips out: it rides the rim, is turned away from the side of
+ * the cup it caught (a ball dead centre hops straight over the back) and rolls on, slower, to `rest`.
+ */
+export function cupOnRoll(a: XZ, b: XZ, pin: XZ): CupPass | null {
+  const len = Math.hypot(b.x - a.x, b.z - a.z);
+  if (len < 1e-9) {
+    return Math.hypot(a.x - pin.x, a.z - pin.z) < CUP_R ? { kind: 'in', at: { ...a } } : null;
+  }
+  const dx = (b.x - a.x) / len;
+  const dz = (b.z - a.z) / len;
+  const px = pin.x - a.x;
+  const pz = pin.z - a.z;
+  const along = px * dx + pz * dz;
+  const perp = Math.abs(px * dz - pz * dx);
+  if (perp >= CUP_R) return null;
+  const half = Math.sqrt(CUP_R * CUP_R - perp * perp);
+  const enter = Math.max(along - half, 0);
+  const exit = along + half;
+  if (exit <= 0 || enter >= len) return null; // the cup is behind it, or it stops short
+  const point = (s: number): XZ => ({ x: a.x + dx * s, z: a.z + dz * s });
+  const nearest = point(Math.min(Math.max(along, enter), len));
+  if (len <= exit) return { kind: 'in', at: nearest }; // it dies over the hole
+  const togo = len - enter;
+  const chordRun = captureRun(perp) * ((exit - enter) / (2 * half)) ** 2;
+  if (togo <= chordRun) return { kind: 'in', at: nearest };
+
+  // A lip-out. The slower it was (the nearer to dropping), the farther round the rim it is turned.
+  const near = chordRun / togo;
+  const edge = perp / CUP_R;
+  const turn = edge * edge * (LIP_TURN_FAST + (LIP_TURN_SLOW - LIP_TURN_FAST) * near) * RAD;
+  // Away from the cup's centre, across the line (no turn for a ball dead centre).
+  const lip = point(along);
+  const ax = lip.x - pin.x;
+  const az = lip.z - pin.z;
+  const off = Math.hypot(ax, az);
+  const nx = off > 1e-9 ? ax / off : 0;
+  const nz = off > 1e-9 ? az / off : 0;
+  const ox = dx * Math.cos(turn) + nx * Math.sin(turn);
+  const oz = dz * Math.cos(turn) + nz * Math.sin(turn);
+  // Hitting the back wall costs more than glancing off the side.
+  const keep = 0.45 + 0.25 * edge;
+  const rest = len - along;
+  return {
+    kind: 'lip',
+    at: lip,
+    rest: { x: lip.x + ox * rest * keep, z: lip.z + oz * rest * keep },
+  };
+}
+
 export type Result =
-  | { kind: 'holed'; land: XZ }
-  | { kind: 'rest'; land: XZ; at: XZ; surface: Surface; tree?: number }
-  | { kind: 'water'; land: XZ; splash: XZ; drop: XZ };
+  /** `at`: where the ball dropped (the pin when absent); `run`: where it would have stopped. */
+  | { kind: 'holed'; land: XZ; at?: XZ; run?: XZ }
+  /** `lip`: where a ball that lipped out met the cup on its way to `at`. */
+  | { kind: 'rest'; land: XZ; at: XZ; surface: Surface; tree?: number; lip?: XZ }
+  | { kind: 'water'; land: XZ; splash: XZ; drop: XZ; lip?: XZ };
 
 /** Keeps a ball inside the rough wall and not far behind the tee. */
 export function clampEnd(h: Hole, p: XZ): XZ {
@@ -391,11 +473,17 @@ export function finishShot(h: Hole, plan: Plan, outcome: Outcome): Result {
   // A putt or a duff rests where it lands (a duff's distance already includes the dribble).
   const rest =
     isPutt(plan) || outcome.quality === 'duff' ? land : clampEnd(h, rollFrom(h, plan, land));
-  if (Math.hypot(rest.x - h.pin.x, rest.z - h.pin.z) <= CUP_R) return { kind: 'holed', land };
-  const surface = surfaceAt(h, rest.x, rest.z);
+  // A rolling ball (a putt from the ball, a shot from where it touched down) meets the cup only
+  // if its centre passes over it, slowly enough; a duff and a wrong putt never come near it.
+  const cup =
+    outcome.quality === 'duff' ? null : cupOnRoll(isPutt(plan) ? plan.from : land, rest, h.pin);
+  if (cup?.kind === 'in') return { kind: 'holed', land, at: cup.at, run: rest };
+  const end = cup ? clampEnd(h, cup.rest) : rest;
+  const lip = cup ? { lip: cup.at } : {};
+  const surface = surfaceAt(h, end.x, end.z);
   if (surface === 'water')
-    return { kind: 'water', land, splash: rest, drop: dropFor(h, plan.from, rest) };
-  return { kind: 'rest', land, at: rest, surface };
+    return { kind: 'water', land, splash: end, drop: dropFor(h, plan.from, end), ...lip };
+  return { kind: 'rest', land, at: end, surface, ...lip };
 }
 
 /** Where a perfect shot with this plan ends (for the guide's tail, the suggestion and tests). */
