@@ -41,6 +41,10 @@ TAIL_MS = 80  # silence kept after the last sound, so timers that start on `end`
 SILENCE_RATIO = 0.02  # samples below this share of the peak count as silence
 PEAK_DBFS = -1.0
 BITRATE_KBPS = 48
+# A line with " … " is recorded in parts with this much silence between them (the sight words'
+# "Their. … It is their dog. … Their."). Kokoro never sees the "…".
+PAUSE = re.compile(r"\s+…\s+")
+PAUSE_MS = 800
 # Names Kokoro says wrong, as Kokoro (misaki) US phonemes: A=eɪ I=aɪ O=oʊ W=aʊ Y=ɔɪ T=flap.
 # Applied as whole words, case-sensitive. Check with:
 #   KPipeline(lang_code="a")("[Boise](/bˈYsi/)") and print each result's .phonemes
@@ -73,8 +77,9 @@ SETTINGS = {
     "peakDbfs": PEAK_DBFS,
     "bitrateKbps": BITRATE_KBPS,
     "pronunciations": PRONUNCIATIONS,
+    "pauseMs": PAUSE_MS,
 }
-PARTIAL = ("countSpeed", "pronunciations")  # settings whose change redoes only some lines
+PARTIAL = ("countSpeed", "pronunciations", "pauseMs")  # settings whose change redoes only some lines
 
 
 def names_pattern(names) -> re.Pattern[str]:
@@ -103,6 +108,15 @@ def trim_and_normalize(audio: np.ndarray) -> np.ndarray:
     return audio * (10 ** (PEAK_DBFS / 20) / peak)
 
 
+def trim_silence(audio: np.ndarray) -> np.ndarray:
+    """Cuts a part's leading and trailing silence, so the pause between parts is exactly PAUSE_MS."""
+    peak = float(np.max(np.abs(audio))) if audio.size else 0.0
+    if peak == 0.0:
+        return audio
+    loud = np.nonzero(np.abs(audio) > peak * SILENCE_RATIO)[0]
+    return audio[int(loud[0]) : int(loud[-1]) + 1]
+
+
 def encode_mp3(audio: np.ndarray) -> bytes:
     pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
     encoder = lameenc.Encoder()
@@ -120,12 +134,14 @@ def main() -> None:
 
     previous = json.loads(SETTINGS_FILE.read_text()) if SETTINGS_FILE.exists() else None
     redo_counts = False
+    redo_pauses = False
     redo_names = names_pattern([])
     rest = lambda settings: {k: v for k, v in settings.items() if k not in PARTIAL}
     if previous is None or rest(previous) != rest(SETTINGS):
         force = True
     else:
         redo_counts = previous.get("countSpeed") != COUNT_SPEED
+        redo_pauses = previous.get("pauseMs") != PAUSE_MS
         old = previous.get("pronunciations", {})
         redo_names = names_pattern(
             [n for n in old.keys() | PRONUNCIATIONS.keys() if old.get(n) != PRONUNCIATIONS.get(n)]
@@ -141,6 +157,7 @@ def main() -> None:
         if force
         or key not in existing
         or (redo_counts and COUNT_LINE.match(lines[key]))
+        or (redo_pauses and PAUSE.search(lines[key]))
         or redo_names.search(lines[key])
     ]
     kept = len(lines) - len(todo)
@@ -150,17 +167,26 @@ def main() -> None:
         started = time.time()
         for i, key in enumerate(todo, 1):
             text = lines[key]
-            chunks = [
-                np.asarray(chunk, dtype=np.float32)
-                for _, _, chunk in pipeline(
-                    with_pronunciations(text),
-                    voice=VOICE,
-                    speed=COUNT_SPEED if COUNT_LINE.match(text) else SPEED,
-                )
-            ]
-            if not chunks:
-                raise RuntimeError(f"No audio for {key}: {text!r}")
-            audio = trim_and_normalize(np.concatenate(chunks))
+            parts = []
+            for part in PAUSE.split(text):
+                chunks = [
+                    np.asarray(chunk, dtype=np.float32)
+                    for _, _, chunk in pipeline(
+                        with_pronunciations(part),
+                        voice=VOICE,
+                        speed=COUNT_SPEED if COUNT_LINE.match(text) else SPEED,
+                    )
+                ]
+                if not chunks:
+                    raise RuntimeError(f"No audio for {key}: {text!r}")
+                parts.append(np.concatenate(chunks))
+            if len(parts) > 1:
+                gap = np.zeros(SAMPLE_RATE * PAUSE_MS // 1000, dtype=np.float32)
+                joined = [trim_silence(parts[0])]
+                for part in parts[1:]:
+                    joined += [gap, trim_silence(part)]
+                parts = joined
+            audio = trim_and_normalize(np.concatenate(parts))
             (OUT / f"{key}.mp3").write_bytes(encode_mp3(audio))
             if i % 25 == 0 or i == len(todo):
                 print(f"  {i}/{len(todo)} ({time.time() - started:.0f}s) {text}", flush=True)
