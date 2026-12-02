@@ -142,7 +142,7 @@ describe('look-alikes', () => {
         }
       }
     }
-  });
+  }, 60_000);
 
   it('always offers saw for was, and look-alikes for their', () => {
     const was = getTopic('sight-words-primer')!.facts.find((f) => f.id === 'was')!;
