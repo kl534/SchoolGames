@@ -54,7 +54,7 @@ describe('Dolch lists', () => {
       const spans = sentence.match(/\*[^*]+\*/g) ?? [];
       expect(spans, sentence).toHaveLength(1);
       expect(sentence.split('*'), sentence).toHaveLength(3);
-      const marked = spans[0].slice(1, -1);
+      const marked = (spans[0] ?? '').slice(1, -1);
       const first = sentence.startsWith('*');
       expect(first ? marked.toLowerCase() : marked, sentence).toBe(
         first ? word.toLowerCase() : word,

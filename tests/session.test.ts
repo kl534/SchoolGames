@@ -484,7 +484,7 @@ describe('Vocabulary level session', () => {
   it('starts at level 1', () => {
     const session = start('Vocab starter');
     expect(session.topic.id).toBe(VOCABULARY_LEVEL_ID);
-    expect(session.topic.description).toBe('Level 1 of 116: Grade 2 · Set 1');
+    expect(session.topic.description).toBe('Level 1 of 119: Sight Words · First grade');
   });
 
   it("saves answers under the fact's own topic and the vocabulary level count only", () => {
@@ -492,8 +492,7 @@ describe('Vocabulary level session', () => {
     const [fact] = session.chooseFacts(10);
     session.recordAnswer(fact, true);
     const data = saved();
-    const topicId = fact.id.startsWith('syn-') ? 'synonyms-grade-2' : 'antonyms-grade-2';
-    expect(data.facts[topicId][fact.id].correct).toBe(1);
+    expect(data.facts['sight-words-first'][fact.id].correct).toBe(1);
     expect(data.facts[VOCABULARY_LEVEL_ID]).toBeUndefined();
     expect(data.pathLevelsOpen).toEqual({ vocabulary: 1 });
   });

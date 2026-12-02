@@ -154,6 +154,7 @@ describe('pickerSections', () => {
       'Multiplication',
       'Division',
       'Social Studies',
+      'Sight Words',
       'Synonyms',
       'Antonyms',
     ]);
@@ -163,6 +164,7 @@ describe('pickerSections', () => {
       'multiplication',
       'division',
       'social-studies',
+      'sight-words',
       'synonyms',
       'antonyms',
     ]);
