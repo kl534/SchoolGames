@@ -44,7 +44,7 @@ BITRATE_KBPS = 48
 # A line with " … " is recorded in parts with this much silence between them (the sight words'
 # "Their. … It is their dog. … Their."). Kokoro never sees the "…".
 PAUSE = re.compile(r"\s+…\s+")
-PAUSE_MS = 800
+PAUSE_MS = 500
 # Names Kokoro says wrong, as Kokoro (misaki) US phonemes: A=eɪ I=aɪ O=oʊ W=aʊ Y=ɔɪ T=flap.
 # Applied as whole words, case-sensitive. Check with:
 #   KPipeline(lang_code="a")("[Boise](/bˈYsi/)") and print each result's .phonemes
