@@ -350,7 +350,7 @@ describe('sync engine with two devices', () => {
     const progress = createProgressStore(store);
     const ana = progress.addPlayer('Ana', AVATARS[0]);
     const mine = progress.load(ana.id);
-    mine.pathLevelsOpen = { vocabulary: 7 };
+    mine.pathLevelsOpen = { vocabulary: 10 };
     mine.vocabLevelsVersion = VOCAB_LEVELS_VERSION;
     progress.save(ana.id, mine);
     setAccount({ email: EMAIL, token: 't' }, store);
@@ -365,7 +365,8 @@ describe('sync engine with two devices', () => {
     );
     await syncNow({ store, progress, api });
     const got = progress.load(ana.id);
-    expect(got.pathLevelsOpen?.vocabulary).toBe(7);
+    // 18 in the first layout is 7, and the three sight levels come before it.
+    expect(got.pathLevelsOpen?.vocabulary).toBe(10);
     expect(got.vocabLevelsVersion).toBe(VOCAB_LEVELS_VERSION);
   });
 });

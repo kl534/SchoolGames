@@ -5,6 +5,7 @@ import { SOCIAL_STUDIES_LEVELS } from './levels-social';
 import { VOCABULARY_LEVELS } from './levels-vocabulary';
 import { MATH_TOPICS, missingTwin, type Blank } from './topics/math';
 import { SOCIAL_STUDIES_TOPICS } from './topics/social-studies';
+import { SIGHT_WORD_PATH_TOPICS } from './topics/sight-words';
 import { VOCABULARY_TOPICS } from './topics/vocabulary';
 
 /** Pseudo topic id: My Level stars and high scores are saved under it. It is not in `TOPICS`. */
@@ -294,7 +295,7 @@ export const VOCABULARY_PATH: LevelPath = {
   id: 'vocabulary',
   title: 'Vocabulary',
   levelTopicId: VOCABULARY_LEVEL_ID,
-  topics: VOCABULARY_TOPICS,
+  topics: [...SIGHT_WORD_PATH_TOPICS, ...VOCABULARY_TOPICS],
   levels: VOCABULARY_LEVELS,
 };
 /** Tab order. */

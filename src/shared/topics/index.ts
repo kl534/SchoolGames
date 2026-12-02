@@ -1,6 +1,7 @@
 import { shuffle, type Random } from '../random';
 import { MATH_TOPICS } from './math';
 import { SOCIAL_STUDIES_TOPICS } from './social-studies';
+import { SIGHT_WORD_TOPICS } from './sight-words';
 import type { Fact, Topic } from './types';
 import { VOCABULARY_TOPICS } from './vocabulary';
 
@@ -8,7 +9,12 @@ export type { Continent } from './countries';
 export type { DistractorFn, Fact, FactMap, FactMeaning, FactVisual, Topic } from './types';
 
 /** Every topic, in menu order. Add new topic lists here. */
-export const TOPICS: Topic[] = [...MATH_TOPICS, ...SOCIAL_STUDIES_TOPICS, ...VOCABULARY_TOPICS];
+export const TOPICS: Topic[] = [
+  ...MATH_TOPICS,
+  ...SOCIAL_STUDIES_TOPICS,
+  ...SIGHT_WORD_TOPICS,
+  ...VOCABULARY_TOPICS,
+];
 
 export function getTopic(
   id: string | null | undefined,

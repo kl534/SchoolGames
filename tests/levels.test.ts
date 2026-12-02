@@ -36,9 +36,11 @@ import {
   type FactStat,
   type PlayerProgress,
   VOCAB_LAYOUTS,
+  VOCAB_LEAD_LEVELS,
 } from '../src/shared/progress';
 import { SOCIAL_STUDIES_LEVELS } from '../src/shared/levels-social';
-import { VOCABULARY_LEVELS } from '../src/shared/levels-vocabulary';
+import { SIGHT_LEVEL_COUNT, VOCABULARY_LEVELS } from '../src/shared/levels-vocabulary';
+import { SIGHT_WORD_PATH_TOPICS, SIGHT_WORD_TOPICS } from '../src/shared/topics/sight-words';
 import {
   ANTONYM_TOPICS,
   antonymFact,
@@ -775,8 +777,11 @@ describe('Social Studies path', () => {
       expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
       expect(TOPICS.some((t) => t.id === id)).toBe(false);
     }
+    // The pre-primer and primer sight words are in no path: they are only picked as topics.
+    const loose = SIGHT_WORD_TOPICS.filter((t) => !SIGHT_WORD_PATH_TOPICS.includes(t));
     for (const topic of TOPICS) {
-      expect(PATHS.filter((p) => p.topics.includes(topic)).length).toBe(1);
+      const paths = PATHS.filter((p) => p.topics.includes(topic)).length;
+      expect(paths).toBe(loose.includes(topic) ? 0 : 1);
     }
     for (const p of PATHS) {
       for (const level of p.levels) {
@@ -905,21 +910,36 @@ describe('Vocabulary path', () => {
   const path = VOCABULARY_PATH;
   const level1 = VOCABULARY_LEVELS[0].facts;
 
-  it('has 116 levels: eight sets for Grades 2 and 3, ten for every grade from 4 up', () => {
-    expect(VOCABULARY_LEVELS).toHaveLength(116);
-    expect(VOCABULARY_LEVELS.map((l) => l.title)).toEqual(
+  it('has 119 levels: three sight levels, eight sets for Grades 2 and 3, ten from Grade 4 up', () => {
+    expect(VOCABULARY_LEVELS).toHaveLength(116 + 3);
+    expect(VOCABULARY_LEVELS.slice(SIGHT_LEVEL_COUNT).map((l) => l.title)).toEqual(
       VOCAB_GRADES.flatMap((grade) =>
         Array.from({ length: setsOf(grade) }, (_, s) => `${grade.title} · Set ${s + 1}`),
       ),
     );
-    expect(VOCABULARY_LEVELS.slice(0, 9).map((l) => l.title)).toEqual([
-      ...[1, 2, 3, 4, 5, 6, 7, 8].map((s) => `Grade 2 · Set ${s}`),
-      'Grade 3 · Set 1',
+    expect(VOCABULARY_LEVELS.slice(0, 4).map((l) => l.title)).toEqual([
+      'Sight Words · First grade',
+      'Sight Words · Second grade',
+      'Sight Words · Third grade',
+      'Grade 2 · Set 1',
     ]);
   });
 
+  it('leads with the sight words of First, Second and Third grade, in list order', () => {
+    expect(SIGHT_LEVEL_COUNT).toBe(3);
+    expect(VOCAB_LEAD_LEVELS).toBe(SIGHT_LEVEL_COUNT);
+    SIGHT_WORD_PATH_TOPICS.forEach((topic, i) => {
+      const facts = VOCABULARY_LEVELS[i].facts;
+      expect(facts.map((lf) => lf.fact)).toEqual(topic.facts);
+      for (const lf of facts) {
+        expect(lf.topic).toBe(topic);
+        expect(topicOfFact(lf.fact)).toBe(topic);
+      }
+    });
+  });
+
   it('ends with College set 10 and has the College topics', () => {
-    expect(VOCABULARY_LEVELS[115].title).toBe('College · Set 10');
+    expect(VOCABULARY_LEVELS[118].title).toBe('College · Set 10');
     expect(getTopic('antonyms-college')).toBeDefined();
   });
 
@@ -943,7 +963,7 @@ describe('Vocabulary path', () => {
           const ant = antonymFact(row);
           if (ant) expected.push(ANTONYM_TOPICS[g].facts.find((f) => f.id === ant.id));
         }
-        const facts = VOCABULARY_LEVELS[at++].facts;
+        const facts = VOCABULARY_LEVELS[SIGHT_LEVEL_COUNT + at++].facts;
         expect(facts.length).toBe(expected.length);
         facts.forEach((lf, i) => expect(lf.fact).toBe(expected[i]));
       }
@@ -951,7 +971,9 @@ describe('Vocabulary path', () => {
   });
 
   it('holds every vocab fact exactly once', () => {
-    const all = VOCABULARY_LEVELS.flatMap((l) => l.facts.map((lf) => lf.fact));
+    const all = VOCABULARY_LEVELS.slice(SIGHT_LEVEL_COUNT).flatMap((l) =>
+      l.facts.map((lf) => lf.fact),
+    );
     const expected = [...SYNONYM_TOPICS, ...ANTONYM_TOPICS].reduce((n, t) => n + t.facts.length, 0);
     expect(all.length).toBe(expected);
     expect(new Set(all).size).toBe(expected);
@@ -966,15 +988,14 @@ describe('Vocabulary path', () => {
   });
 
   it('labels a level', () => {
-    expect(levelLabel(1, path)).toBe('Level 1 of 116: Grade 2 · Set 1');
+    expect(levelLabel(1, path)).toBe('Level 1 of 119: Sight Words · First grade');
   });
 
-  const topicIdOf = (fact: { id: string }) =>
-    fact.id.startsWith('syn-') ? 'synonyms-grade-2' : 'antonyms-grade-2';
+  const topicIdOf = () => 'sight-words-first';
   const answerLevel1 = (progress: PlayerProgress, count: number) => {
     for (const lf of level1.slice(0, count)) {
       clock += REVIEW_SPACING_MS;
-      recordAnswer(progress, topicIdOf(lf.fact), lf.fact.id, true, clock);
+      recordAnswer(progress, topicIdOf(), lf.fact.id, true, clock);
     }
   };
 
@@ -988,7 +1009,7 @@ describe('Vocabulary path', () => {
     expect(levelsOpen(p, path)).toBe(2);
   });
 
-  it('picks only Grade 2 Set 1 facts for a new player', () => {
+  it('picks only First grade sight words for a new player', () => {
     const allowed = new Set(level1.map((lf) => lf.fact.id));
     for (let seed = 0; seed < runs(30, 5); seed++) {
       const picked = chooseLevelFacts(emptyProgress(), 10, seededRandom(seed), path);

@@ -17,6 +17,7 @@ import { buildBackdrop, FOG_COLOR } from './backdrop';
 import { createEffects } from './effects';
 import { createFactFeed, type FactFeed } from '../../shared/feed';
 import { hideFactMap, showFactMap } from '../../shared/maps';
+import { useOwnHearButton } from '../../shared/listen';
 import {
   BOSS_LOCK_Z,
   cameraGoal,
@@ -139,6 +140,8 @@ function run(session: GameSession): void {
   hear.type = 'button';
   hear.textContent = '🔊';
   hear.setAttribute('aria-label', 'Hear the question');
+  // The bar's own 🔊 repeats a sight word too, so the shared hear-again button stays hidden.
+  useOwnHearButton();
   const clockBar = el('div', 'ar-clock', hud);
   const clockFill = el('div', 'ar-clock-fill', clockBar);
   const bossBar = el('div', 'ar-boss', hud);
