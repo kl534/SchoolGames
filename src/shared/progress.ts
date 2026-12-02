@@ -380,8 +380,17 @@ export const VOCAB_LAYOUTS: readonly (readonly number[])[] = [
   [8, 8, 10, 10, 10, 10, 6, 6, 6, 6, 6, 6], // v3: M2, Grades 5–7
   [8, 8, 10, 10, 10, 10, 10, 10, 10, 6, 6, 6], // v4: M3, Grades 8–10
   [8, 8, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], // v5: M4, Grades 11, 12 and College
+  [8, 8, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], // v6: Sight Words levels 1–3 before Grade 2
 ];
 export const VOCAB_LEVELS_VERSION = VOCAB_LAYOUTS.length;
+/**
+ * From this layout on, the open count includes the sight-word levels at the front of the path.
+ * `VOCAB_LEAD_LEVELS` is how many (`SIGHT_LEVEL_COUNT` in `levels-vocabulary.ts`; a test keeps
+ * them equal). The grade sets of a layout start after them.
+ */
+export const VOCAB_LEAD_SINCE = 6;
+export const VOCAB_LEAD_LEVELS = 3;
+const leadOf = (version: number): number => (version >= VOCAB_LEAD_SINCE ? VOCAB_LEAD_LEVELS : 0);
 
 const sumOf = (sets: readonly number[], count: number): number =>
   sets.slice(0, count).reduce((a, b) => a + b, 0);
@@ -407,22 +416,39 @@ export function moveVocabOpen(
   return spot;
 }
 
-/** Moves `pathLevelsOpen.vocabulary` to the current layout and stamps `vocabLevelsVersion`. Returns true when it changed the count; running it again changes nothing. */
+/**
+ * Moves `pathLevelsOpen.vocabulary` to the current layout and stamps `vocabLevelsVersion`. A count
+ * saved before the sight levels moves on past them; with no count, a player who has played
+ * Vocabulary before (synonym or antonym stats) opens the first grade set, not sight words.
+ * Returns true when it changed the count; running it again changes nothing.
+ */
 export function migrateVocabularySets(progress: PlayerProgress): boolean {
   const from = progress.vocabLevelsVersion ?? 1;
   if (from > VOCAB_LEVELS_VERSION) return false;
   let changed = false;
   const old = progress.pathLevelsOpen?.vocabulary;
   if (from < VOCAB_LEVELS_VERSION && progress.pathLevelsOpen && typeof old === 'number') {
-    const now = moveVocabOpen(
-      old,
-      VOCAB_LAYOUTS[from - 1],
-      VOCAB_LAYOUTS[VOCAB_LAYOUTS.length - 1],
-    );
-    if (now !== old) {
-      progress.pathLevelsOpen.vocabulary = now;
-      changed = true;
+    if (old > leadOf(from)) {
+      const now =
+        moveVocabOpen(
+          old - leadOf(from),
+          VOCAB_LAYOUTS[from - 1],
+          VOCAB_LAYOUTS[VOCAB_LAYOUTS.length - 1],
+        ) + leadOf(VOCAB_LEVELS_VERSION);
+      if (now !== old) {
+        progress.pathLevelsOpen.vocabulary = now;
+        changed = true;
+      }
     }
+  } else if (
+    from < VOCAB_LEAD_SINCE &&
+    old === undefined &&
+    Object.keys(progress.facts ?? {}).some(
+      (k) => k.startsWith('synonyms-') || k.startsWith('antonyms-'),
+    )
+  ) {
+    progress.pathLevelsOpen = { ...progress.pathLevelsOpen, vocabulary: VOCAB_LEAD_LEVELS + 1 };
+    changed = true;
   }
   progress.vocabLevelsVersion = VOCAB_LEVELS_VERSION;
   return changed;

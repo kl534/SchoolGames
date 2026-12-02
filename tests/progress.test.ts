@@ -32,6 +32,7 @@ import {
   migrateVocabularySets,
   moveVocabOpen,
   VOCAB_LAYOUTS,
+  VOCAB_LEAD_LEVELS,
   VOCAB_LEVELS_VERSION,
   recordBest,
   recordLadder,
@@ -764,13 +765,51 @@ describe('migrateVocabularySets', () => {
     vocabLevelsVersion: version,
   });
 
-  it('moves an unversioned save back and stamps the version', () => {
+  it('moves an unversioned save back, past the sight levels, and stamps the version', () => {
     const p = at(18);
     expect(migrateVocabularySets(p)).toBe(true);
-    expect(p.pathLevelsOpen?.vocabulary).toBe(7);
+    expect(p.pathLevelsOpen?.vocabulary).toBe(7 + VOCAB_LEAD_LEVELS);
     expect(p.vocabLevelsVersion).toBe(VOCAB_LEVELS_VERSION);
     expect(migrateVocabularySets(p)).toBe(false);
-    expect(p.pathLevelsOpen?.vocabulary).toBe(7);
+    expect(p.pathLevelsOpen?.vocabulary).toBe(7 + VOCAB_LEAD_LEVELS);
+  });
+
+  it('moves a v5 save on by the three sight levels', () => {
+    for (const [open, now] of [
+      [1, 4],
+      [17, 20],
+    ]) {
+      const p = at(open, 5);
+      expect(migrateVocabularySets(p)).toBe(true);
+      expect(p.pathLevelsOpen?.vocabulary).toBe(now);
+      expect(migrateVocabularySets(p)).toBe(false);
+      expect(p.pathLevelsOpen?.vocabulary).toBe(now);
+    }
+  });
+
+  it('keeps a v6 count, however often it runs', () => {
+    const p = at(2, 6);
+    expect(migrateVocabularySets(p)).toBe(false);
+    expect(migrateVocabularySets(p)).toBe(false);
+    expect(p.pathLevelsOpen?.vocabulary).toBe(2);
+  });
+
+  it('opens the first grade set for a player with vocabulary stats but no count', () => {
+    for (const key of ['synonyms-grade-2', 'antonyms-college']) {
+      const p = at(undefined, 5);
+      p.facts[key] = { 'syn-happy': { correct: 1, wrong: 0, streak: 1, lastSeen: 1 } };
+      expect(migrateVocabularySets(p)).toBe(true);
+      expect(p.pathLevelsOpen?.vocabulary).toBe(VOCAB_LEAD_LEVELS + 1);
+      expect(migrateVocabularySets(p)).toBe(false);
+      expect(p.pathLevelsOpen?.vocabulary).toBe(VOCAB_LEAD_LEVELS + 1);
+    }
+  });
+
+  it('leaves a player with no count and no vocabulary stats on the first level', () => {
+    const p = at(undefined, 5);
+    p.facts['multiplication-3'] = { x: { correct: 1, wrong: 0, streak: 1, lastSeen: 1 } };
+    migrateVocabularySets(p);
+    expect(p.pathLevelsOpen?.vocabulary).toBeUndefined();
   });
 
   it('only stamps a save without a vocabulary count', () => {
@@ -794,7 +833,7 @@ describe('migrateVocabularySets', () => {
     const kept = normalizeProgress({ vocabLevelsVersion: VOCAB_LEVELS_VERSION });
     expect(kept.vocabLevelsVersion).toBe(VOCAB_LEVELS_VERSION);
     const old = normalizeProgress({ facts: {}, best: {}, pathLevelsOpen: { vocabulary: 18 } });
-    expect(old.pathLevelsOpen?.vocabulary).toBe(7);
+    expect(old.pathLevelsOpen?.vocabulary).toBe(7 + VOCAB_LEAD_LEVELS);
     expect(old.vocabLevelsVersion).toBe(VOCAB_LEVELS_VERSION);
   });
 
@@ -816,7 +855,7 @@ describe('migrateVocabularySets', () => {
     pass(grade(2, [0, 1, 2, 3, 4, 5]));
     pass(grade(3, [0, 1, 2, 3, 4, 5]));
     migrateVocabularySets(p);
-    expect(levelsOpen(p, VOCABULARY_PATH)).toBe(7);
+    expect(levelsOpen(p, VOCABULARY_PATH)).toBe(7 + VOCAB_LEAD_LEVELS);
     pass(grade(2, [6, 7]));
     const next = levelsOpen(p, VOCABULARY_PATH);
     expect(VOCABULARY_LEVELS[next - 1].title).toBe('Grade 3 · Set 7');

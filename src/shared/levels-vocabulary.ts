@@ -6,9 +6,17 @@ import {
   WORDS_PER_SET,
   setsOf,
 } from './topics/vocabulary';
+import { SIGHT_WORD_PATH_TOPICS } from './topics/sight-words';
 
-/** Vocabulary levels: each grade's words in sets of 50, both kinds mixed. Only how many are open is saved: append grades, never reorder. */
-export const VOCABULARY_LEVELS: Level[] = VOCAB_GRADES.flatMap((grade, g) => {
+/** The first levels: one per sight-word list of the path (First, Second, Third grade), all its words in list order. */
+export const SIGHT_LEVELS: Level[] = SIGHT_WORD_PATH_TOPICS.map((topic) => ({
+  title: `Sight Words · ${topic.title.replace(' sight words', '')}`,
+  facts: topic.facts.map((fact) => ({ topic, fact })),
+}));
+/** How many sight levels lead the path; `VOCAB_LEAD_LEVELS` in `progress.ts` must equal it. */
+export const SIGHT_LEVEL_COUNT = 3;
+
+const GRADE_LEVELS: Level[] = VOCAB_GRADES.flatMap((grade, g) => {
   const synTopic = SYNONYM_TOPICS[g];
   const antTopic = ANTONYM_TOPICS[g];
   const syn = new Map(synTopic.facts.map((f) => [f.id, f]));
@@ -24,3 +32,9 @@ export const VOCABULARY_LEVELS: Level[] = VOCAB_GRADES.flatMap((grade, g) => {
     return { title: `${grade.title} · Set ${s + 1}`, facts };
   });
 });
+
+/**
+ * Vocabulary levels: the sight-word levels first, then each grade's words in sets of 50, both
+ * kinds mixed. Only how many are open is saved: append grades, never reorder.
+ */
+export const VOCABULARY_LEVELS: Level[] = [...SIGHT_LEVELS, ...GRADE_LEVELS];
