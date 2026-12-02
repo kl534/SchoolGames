@@ -1,0 +1,10 @@
+# Listen map (`src/shared/listen/`)
+
+The hear-again button of a sight-word question (`fact.listen`, from `src/shared/topics/sight-words.ts`): the word is only heard, so the bar says `🔊 Which word?` and this round 🔊 button says the line again. It sits centred under the question bar (`top: 30%`, 72 px, z-index 6, under the pause overlay) and does not touch the game's timer.
+
+No game calls it. `showFactMap(fact)` in `src/shared/maps/index.ts` shows it for a question (no `marks`) and `hideFactMap()` and a miss (`marks`) hide it.
+
+## Files
+
+- `index.ts`: `showListenButton(fact)` (hides it for a fact without `listen`), `hideListenButton()`. One shared `button.sg-listen`, recreated if removed from the page. `pointerdown` says `promptSpeech(fact)` (taps within `LISTEN_DEBOUNCE_MS` are ignored); `pointerdown`, `pointerup`, `pointercancel` and `click` all stop propagation and prevent default so no game reads the tap as a swing, kick or shot.
+- `listen.css`: the button's look

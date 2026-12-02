@@ -1,0 +1,32 @@
+/* The hear-again button of a sight-word question: a round speaker under the question bar. */
+
+.sg-listen {
+  position: fixed;
+  left: 50%;
+  top: 30%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  border: 3px solid #ffd23f;
+  border-radius: 50%;
+  background: rgba(20, 24, 48, 0.82);
+  color: #fff;
+  font-size: 36px;
+  line-height: 1;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sg-listen.is-shown {
+  display: flex;
+}
+
+.sg-listen:active {
+  transform: translateX(-50%) scale(0.92);
+}

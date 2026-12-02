@@ -1,4 +1,5 @@
 import './maps.css';
+import { hideListenButton, showListenButton } from '../listen';
 import type { Fact } from '../topics';
 import {
   countryIdByName,
@@ -82,15 +83,21 @@ export interface FactMapOptions {
  * `marks` it is a miss: the right state green and `marks.wrong` (a state name, if any) red. A
  * country also gets a small world map in a corner; a country question (no `marks`) first shows
  * the whole world for `ZOOM_HOLD_MS`, then zooms to the continent over `ZOOM_MS`.
+ *
+ * It is also where a sight-word question gets its hear-again button (`src/shared/listen/`): a
+ * question (no `marks`) shows it for a fact with `listen` and hides it for any other; a miss
+ * (`marks`) hides it. This holds for a fact without `map` too.
  */
 export function showFactMap(
   fact: Fact,
   marks?: { wrong?: string },
   options: FactMapOptions = {},
 ): boolean {
+  if (marks) hideListenButton();
+  else showListenButton(fact);
   stopZoom();
   if (!fact.map) {
-    hideFactMap();
+    overlay?.classList.remove('is-shown');
     return false;
   }
   const map = fact.map;
@@ -154,9 +161,10 @@ export function showFactMap(
   return true;
 }
 
-/** Fades it out (0.25 s); safe to call any time. */
+/** Fades it out (0.25 s) and hides the hear-again button; safe to call any time. */
 export function hideFactMap(): void {
   stopZoom();
+  hideListenButton();
   overlay?.classList.remove('is-shown');
 }
 
