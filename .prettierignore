@@ -5,3 +5,5 @@ LICENSE
 .shots
 docs
 .wrangler
+.claude/worktrees
+public/voice
