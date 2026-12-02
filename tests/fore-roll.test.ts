@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BALL_R, flightPoint, flightSeconds } from '../src/games/fore/ball';
 import { HOLES, type Hole } from '../src/games/fore/course';
 import {
+  CUP_R,
   duffApex,
   finishShot,
   planShot,
@@ -112,14 +113,34 @@ describe('the ball travelling to where it rests', () => {
     for (let i = 1; i < peaks.length; i++) expect(peaks[i]).toBeLessThan(peaks[i - 1]);
   });
 
-  it('a holed ball runs to the pin itself', () => {
+  it('a holed ball runs on its own line into the cup and drops in still moving', () => {
     // The ball lands short of the cup and its roll carries it in.
-    const aim = { x: 0, z: hole.length - 60 * 0.03 * 0.8 };
+    const aim = { x: 0, z: hole.length - 60 * 0.03 * 0.8 + 0.5 };
     const { result, travel } = shot(aim, { x: 0, z: hole.length - 60 }, 'fairway');
     expect(result.kind).toBe('holed');
     const end = travel.at(travel.seconds);
-    expect(end.x).toBeCloseTo(hole.pin.x, 6);
-    expect(end.z).toBeCloseTo(hole.pin.z, 6);
+    expect(dist(end, hole.pin)).toBeLessThan(CUP_R);
+    const before = travel.at(travel.seconds - 0.05);
+    expect(dist(end, before)).toBeGreaterThan(0.005);
+  });
+
+  it('a putt that lips out bends off the rim and ends where finishShot says', () => {
+    const from = { x: 0.04, z: hole.length - 8 };
+    const plan = planShot(hole, from, 'green', { x: 0.04, z: hole.length + 3 });
+    const outcome: Outcome = { quality: 'perfect', land: plan.landing, off: 0 };
+    const result = finishShot(hole, plan, outcome);
+    expect(result.kind).toBe('rest');
+    if (result.kind !== 'rest' || !result.lip) throw new Error('no lip-out');
+    const travel = createTravel(plan, outcome, result, hole.pin);
+    const end = travel.at(travel.seconds);
+    expect(end.x).toBeCloseTo(result.at.x, 6);
+    expect(end.z).toBeCloseTo(result.at.z, 6);
+    // It passes over the rim on the way.
+    let closest = Infinity;
+    for (let i = 0; i <= 400; i++)
+      closest = Math.min(closest, dist(travel.at((travel.seconds * i) / 400), hole.pin));
+    expect(closest).toBeLessThan(CUP_R);
+    expect(travel.roll).toBeGreaterThan(dist(from, result.at));
   });
 
   it('keeps the ball above the ground and ends on the rest point for any shot', () => {

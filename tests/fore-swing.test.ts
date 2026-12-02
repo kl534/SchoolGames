@@ -82,7 +82,8 @@ describe('sizes', () => {
     expect(cb.max.y - cb.min.y).toBeLessThan(1.95);
     expect(BALL_R).toBe(0.047);
     expect(CUP_VISUAL_R).toBe(0.06);
-    expect(CUP_VISUAL_R).toBeLessThan(CUP_R / 10);
+    // The cup is drawn the size that plays.
+    expect(Math.abs(CUP_VISUAL_R - CUP_R)).toBeLessThan(0.005);
     const hole = buildHole(HOLES[0]);
     hole.object.updateMatrixWorld(true);
     const cup = hole.object.getObjectByName('cup')!;

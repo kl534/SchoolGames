@@ -73,7 +73,7 @@ import { buildTreeLayer, type TreePlacement } from './trees';
 /** The horizon colour: the fog, the background and the bottom of the sky dome. */
 export const SKY = HORIZON;
 
-/** The cup is drawn true size (4.25 in across), much smaller than the CUP_R that counts as holed. */
+/** The cup is drawn true size (4.25 in across), the same size that plays (`CUP_R`). */
 export const CUP_VISUAL_R = 0.06;
 /** The flash ring that helps the eye find the cup, and how near the pin must be for it to show. */
 const FLASH_R = 0.9;

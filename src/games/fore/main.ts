@@ -627,11 +627,13 @@ function run(session: GameSession): void {
   let swingAt = 0;
   let flightT = 0;
   let flightDur = 1;
-  /** The outcome the ball is drawn flying: a holed shot flies to the pin. */
+  /** The outcome the ball is drawn flying (touching down inside the rough wall). */
   let flightOutcome: Outcome | null = null;
   /** How the ball gets there: the flight, the hops and the roll (not for a tree or the water). */
   let travel: Travel | null = null;
   let holeDropAt = -1;
+  /** Where a holed ball dropped: on its own line, inside the cup. */
+  let dropAt: XZ = { x: 0, z: 0 };
   let launched = false;
   /** The arrow is up and a tap hits (it opens HIDE_QUESTION_AFTER after a right answer). */
   let arrowReady = false;
@@ -1377,7 +1379,9 @@ function run(session: GameSession): void {
     placeGolfer();
     if (result.kind === 'holed') {
       // The ball drops into the cup (see the loop) and then goes.
-      putBall({ x: hole.pin.x, y: BALL_R, z: hole.pin.z }, 'green');
+      const drop = result.at ?? hole.pin;
+      putBall({ x: drop.x, y: BALL_R, z: drop.z }, 'green');
+      dropAt = drop;
       holeDropAt = gameTime;
     } else if (result.kind === 'water') {
       ball.setVisible(false);
@@ -1885,7 +1889,7 @@ function run(session: GameSession): void {
     ball.trail(gameTime);
     if (holeDropAt >= 0) {
       const u = (gameTime - holeDropAt) / HOLE_DROP_FOR;
-      ball.sink(hole.pin, u);
+      ball.sink(dropAt, u);
       if (u >= 1) {
         ball.setVisible(false);
         holeDropAt = -1;
