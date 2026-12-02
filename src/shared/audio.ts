@@ -729,49 +729,102 @@ export const CAT_CLIPS = {
 /** How loud the recordings play (they are loudness-normalised). */
 const RECORDED_VOLUME = 0.8;
 
-/** Each recording once it has loaded; null if it failed. */
+/**
+ * Real golf recordings in `public/sfx/golf/` (CC0, see its SOURCES.md), by sound. Wedge, sand and
+ * topped shots play the iron recordings slower or softer (see `GOLF_STRIKES`).
+ */
+export const GOLF_CLIPS = {
+  driver: ['driver-1', 'driver-2'],
+  iron: ['iron-1', 'iron-2', 'iron-3'],
+  putt: ['putt-1', 'putt-2', 'putt-3'],
+  cup: ['cup-1', 'cup-2', 'cup-3'],
+} as const;
+
+/** How a golf ball was struck. */
+export type GolfStrike = 'driver' | 'iron' | 'wedge' | 'sand' | 'putt' | 'topped';
+
+/** Which recordings each strike plays, at what speed (pitch) and how loud at full power. */
+export const GOLF_STRIKES: Record<
+  GolfStrike,
+  { clips: keyof typeof GOLF_CLIPS; rate: number; volume: number }
+> = {
+  driver: { clips: 'driver', rate: 1, volume: 1 },
+  iron: { clips: 'iron', rate: 1, volume: 0.9 },
+  wedge: { clips: 'iron', rate: 1.08, volume: 0.75 },
+  sand: { clips: 'iron', rate: 0.78, volume: 0.55 },
+  putt: { clips: 'putt', rate: 1, volume: 0.8 },
+  topped: { clips: 'iron', rate: 0.72, volume: 0.6 },
+};
+
+/** Each recording (by `folder/file`) once it has loaded; null if it failed. */
 const recordings = new Map<string, AudioBuffer | null>();
 const recordingLoads = new Set<string>();
 
-function loadRecording(file: string, ctx: AudioContext): void {
-  if (recordingLoads.has(file)) return;
-  recordingLoads.add(file);
-  void fetch(`${import.meta.env.BASE_URL}sfx/cat/${file}.mp3`)
+function loadRecording(folder: string, file: string, ctx: AudioContext): void {
+  const key = `${folder}/${file}`;
+  if (recordingLoads.has(key)) return;
+  recordingLoads.add(key);
+  void fetch(`${import.meta.env.BASE_URL}sfx/${key}.mp3`)
     .then((response) => (response.ok ? response.arrayBuffer() : null))
     .then((data) => (data ? ctx.decodeAudioData(data) : null))
     .catch(() => null)
-    .then((buffer) => recordings.set(file, buffer));
+    .then((buffer) => recordings.set(key, buffer));
 }
 
 /** Starts fetching the cat recordings so the first meow is a real one. */
 export function preloadCatSounds(): void {
   const ctx = audioContext();
   if (!ctx) return;
-  for (const files of Object.values(CAT_CLIPS)) for (const f of files) loadRecording(f, ctx);
+  for (const files of Object.values(CAT_CLIPS)) for (const f of files) loadRecording('cat', f, ctx);
+}
+
+/** Starts fetching the golf recordings so the first shot is heard. */
+export function preloadGolfSounds(): void {
+  const ctx = audioContext();
+  if (!ctx) return;
+  for (const files of Object.values(GOLF_CLIPS))
+    for (const f of files) loadRecording('golf', f, ctx);
 }
 
 /** The file each sound played last, so a meow doesn't repeat straight away. */
 const lastRecording = new Map<readonly string[], string>();
 
-/** Plays one of `files` at a slightly random speed, or `fallback` while none has loaded. */
-function playRecording(files: readonly string[], fallback: () => void): void {
+interface RecordingOptions {
+  /** The folder under `public/sfx/`. */
+  folder?: string;
+  /** Playback speed (1 is as recorded; it is varied a few per cent either side). */
+  rate?: number;
+  /** Loudness, on top of RECORDED_VOLUME. */
+  volume?: number;
+  /** Seconds from now. */
+  delay?: number;
+}
+
+/**
+ * Plays one of `files` at a slightly random speed, or `fallback` while none has loaded.
+ */
+function playRecording(
+  files: readonly string[],
+  fallback: () => void,
+  { folder = 'cat', rate = 1, volume = 1, delay = 0 }: RecordingOptions = {},
+): void {
   if (muted) return;
   const ctx = audioContext();
   if (!ctx) return;
-  for (const f of files) loadRecording(f, ctx);
+  for (const f of files) loadRecording(folder, f, ctx);
   if (ctx.state !== 'running') return;
-  const ready = files.filter((f) => recordings.get(f));
+  const ready = files.filter((f) => recordings.get(`${folder}/${f}`));
   if (ready.length === 0) return fallback();
   const fresh = ready.length > 1 ? ready.filter((f) => f !== lastRecording.get(files)) : ready;
   const file = fresh[Math.floor(Math.random() * fresh.length)];
   lastRecording.set(files, file);
   const source = ctx.createBufferSource();
-  source.buffer = recordings.get(file) ?? null;
-  source.playbackRate.value = 0.94 + Math.random() * 0.12;
+  source.buffer = recordings.get(`${folder}/${file}`) ?? null;
+  source.playbackRate.value = rate * (0.94 + Math.random() * 0.12);
   const gain = ctx.createGain();
-  gain.gain.value = RECORDED_VOLUME;
+  gain.gain.value = RECORDED_VOLUME * volume;
   source.connect(gain).connect(ctx.destination);
-  source.start();
+  source.start(ctx.currentTime + Math.max(delay, 0));
 }
 
 /** The four low notes of the invaders' march (Hz). */
@@ -911,6 +964,22 @@ export const sfx = {
       tone(ctx, 'triangle', 330, 180, t, 1.0, 0.12);
     }),
   /** A crowd cheering for a hit. */
+  /**
+   * A club meeting a golf ball: a real recording (`GOLF_CLIPS`, `GOLF_STRIKES`); `power` 0 to 1
+   * sets how loud. A plain thump plays until the recordings load.
+   */
+  golfStrike: (kind: GolfStrike, power = 1) => {
+    const strike = GOLF_STRIKES[kind];
+    const p = Math.min(Math.max(power, 0), 1);
+    playRecording(GOLF_CLIPS[strike.clips], () => sfx.kick(), {
+      folder: 'golf',
+      rate: strike.rate,
+      volume: strike.volume * (0.45 + 0.55 * p),
+    });
+  },
+  /** A golf ball dropping into the cup and rattling, `delay` seconds from now (a real recording). */
+  cupDrop: (delay = 0) =>
+    playRecording(GOLF_CLIPS.cup, () => undefined, { folder: 'golf', volume: 0.9, delay }),
   cheer: () =>
     play((ctx, t) => {
       crowd(ctx, t, 1.5, 0.45);
