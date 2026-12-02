@@ -25,7 +25,6 @@ export type FactMap =
       continent: Continent;
     };
 
-/** One thing to learn: a prompt with a single correct answer. Answers are text, so words work too. */
 /** A vocabulary word explained on the miss card (see `src/shared/wordcard/`). */
 export interface FactMeaning {
   /** The asked head word, lower case as in the data, e.g. 'happy'. */
@@ -38,6 +37,7 @@ export interface FactMeaning {
   relation: 'Synonym' | 'Antonym';
 }
 
+/** One thing to learn: a prompt with a single correct answer. Answers are text, so words work too. */
 export interface Fact {
   /** Unique within its topic and stable across releases; progress is stored under it. */
   id: string;
@@ -55,6 +55,10 @@ export interface Fact {
   wrongLines?: Readonly<Record<string, string>>;
   /** Shown on the miss card of a word fact. */
   meaning?: FactMeaning;
+  /** A sight-word fact: shown on the miss card. `sentence` marks the word once as *word*. */
+  sight?: { word: string; sentence: string };
+  /** The prompt is only heard, not read: games show a hear-again button (src/shared/listen/). */
+  listen?: boolean;
   visual?: FactVisual;
   /** Shown as a big map while the fact is asked (see `src/shared/maps/`). */
   map?: FactMap;
