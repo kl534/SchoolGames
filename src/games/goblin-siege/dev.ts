@@ -1,17 +1,22 @@
 /**
  * Dev-only hooks for checking every state by eye. They compile away in production builds.
  *
- * - `?fort=<0-5>`: the round starts on that fort (later forts follow `nextFort`).
+ * - `?fort=<0-15>`: the round starts on that fort (later forts follow `nextFort`).
  * - `?fling=1`: the first turn skips its question and opens straight on the fling (nothing recorded).
  * - `?aim=<deg>,<power>`: in the fling phase, hold the catapult wound to that aim with its arc shown.
  * - `?shot=<deg>,<power>`: every fling fires by itself with that aim 0.5 s after it opens.
  * - `?cleared=1`: the first fort starts with every goblin out, so the first right answer's shot ends
  *   in the clear sequence.
- * - `?castle=1`: start on the Goblin Castle with one goblin left (for the win and the results).
+ * - `?king=1`: start on the current world's world fort with only the Goblin King left (for the
+ *   world-cleared call and the results). Replaces `?castle=1`.
+ * - `?world=<1-5>`: show that world's scenery on whatever fort (for checking the themes).
+ * - `?blast=1`: the first fling's rock is aimed by itself at the first TNT crate of the fort.
  * - `?jeer=1`: after the intro, the first turn plays the jeer and reveal as if timed out.
  */
-import { FORTS } from './forts';
-import type { Aim } from './rules';
+import { FORT_X, FORTS, type Fort } from './forts';
+import { createPhysics, FIXED_STEP, SETTLE_MAX } from './physics';
+import { GRAVITY, LAUNCH_POINT, MAX_SPEED, MIN_SPEED, type Aim } from './rules';
+import { FORTS_PER_WORLD, WORLDS, worldOf } from './worlds';
 
 const params = () => new URLSearchParams(location.search);
 
@@ -49,6 +54,67 @@ export function devJeer(): boolean {
   return import.meta.env.DEV && params().get('jeer') === '1';
 }
 
-export function devCastle(): boolean {
-  return import.meta.env.DEV && params().get('castle') === '1';
+export function devKing(): boolean {
+  return import.meta.env.DEV && params().get('king') === '1';
+}
+
+/** The fort a `?king=1` run starts on: the current world's world fort, else the first with a King. */
+export function kingFort(from: number): number {
+  const world = worldFortOf(worldOf(from));
+  const hasKing = (i: number) => FORTS[i]?.goblins.some((g) => g.kind === 'king');
+  return hasKing(world)
+    ? world
+    : Math.max(
+        0,
+        FORTS.findIndex((_, i) => hasKing(i)),
+      );
+}
+
+const worldFortOf = (world: number) => world * FORTS_PER_WORLD + FORTS_PER_WORLD - 1;
+
+/** The world (0-4) whose scenery to show whatever the fort, if the address names one. */
+export function devWorld(): number | null {
+  if (!import.meta.env.DEV) return null;
+  const n = Number(params().get('world'));
+  return params().has('world') && Number.isInteger(n) && n >= 1 && n <= WORLDS.length
+    ? n - 1
+    : null;
+}
+
+export function devBlast(): boolean {
+  return import.meta.env.DEV && params().get('blast') === '1';
+}
+
+/** The aim whose flight passes through (x, y) at this launch angle, or null if out of reach. */
+function aimThrough(x: number, y: number, angle: number): Aim | null {
+  const a = (angle * Math.PI) / 180;
+  const dx = x - LAUNCH_POINT.x;
+  const drop = LAUNCH_POINT.y + Math.tan(a) * dx - y;
+  if (drop <= 0) return null;
+  const speed = Math.sqrt((GRAVITY * dx * dx) / (2 * Math.cos(a) ** 2 * drop));
+  const power = (speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED);
+  return power >= 0 && power <= 1 ? { angle, power } : null;
+}
+
+/**
+ * An aim that sets off the fort's first TNT crate: the flight is solved to end on the crate's near
+ * face at a few launch angles, and each is tried in the physics until one blasts that crate.
+ */
+export function blastAim(fort: Fort): Aim | null {
+  const index = fort.blocks.findIndex((b) => b.kind === 'tnt');
+  if (index < 0) return null;
+  const crate = fort.blocks[index];
+  for (const angle of [30, 20, 40, 25, 35, 45, 50, 55, 60, 65]) {
+    const aim = aimThrough(FORT_X + crate.x - crate.w / 2 - 0.4, crate.y + 0.1, angle);
+    if (!aim) continue;
+    const physics = createPhysics();
+    physics.build(fort);
+    physics.launch(aim);
+    for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
+      physics.step(FIXED_STEP);
+      for (const e of physics.takeEvents()) if (e.type === 'blast' && e.index === index) return aim;
+      if (physics.block(index) === null) break;
+    }
+  }
+  return null;
 }

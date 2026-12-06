@@ -289,3 +289,18 @@
     animation: none;
   }
 }
+
+/* A white flash over the canvas while a new world's scenery swaps in. */
+.gs-fade {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease-in-out;
+}
+
+.gs-fade.on {
+  opacity: 1;
+}

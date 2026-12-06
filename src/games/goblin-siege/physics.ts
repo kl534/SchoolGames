@@ -16,15 +16,7 @@ import {
   Vec3,
   World,
 } from 'cannon-es';
-import {
-  BLOCK_DEPTH,
-  FORT_X,
-  GOBLIN_H,
-  GOBLIN_W,
-  goblinY,
-  type BlockKind,
-  type Fort,
-} from './forts';
+import { BLOCK_DEPTH, FORT_X, goblinSize, goblinY, type BlockKind, type Fort } from './forts';
 import { GRAVITY, LAUNCH_POINT, launchVelocity, type Aim } from './rules';
 
 export const FIXED_STEP = 1 / 120;
@@ -39,7 +31,15 @@ export const ICE_BREAK = 5; // m/s impact along the normal
 export const FORT_GRACE = 0.3; // s after build with no knock-outs or breaks
 export const ROCK_R = 0.4;
 export const ROCK_MASS = 50;
-export const DENSITY: Record<BlockKind, number> = { wood: 60, ice: 45, stone: 180 }; // kg per m3
+export const DENSITY: Record<BlockKind, number> = { wood: 60, ice: 45, stone: 180, tnt: 50 }; // kg per m3
+export const TNT_TRIGGER = 4; // m/s impact along the normal, from anything
+export const TNT_RADIUS = 3; // m
+export const TNT_PUSH = 12; // m/s velocity added at the centre, falling linearly to 0 at TNT_RADIUS
+export const TNT_KNOCK_R = 1.8; // goblins within this many m count one hard knock
+export const TNT_CHAIN_DELAY = 0.12; // s before a TNT caught in a blast goes off
+export const KING_MASS = 20;
+export const KING_HITS = 2;
+export const KNOCK_GAP = 0.3; // s; a goblin cannot take two knocks closer together than this
 export const GOBLIN_MASS = 8;
 /** A goblin whose lowest point is under this height is on the ground, and out. */
 const GROUND_OUT = 0.25;
@@ -55,6 +55,9 @@ export interface BodyPose {
 export type PhysicsEvent =
   | { type: 'goblinOut'; index: number; x: number; y: number }
   | { type: 'iceBreak'; index: number; x: number; y: number }
+  | { type: 'blast'; index: number; x: number; y: number }
+  | { type: 'helmetOff'; index: number; x: number; y: number }
+  | { type: 'kingHit'; index: number; hitsLeft: number; x: number; y: number }
   | { type: 'thud'; speed: number; x: number; y: number };
 
 export interface Physics {
@@ -69,6 +72,10 @@ export interface Physics {
   /** The block's pose, or null once it has broken. */
   block(i: number): BodyPose | null;
   goblin(i: number): BodyPose;
+  /** A helmeted goblin that has not yet lost its helmet. */
+  helmetOn(i: number): boolean;
+  /** Hard knocks the King can still take (0 for any other goblin, and for a King who is out). */
+  kingHits(i: number): number;
   rock(): BodyPose | null;
   /** Sticky: once out, always out until the next build. */
   goblinsOut(): boolean[];
@@ -121,6 +128,14 @@ export function createPhysics(): Physics {
   let blocks: (Body | null)[] = [];
   let goblins: Body[] = [];
   let out: boolean[] = [];
+  let helmets: boolean[] = [];
+  let kingLeft: number[] = [];
+  let lastKnock: number[] = [];
+  let sizes: { w: number; h: number }[] = [];
+  /** Blasts waiting to go off: the TNT block and the clock time it explodes at. */
+  let pendingBlasts: { body: Body; at: number }[] = [];
+  /** Runs for ever (never reset by a launch), so knock gaps and chain delays stay true. */
+  let clock = 0;
   let rockBody: Body | null = null;
   let events: PhysicsEvent[] = [];
   let removals: Body[] = [];
@@ -163,7 +178,10 @@ export function createPhysics(): Physics {
       }
       if (guard > 0 || dropping) return;
       if (tag.type === 'goblin' && impact >= GOBLIN_KNOCK && !out[tag.index]) {
-        knock(tag.index);
+        hardKnock(tag.index);
+      } else if (tag.type === 'block' && tag.kind === 'tnt' && impact >= TNT_TRIGGER) {
+        touched = true;
+        lightFuse(self, 0);
       } else if (tag.type === 'block' && tag.kind === 'ice' && impact >= ICE_BREAK) {
         if (blocks[tag.index] === self && !removals.includes(self)) {
           events.push({
@@ -176,6 +194,56 @@ export function createPhysics(): Physics {
         }
       }
     };
+
+  const lightFuse = (body: Body, delay: number) => {
+    if (pendingBlasts.some((p) => p.body === body)) return;
+    pendingBlasts.push({ body, at: clock + delay });
+  };
+
+  /** One hard knock: plain goblins are out, a helmet comes off, the King loses a hit. */
+  const hardKnock = (i: number) => {
+    if (out[i] || clock - lastKnock[i] < KNOCK_GAP) return;
+    lastKnock[i] = clock;
+    const { x, y } = goblins[i].position;
+    if (helmets[i]) {
+      helmets[i] = false;
+      events.push({ type: 'helmetOff', index: i, x, y });
+    } else if (kingLeft[i] > 0) {
+      kingLeft[i]--;
+      events.push({ type: 'kingHit', index: i, hitsLeft: kingLeft[i], x, y });
+      if (kingLeft[i] === 0) knock(i);
+    } else {
+      knock(i);
+    }
+  };
+
+  const explode = (tnt: Body) => {
+    const tag = tags.get(tnt);
+    if (tag?.type !== 'block' || blocks[tag.index] !== tnt) return;
+    const { x: cx, y: cy } = tnt.position;
+    world.removeBody(tnt);
+    blocks[tag.index] = null;
+    touched = true;
+    events.push({ type: 'blast', index: tag.index, x: cx, y: cy });
+    for (const body of world.bodies) {
+      if (body === ground || body === tnt || removals.includes(body)) continue;
+      const other = tags.get(body);
+      if (other?.type === 'goblin' && out[other.index]) continue;
+      const dx = body.position.x - cx;
+      const dy = body.position.y - cy;
+      const d = Math.hypot(dx, dy);
+      if (d >= TNT_RADIUS) continue;
+      const ux = dx;
+      const uy = dy + 0.5;
+      const len = Math.hypot(ux, uy) || 1;
+      const push = TNT_PUSH * (1 - d / TNT_RADIUS);
+      body.wakeUp();
+      body.velocity.x += (ux / len) * push;
+      body.velocity.y += (uy / len) * push;
+      if (other?.type === 'block' && other.kind === 'tnt') lightFuse(body, TNT_CHAIN_DELAY);
+      if (other?.type === 'goblin' && d <= TNT_KNOCK_R) hardKnock(other.index);
+    }
+  };
 
   const knock = (i: number) => {
     if (out[i]) return;
@@ -191,18 +259,21 @@ export function createPhysics(): Physics {
     blocks = [];
     goblins = [];
     out = [];
+    helmets = [];
+    kingLeft = [];
+    lastKnock = [];
+    sizes = [];
+    pendingBlasts = [];
     rockBody = null;
     events = [];
     removals = [];
     touched = false;
   };
 
-  const lowest = (body: Body): number => {
+  const lowest = (body: Body, size: { w: number; h: number }): number => {
     const a = 2 * Math.atan2(body.quaternion.z, body.quaternion.w);
     return (
-      body.position.y -
-      (GOBLIN_H / 2) * Math.abs(Math.cos(a)) -
-      (GOBLIN_W / 2) * Math.abs(Math.sin(a))
+      body.position.y - (size.h / 2) * Math.abs(Math.cos(a)) - (size.w / 2) * Math.abs(Math.sin(a))
     );
   };
 
@@ -213,6 +284,7 @@ export function createPhysics(): Physics {
   const fixedStep = () => {
     world.step(FIXED_STEP);
     time += FIXED_STEP;
+    clock += FIXED_STEP;
     sinceBuild += FIXED_STEP;
     thudWait -= FIXED_STEP;
     if (guard > 0 && !dropping) guard -= FIXED_STEP;
@@ -224,12 +296,20 @@ export function createPhysics(): Physics {
     }
     removals = [];
 
+    if (pendingBlasts.length > 0 && guard <= 0 && !dropping) {
+      const due = pendingBlasts.filter((p) => p.at <= clock);
+      pendingBlasts = pendingBlasts.filter((p) => p.at > clock);
+      for (const p of due) explode(p.body);
+      for (const body of removals) world.removeBody(body);
+      removals = [];
+    }
+
     // Goblins on the ground or flung out of the field.
     if (guard <= 0 && !dropping) {
       goblins.forEach((body, i) => {
         if (out[i]) return;
         const { x, y } = body.position;
-        if (lowest(body) < GROUND_OUT || x < -10 || x > 60 || y < -2) knock(i);
+        if (lowest(body, sizes[i]) < GROUND_OUT || x < -10 || x > 60 || y < -2) knock(i);
       });
       for (const body of removals) world.removeBody(body);
       removals = [];
@@ -282,9 +362,15 @@ export function createPhysics(): Physics {
         blocks.push(body);
       });
       fort.goblins.forEach((spec, index) => {
+        const size = goblinSize(spec);
+        const king = spec.kind === 'king';
+        sizes.push(size);
+        helmets.push(spec.kind === 'helmet');
+        kingLeft.push(king ? KING_HITS : 0);
+        lastKnock.push(-Infinity);
         const body = new Body({
-          mass: GOBLIN_MASS,
-          shape: new Box(new Vec3(GOBLIN_W / 2, GOBLIN_H / 2, BLOCK_DEPTH / 2)),
+          mass: king ? KING_MASS : GOBLIN_MASS,
+          shape: new Box(new Vec3(size.w / 2, size.h / 2, BLOCK_DEPTH / 2)),
           material: goblinMat,
           position: new Vec3(FORT_X + spec.x, goblinY(fort, spec) + dropHeight + 0.01, 0),
         });
@@ -344,6 +430,8 @@ export function createPhysics(): Physics {
     },
     block: (i) => (blocks[i] ? poseOf(blocks[i]!) : null),
     goblin: (i) => poseOf(goblins[i]),
+    helmetOn: (i) => !!helmets[i] && !out[i],
+    kingHits: (i) => (out[i] ? 0 : (kingLeft[i] ?? 0)),
     rock: () => (rockBody ? poseOf(rockBody) : null),
     goblinsOut: () => [...out],
     takeEvents() {

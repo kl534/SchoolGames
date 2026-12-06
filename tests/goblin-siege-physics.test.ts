@@ -1,13 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { runs } from './helpers/full';
-import { FORT_X, FORTS, type Fort } from '../src/games/goblin-siege/forts';
+import { FORT_X, FORTS, type Fort, type GoblinSpec } from '../src/games/goblin-siege/forts';
 import {
   createPhysics,
   FIXED_STEP,
+  KING_HITS,
+  KNOCK_GAP,
   SETTLE_MAX,
+  TNT_CHAIN_DELAY,
   type Physics,
+  type PhysicsEvent,
 } from '../src/games/goblin-siege/physics';
-import { flightTime, pathPoint, type Aim } from '../src/games/goblin-siege/rules';
+import {
+  flightTime,
+  LAUNCH_POINT,
+  MAX_SPEED,
+  MIN_SPEED,
+  pathPoint,
+  type Aim,
+} from '../src/games/goblin-siege/rules';
+import { GRAVITY } from '../src/games/goblin-siege/rules';
 
 /** Real physics for a whole fort takes a second or so a shot. */
 const LONG = 120_000;
@@ -46,13 +58,19 @@ describe('forts at rest', () => {
   );
 });
 
-/** Fires one shot into a fort and returns which goblins ended up out. */
+/** What one shot did to each goblin: knocked out, helmet off or a King hit taken. */
 function shoot(fort: Fort, aim: Aim): boolean[] {
   const physics = createPhysics();
   physics.build(fort);
   physics.launch(aim);
   runToSettled(physics);
-  return physics.goblinsOut();
+  const out = physics.goblinsOut();
+  return fort.goblins.map((g, i) => {
+    if (out[i]) return true;
+    if (g.kind === 'helmet') return !physics.helmetOn(i);
+    if (g.kind === 'king') return physics.kingHits(i) < KING_HITS;
+    return false;
+  });
 }
 
 describe('reachability', () => {
@@ -66,7 +84,7 @@ describe('reachability', () => {
   const tries = runs(grid.length, 80);
 
   it.each(FORTS.map((f, i) => [i, f.name] as const))(
-    'every goblin of fort %i (%s) can be knocked out',
+    'every goblin of fort %i (%s) can be knocked out, or lose its helmet, or take a King hit',
     { timeout: 600_000 },
     (i) => {
       const fort = FORTS[i];
@@ -123,5 +141,206 @@ describe('settling', () => {
         expect(physics.settled()).toBe(true);
       }
     }
+  });
+});
+
+/** The aim at `angle` whose flight passes through the world point (x, y), or null if out of reach. */
+function aimThrough(x: number, y: number, angle = 30): Aim | null {
+  const a = (angle * Math.PI) / 180;
+  const dx = x - LAUNCH_POINT.x;
+  const drop = LAUNCH_POINT.y + Math.tan(a) * dx - y;
+  if (drop <= 0) return null;
+  const speed = Math.sqrt((GRAVITY * dx * dx) / (2 * Math.cos(a) ** 2 * drop));
+  const power = (speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED);
+  return power >= 0 && power <= 1 ? { angle, power } : null;
+}
+
+/** Throws a rock at the face of a 1 x 1 block at fort-local x, at height y (a flat 30 or 20 degree shot). */
+function throwAtBlock(physics: Physics, x: number, y: number, angle = 30): void {
+  const aim = aimThrough(FORT_X + x - 0.5 - 0.4, y, angle);
+  expect(aim).not.toBeNull();
+  physics.launch(aim!);
+}
+
+function collect(physics: Physics, seconds: number): PhysicsEvent[] {
+  const all: PhysicsEvent[] = [];
+  for (let i = 0; i < seconds / FIXED_STEP; i++) {
+    physics.step(FIXED_STEP);
+    all.push(...physics.takeEvents());
+  }
+  return all;
+}
+
+/** Steps until an event of this type shows up (at most `seconds`), and returns the events so far. */
+function until(physics: Physics, type: PhysicsEvent['type'], seconds: number): PhysicsEvent[] {
+  const all: PhysicsEvent[] = [];
+  for (let i = 0; i < seconds / FIXED_STEP; i++) {
+    physics.step(FIXED_STEP);
+    all.push(...physics.takeEvents());
+    if (all.some((e) => e.type === type)) break;
+  }
+  return all;
+}
+
+describe('TNT', () => {
+  const tnt = (x: number, y = 0.5) => ({ kind: 'tnt' as const, x, y, w: 1, h: 1 });
+
+  it(
+    'explodes on a rock hit, flings a wood block 1.5 m away and emits a blast',
+    {
+      timeout: LONG,
+    },
+    () => {
+      const fort: Fort = {
+        name: 'Test',
+        blocks: [tnt(0), { kind: 'wood', x: 1.5, y: 0.5, w: 1, h: 1 }],
+        goblins: [],
+      };
+      const physics = createPhysics();
+      physics.build(fort);
+      run(physics, 0.5);
+      expect(physics.block(0)).not.toBeNull();
+      throwAtBlock(physics, 0, 0.5);
+      const events = collect(physics, 3);
+      expect(events.filter((e) => e.type === 'blast')).toHaveLength(1);
+      expect(physics.block(0)).toBeNull();
+      const wood = physics.block(1)!;
+      expect(Math.hypot(wood.x - (FORT_X + 1.5), wood.y - 0.5)).toBeGreaterThanOrEqual(1);
+      expect(physics.touchedFort).toBe(true);
+    },
+  );
+
+  it('chains to a second TNT 2 m away', { timeout: LONG }, () => {
+    const fort: Fort = { name: 'Test', blocks: [tnt(0), tnt(2)], goblins: [] };
+    const physics = createPhysics();
+    physics.build(fort);
+    run(physics, 0.5);
+    throwAtBlock(physics, 0, 0.5);
+    const events = collect(physics, 3);
+    const blasts = events.filter((e) => e.type === 'blast');
+    expect(blasts.map((b) => (b.type === 'blast' ? b.index : -1)).sort()).toEqual([0, 1]);
+    expect(physics.block(1)).toBeNull();
+  });
+
+  it('does not go off when it only stands there', { timeout: LONG }, () => {
+    const physics = createPhysics();
+    physics.build({ name: 'Test', blocks: [tnt(0)], goblins: [] });
+    expect(collect(physics, 3)).toEqual([]);
+    expect(physics.block(0)).not.toBeNull();
+  });
+});
+
+/** A wide slab 1.5 m up with a goblin on it and a TNT crate or two, so it lands back on the slab. */
+function slabFort(goblin: GoblinSpec, crates: number[]): Fort {
+  return {
+    name: 'Slab',
+    blocks: [
+      { kind: 'stone', x: 0, y: 0.75, w: 30, h: 1.5 },
+      ...crates.map((x) => ({ kind: 'tnt' as const, x, y: 2.0, w: 1, h: 1 })),
+    ],
+    goblins: [goblin],
+  };
+}
+
+describe('knocks', () => {
+  /** Throws a rock at the crate beside the goblin and runs until it blasts; returns the events. */
+  function blastBeside(physics: Physics): PhysicsEvent[] {
+    run(physics, 0.5);
+    throwAtBlock(physics, -1.2, 2.3, 20);
+    return until(physics, 'blast', 3);
+  }
+
+  it(
+    'takes a helmet off with the first hard knock and leaves the goblin in',
+    {
+      timeout: LONG,
+    },
+    () => {
+      const physics = createPhysics();
+      physics.build(slabFort({ x: 0.2, kind: 'helmet' }, [-1.2]));
+      expect(physics.helmetOn(0)).toBe(true);
+      const events = blastBeside(physics);
+      expect(events.some((e) => e.type === 'blast')).toBe(true);
+      expect(events.some((e) => e.type === 'helmetOff')).toBe(true);
+      expect(physics.goblinsOut()[0]).toBe(false);
+      expect(physics.helmetOn(0)).toBe(false);
+    },
+  );
+
+  it(
+    'knocks a helmetless goblin out with the next knock, after KNOCK_GAP',
+    { timeout: LONG },
+    () => {
+      const physics = createPhysics();
+      physics.build(slabFort({ x: 0.2, kind: 'helmet' }, [-1.2]));
+      blastBeside(physics);
+      expect(physics.goblinsOut()[0]).toBe(false);
+      // Flung up by the blast, it comes down hard on the slab: a second knock, and out.
+      collect(physics, 1 + KNOCK_GAP);
+      expect(physics.goblinsOut()[0]).toBe(true);
+    },
+  );
+
+  it('counts two blasts inside KNOCK_GAP as one knock', { timeout: LONG }, () => {
+    expect(TNT_CHAIN_DELAY).toBeLessThan(KNOCK_GAP);
+    const physics = createPhysics();
+    physics.build(slabFort({ x: 0.2, kind: 'helmet' }, [-1.2, 1.3]));
+    const events = [...blastBeside(physics), ...collect(physics, 0.2)];
+    expect(events.filter((e) => e.type === 'blast')).toHaveLength(2);
+    expect(events.filter((e) => e.type === 'helmetOff')).toHaveLength(1);
+    expect(physics.goblinsOut()[0]).toBe(false);
+  });
+
+  it('knocks a plain goblin out with one blast', { timeout: LONG }, () => {
+    const physics = createPhysics();
+    physics.build(slabFort({ x: 0.2 }, [-1.2]));
+    blastBeside(physics);
+    expect(physics.goblinsOut()[0]).toBe(true);
+  });
+
+  it('knocks a helmeted goblin out at once when it falls to the ground', { timeout: LONG }, () => {
+    const physics = createPhysics();
+    physics.build({
+      name: 'Low',
+      blocks: [{ kind: 'wood', x: 0, y: 0.05, w: 2, h: 0.1 }],
+      goblins: [{ x: 0, kind: 'helmet' }],
+    });
+    const events = collect(physics, 1);
+    expect(physics.goblinsOut()[0]).toBe(true);
+    expect(events.some((e) => e.type === 'helmetOff')).toBe(false);
+    expect(events.some((e) => e.type === 'goblinOut')).toBe(true);
+  });
+
+  it('takes a hit off the King with one knock, and two put him out', { timeout: LONG }, () => {
+    expect(KING_HITS).toBe(2);
+    const physics = createPhysics();
+    physics.build(slabFort({ x: 0.2, kind: 'king' }, [-1.2]));
+    expect(physics.kingHits(0)).toBe(2);
+    const events = blastBeside(physics);
+    const hit = events.find((e) => e.type === 'kingHit');
+    expect(hit && hit.type === 'kingHit' ? hit.hitsLeft : -1).toBe(1);
+    expect(physics.kingHits(0)).toBe(1);
+    expect(physics.goblinsOut()[0]).toBe(false);
+    // He stays on the slab; a second rock straight at him is the second knock.
+    run(physics, 3);
+    expect(physics.goblinsOut()[0]).toBe(false);
+    const king = physics.goblin(0);
+    const second = aimThrough(king.x - 0.7 - 0.4, king.y, 30);
+    expect(second).not.toBeNull();
+    physics.launch(second!);
+    until(physics, 'goblinOut', 4);
+    expect(physics.goblinsOut()[0]).toBe(true);
+    expect(physics.kingHits(0)).toBe(0);
+  });
+
+  it('puts the King out at once on the ground', { timeout: LONG }, () => {
+    const physics = createPhysics();
+    physics.build({
+      name: 'Low',
+      blocks: [{ kind: 'wood', x: 0, y: 0.05, w: 2, h: 0.1 }],
+      goblins: [{ x: 0, kind: 'king' }],
+    });
+    collect(physics, 1);
+    expect(physics.goblinsOut()[0]).toBe(true);
   });
 });

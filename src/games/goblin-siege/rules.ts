@@ -1,4 +1,6 @@
 /** Goblin Siege's pure rules: aiming, the rock's path, calls and fort order. No three.js, no DOM. */
+import { FORTS } from './forts';
+import { WORLDS } from './worlds';
 
 export const LAUNCH_POINT = { x: 0.6, y: 2.4 }; // where the rock leaves the bucket
 export const GRAVITY = 9.82;
@@ -61,16 +63,19 @@ export interface ShotOutcome {
   knocked: number;
   touchedFort: boolean;
   fortCleared: boolean;
-  moreToCome: boolean;
+  /** The cleared fort is a world fort (the Goblin King's). */
+  worldFort: boolean;
+  worldName: string;
 }
 
 export const CLEARED_NEW_SPEECH = 'Fort cleared! Here comes a new fort.';
-export const BEAT_SPEECH = 'You beat the Goblin Castle!';
 
 /** What the banner says and the voice calls after a shot settles. */
 export function callFor(o: ShotOutcome): { banner: string; speech: string } {
-  if (o.fortCleared && o.moreToCome) return { banner: 'Fort cleared!', speech: CLEARED_NEW_SPEECH };
-  if (o.fortCleared) return { banner: BEAT_SPEECH, speech: BEAT_SPEECH };
+  if (o.fortCleared && o.worldFort) {
+    return { banner: `${o.worldName} cleared!`, speech: kingSpeech(o.worldName) };
+  }
+  if (o.fortCleared) return { banner: 'Fort cleared!', speech: CLEARED_NEW_SPEECH };
   if (o.knocked >= 4) return { banner: 'Goblin avalanche!', speech: 'Goblin avalanche!' };
   if (o.knocked === 3) return { banner: 'Three goblins!', speech: 'Three goblins!' };
   if (o.knocked === 2) return { banner: 'Two goblins!', speech: 'Two goblins!' };
@@ -79,26 +84,44 @@ export function callFor(o: ShotOutcome): { banner: string; speech: string } {
   return { banner: 'Missed!', speech: 'Missed!' };
 }
 
-/** Every speech `callFor` can return. */
+const kingSpeech = (worldName: string) => `You beat the Goblin King! ${worldName} cleared!`;
+
+/** `World 1: Meadow!`, spoken when a run reaches a world's first fort (and shown without the `!`). */
+export function worldStartSpeech(world: number): string {
+  return `World ${world + 1}: ${WORLDS[world].name}!`;
+}
+
+/** Every speech `callFor` and `worldStartSpeech` can return. */
 export const CALL_LINES: string[] = [
   CLEARED_NEW_SPEECH,
-  BEAT_SPEECH,
+  ...WORLDS.map((w) => kingSpeech(w.name)),
   'Goblin avalanche!',
   'Three goblins!',
   'Two goblins!',
   'Bonk!',
   'So close!',
   'Missed!',
+  ...WORLDS.map((_, i) => worldStartSpeech(i)),
 ];
 
-/** The results subtitle (shown, not spoken): every fort cleared, and how many rocks it took. */
-export function outcomeLine(rocks: number): string {
-  return `You cleared all ${FORT_COUNT} forts with ${rocks} ${rocks === 1 ? 'rock' : 'rocks'}!`;
+/** The results subtitle (shown, not spoken): the world cleared, and how many rocks it took. */
+export function outcomeLine(world: string, rocks: number): string {
+  return `You cleared the ${world} with ${rocks} ${rocks === 1 ? 'rock' : 'rocks'}!`;
 }
 
-export const FORT_COUNT = 6;
+/** The fort after `current` (they go in order); the last one that exists loops to the first. */
+export function nextFort(current: number, count = FORTS.length): number {
+  return (current + 1) % count;
+}
 
-/** The fort after `current` (they go in order), or null once the last one is cleared. */
-export function nextFort(current: number): number | null {
-  return current + 1 < FORT_COUNT ? current + 1 : null;
+/** Banners that are only shown, never spoken. */
+export const HELMET_OFF_BANNER = 'Clang! Helmet off!';
+export const KING_WOBBLE_BANNER = 'The King is wobbling!';
+/** Shown after the clear banner when the last built fort loops round to fort 1. */
+export function loopBanner(worldName: string): string {
+  return `Back to the ${worldName}!`;
+}
+/** The banner above a world's first fort (the spoken line without its `!`). */
+export function worldBanner(world: number): string {
+  return worldStartSpeech(world).replace(/!$/, '');
 }

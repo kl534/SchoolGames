@@ -5,10 +5,15 @@ import {
   EdgesGeometry,
   IcosahedronGeometry,
   LineBasicMaterial,
+  CylinderGeometry,
   LineSegments,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   Group,
+  Object3D,
+  SphereGeometry,
+  PlaneGeometry,
   RepeatWrapping,
   SRGBColorSpace,
   type Scene,
@@ -16,7 +21,7 @@ import {
 import { BLOCK_DEPTH, type BlockKind, type BlockSpec, type Fort } from './forts';
 import { createGoblin, type Goblin } from './goblins';
 import { goblinY } from './forts';
-import { ROCK_R, type Physics, type PhysicsEvent } from './physics';
+import { ROCK_R, TNT_RADIUS, type Physics, type PhysicsEvent } from './physics';
 
 const SHARDS = 8;
 
@@ -28,6 +33,9 @@ function easeOutBack(t: number): number {
   return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2);
 }
 export const SHARD_SECONDS = 0.6;
+export const BLAST_SECONDS = 0.35;
+const SMOKE_PUFFS = 10;
+const SPLINTERS = 8;
 /** Seconds a new block takes to pop in, and the gap between rows. */
 const POP_IN = 0.35;
 
@@ -72,6 +80,59 @@ const stoneTexture = () =>
     }
   });
 
+/** A TNT crate: red with a darker frame, a white TNT label on the front and a short fuse. */
+function createTntCrate(label: CanvasTexture): Group {
+  const crate = new Group();
+  const red = new MeshStandardMaterial({ color: 0xd8402f, roughness: 0.7 });
+  const dark = new MeshStandardMaterial({ color: 0x8f2a1f, roughness: 0.8 });
+  crate.add(new Mesh(new BoxGeometry(1, 1, BLOCK_DEPTH), red));
+  const z = BLOCK_DEPTH / 2 + 0.01;
+  for (const [x, y, w, h] of [
+    [0, 0.46, 1.02, 0.1],
+    [0, -0.46, 1.02, 0.1],
+    [-0.46, 0, 0.1, 1.02],
+    [0.46, 0, 0.1, 1.02],
+  ]) {
+    const bar = new Mesh(new BoxGeometry(w, h, 0.04), dark);
+    bar.position.set(x, y, z);
+    crate.add(bar);
+  }
+  const face = new Mesh(
+    new PlaneGeometry(0.78, 0.5),
+    new MeshBasicMaterial({ map: label, transparent: true }),
+  );
+  face.position.set(0, 0, z + 0.03);
+  crate.add(face);
+  const fuse = new Mesh(new CylinderGeometry(0.03, 0.03, 0.22, 6), dark);
+  fuse.position.set(0.1, 0.6, 0);
+  fuse.rotation.z = -0.4;
+  crate.add(fuse);
+  const spark = new Mesh(
+    new SphereGeometry(0.06, 8, 6),
+    new MeshBasicMaterial({ color: 0xffc83d }),
+  );
+  spark.position.set(0.15, 0.7, 0);
+  crate.add(spark);
+  return crate;
+}
+
+const tntLabel = () => {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 80;
+  const g = c.getContext('2d');
+  if (g) {
+    g.fillStyle = '#ffffff';
+    g.font = 'bold 64px sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('TNT', 64, 44);
+  }
+  const texture = new CanvasTexture(c);
+  texture.colorSpace = SRGBColorSpace;
+  return texture;
+};
+
 export interface FortView {
   /** Replaces the fort on show; with `popIn` the blocks grow into place from the ground up. */
   build(fort: Fort, popIn: boolean): void;
@@ -83,6 +144,8 @@ export interface FortView {
   jeer(seconds: number, out: readonly boolean[]): void;
   /** A burst of ice shards at a point. */
   shards(x: number, y: number): void;
+  /** A cartoon explosion at a point: a fireball, smoke and splinters. */
+  blast(x: number, y: number): void;
   update(delta: number, elapsed: number): void;
   dispose(): void;
 }
@@ -114,7 +177,10 @@ export function createFortView(scene: Scene): FortView {
       opacity: 0.75,
       roughness: 0.15,
     }),
+    // TNT crates are built as groups, not from this material.
+    tnt: new MeshStandardMaterial({ color: 0xd8402f }),
   };
+  const label = tntLabel();
   const edge = new LineBasicMaterial({ color: 0xffffff });
   const shardMaterial = new MeshStandardMaterial({
     color: 0xdff4ff,
@@ -126,13 +192,15 @@ export function createFortView(scene: Scene): FortView {
   const holder = new Group();
   scene.add(holder);
 
-  let blockMeshes: (Mesh | null)[] = [];
+  let blockMeshes: (Object3D | null)[] = [];
   let specs: BlockSpec[] = [];
   let goblinList: Goblin[] = [];
   let fortSpec: Fort | null = null;
   let age = 0;
   let popIn = false;
   const pieces: { mesh: Mesh; vx: number; vy: number; age: number }[] = [];
+  /** Blast parts: each steps itself and says when it is done. */
+  const effects: { step(delta: number): boolean }[] = [];
 
   const clear = () => {
     for (const child of [...holder.children]) holder.remove(child);
@@ -148,13 +216,18 @@ export function createFortView(scene: Scene): FortView {
       age = 0;
       popIn = pop;
       blockMeshes = fort.blocks.map((spec) => {
+        if (spec.kind === 'tnt') {
+          const crate = createTntCrate(label);
+          holder.add(crate);
+          return crate;
+        }
         const mesh = new Mesh(new BoxGeometry(spec.w, spec.h, BLOCK_DEPTH), materials[spec.kind]);
         if (spec.kind === 'ice') mesh.add(new LineSegments(new EdgesGeometry(mesh.geometry), edge));
         holder.add(mesh);
         return mesh;
       });
       goblinList = fort.goblins.map((g) => {
-        const goblin = createGoblin();
+        const goblin = createGoblin(g.kind);
         goblin.object.position.set(0, goblinY(fort, g), 0);
         holder.add(goblin.object);
         return goblin;
@@ -184,6 +257,12 @@ export function createFortView(scene: Scene): FortView {
           goblinList[e.index]?.pop();
         } else if (e.type === 'iceBreak') {
           view.shards(e.x, e.y);
+        } else if (e.type === 'blast') {
+          view.blast(e.x, e.y);
+        } else if (e.type === 'helmetOff') {
+          goblinList[e.index]?.helmetOff();
+        } else if (e.type === 'kingHit') {
+          goblinList[e.index]?.kingHit(e.hitsLeft);
         }
       }
       return events;
@@ -206,8 +285,101 @@ export function createFortView(scene: Scene): FortView {
       }
     },
 
+    blast(x, y) {
+      // A fireball that grows and fades.
+      const ballMaterial = new MeshBasicMaterial({
+        color: 0xffb02e,
+        transparent: true,
+        opacity: 0.9,
+      });
+      const fireball = new Mesh(new SphereGeometry(1, 16, 12), ballMaterial);
+      fireball.position.set(x, y, 0.5);
+      holder.add(fireball);
+      let t = 0;
+      effects.push({
+        step(delta) {
+          t += delta;
+          const f = Math.min(1, t / BLAST_SECONDS);
+          fireball.scale.setScalar(0.2 + f * (TNT_RADIUS * 0.6 - 0.2));
+          ballMaterial.opacity = 0.9 * (1 - f * f);
+          ballMaterial.color.setHex(f < 0.4 ? 0xffd84a : 0xff8a2a);
+          if (f >= 1) {
+            holder.remove(fireball);
+            fireball.geometry.dispose();
+            ballMaterial.dispose();
+            return true;
+          }
+          return false;
+        },
+      });
+      // Grey smoke puffs drifting out and up.
+      for (let i = 0; i < SMOKE_PUFFS; i++) {
+        const material = new MeshBasicMaterial({
+          color: i % 2 ? 0x8a8a8a : 0x5f5f5f,
+          transparent: true,
+          opacity: 0.8,
+        });
+        const puff = new Mesh(new SphereGeometry(0.28, 8, 6), material);
+        const a = (i / SMOKE_PUFFS) * Math.PI * 2;
+        puff.position.set(x, y, 0.3);
+        holder.add(puff);
+        let pt = 0;
+        effects.push({
+          step(delta) {
+            pt += delta;
+            const f = Math.min(1, pt / 0.8);
+            puff.position.x += Math.cos(a) * 2.2 * (1 - f) * delta;
+            puff.position.y += (Math.sin(a) * 1.6 + 1) * (1 - f) * delta;
+            puff.scale.setScalar(1 + f * 2);
+            material.opacity = 0.8 * (1 - f);
+            if (f >= 1) {
+              holder.remove(puff);
+              puff.geometry.dispose();
+              material.dispose();
+              return true;
+            }
+            return false;
+          },
+        });
+      }
+      // Wooden splinters thrown up and out.
+      for (let i = 0; i < SPLINTERS; i++) {
+        const material = new MeshStandardMaterial({
+          color: 0xb07a3c,
+          transparent: true,
+          opacity: 1,
+        });
+        const splinter = new Mesh(new BoxGeometry(0.3, 0.06, 0.06), material);
+        splinter.position.set(x, y, 0.2);
+        holder.add(splinter);
+        const a = (i / SPLINTERS) * Math.PI * 2;
+        const vx = Math.cos(a) * 4;
+        let vy = Math.sin(a) * 4 + 3;
+        let st = 0;
+        effects.push({
+          step(delta) {
+            st += delta;
+            vy -= 9 * delta;
+            splinter.position.x += vx * delta;
+            splinter.position.y += vy * delta;
+            splinter.rotation.z += 9 * delta;
+            material.opacity = Math.max(0, 1 - st / 1);
+            if (st >= 1) {
+              holder.remove(splinter);
+              splinter.geometry.dispose();
+              material.dispose();
+              return true;
+            }
+            return false;
+          },
+        });
+      }
+    },
+
     update(delta, elapsed) {
       age += delta;
+      for (let i = effects.length - 1; i >= 0; i--)
+        if (effects[i].step(delta)) effects.splice(i, 1);
       goblinList.forEach((g) => g.update(delta, elapsed));
       if (popIn && fortSpec) {
         // Everything grows into place from the ground up, with a small overshoot.
