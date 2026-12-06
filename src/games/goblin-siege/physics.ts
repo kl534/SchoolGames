@@ -74,6 +74,8 @@ export interface Physics {
   goblinsOut(): boolean[];
   /** Events since the last call, for sounds and effects. */
   takeEvents(): PhysicsEvent[];
+  /** Takes the rock out of the world (a new turn starts without the old one lying about). */
+  removeRock(): void;
   /** The rock touched a block or a goblin since launch. */
   readonly touchedFort: boolean;
 }
@@ -348,6 +350,10 @@ export function createPhysics(): Physics {
       const taken = events;
       events = [];
       return taken;
+    },
+    removeRock() {
+      if (rockBody) world.removeBody(rockBody);
+      rockBody = null;
     },
     get touchedFort() {
       return touched;

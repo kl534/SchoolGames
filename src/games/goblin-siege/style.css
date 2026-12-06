@@ -1,0 +1,319 @@
+.gs-hud {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  transform: translateX(-50%);
+  min-width: min(92vw, 420px);
+  max-width: calc(100vw - 24px);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  color: #fff;
+  pointer-events: none;
+}
+
+/* Leave room for the menu, sound and pause buttons on narrow screens. */
+@media (max-width: 640px) {
+  .gs-hud {
+    top: calc(max(12px, env(safe-area-inset-top)) + 60px);
+  }
+}
+
+.gs-problem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 22px;
+  border-radius: 20px;
+  max-width: 100%;
+  background: rgba(15, 18, 32, 0.8);
+  pointer-events: auto;
+}
+
+/* A long word prompt ("Antonym of MICROSCOPIC") wraps instead of running off a narrow screen. */
+.gs-problem-text {
+  min-width: 0;
+  font-size: clamp(30px, 8vmin, 60px);
+  font-weight: 800;
+  text-align: center;
+}
+
+.gs-hear {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  font-size: 24px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.gs-clock {
+  width: 100%;
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(15, 18, 32, 0.6);
+  overflow: hidden;
+}
+
+.gs-clock-fill {
+  height: 100%;
+  width: 100%;
+  background: #ffd43b;
+  transform-origin: left;
+}
+
+.gs-clock.urgent .gs-clock-fill {
+  background: #ff6b6b;
+}
+
+/* The rock dots on the left, the goblin and score chips on the right. */
+.gs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.gs-rocks {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 16px;
+  background: rgba(15, 18, 32, 0.6);
+}
+
+.gs-rock {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.gs-rock.current {
+  background: transparent;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.gs-rock.goal {
+  background: #51cf66;
+}
+
+.gs-rock.miss {
+  background: #ff6b6b;
+}
+
+.gs-chips {
+  display: flex;
+  gap: 6px;
+}
+
+.gs-chip {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  background: rgba(15, 18, 32, 0.6);
+  font-size: 16px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.gs-hud[hidden],
+.gs-problem[hidden],
+.gs-clock[hidden],
+.gs-answers[hidden],
+.gs-answer[hidden],
+.gs-banner[hidden],
+.gs-banner-detail[hidden],
+.gs-hint[hidden] {
+  display: none;
+}
+
+/* The four answers: a 2 x 2 grid at the bottom, or one row on a landscape phone. */
+.gs-answers {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 10;
+  display: grid;
+  grid-template-columns: repeat(2, min(44vw, 220px));
+  justify-content: center;
+  gap: 12px;
+  pointer-events: none;
+}
+
+@media (max-height: 499px) {
+  .gs-answers {
+    grid-template-columns: repeat(4, min(22vw, 200px));
+  }
+}
+
+.gs-answer {
+  height: 64px;
+  min-width: 0;
+  padding: 0 12px;
+  border: 4px solid #fff;
+  border-radius: 18px;
+  background: rgba(28, 126, 214, 0.92);
+  color: #fff;
+  font:
+    800 32px system-ui,
+    sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  transition:
+    background 0.15s,
+    opacity 0.2s;
+}
+
+.gs-answer:active:not([aria-disabled='true']) {
+  scale: 0.95;
+}
+
+.gs-answer:focus-visible {
+  outline: 4px solid #ffd43b;
+  outline-offset: 2px;
+}
+
+.gs-answer[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.gs-answer.chosen {
+  opacity: 1;
+}
+
+.gs-answer.right {
+  /* Above the banner, which a long word's wide button can reach. */
+  position: relative;
+  z-index: 13;
+  opacity: 1;
+  background: #2f9e44;
+}
+
+.gs-answer.wrong {
+  opacity: 1;
+  background: #e03131;
+}
+
+.gs-banner {
+  position: fixed;
+  left: 50%;
+  top: 38%;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 32px;
+  border-radius: 24px;
+  background: rgba(15, 18, 32, 0.85);
+  color: #fff;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: gs-pop 0.35s ease-out;
+}
+
+.gs-banner-title {
+  font-size: clamp(36px, 10vmin, 80px);
+  font-weight: 900;
+}
+
+.gs-banner.good .gs-banner-title {
+  color: #8ce99a;
+}
+
+.gs-banner.warn .gs-banner-title {
+  color: #ffd43b;
+}
+
+.gs-banner-detail {
+  font-size: clamp(24px, 6vmin, 44px);
+  font-weight: 800;
+}
+
+@keyframes gs-pop {
+  from {
+    transform: translate(-50%, -50%) scale(0.6);
+    opacity: 0;
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+}
+
+/* "Pull back and let go!" under the catapult, with an arrow pointing down and left. */
+.gs-hint {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font:
+    800 18px system-ui,
+    sans-serif;
+  color: #fff;
+  text-shadow:
+    -1px -1px 0 #1b1f33,
+    1px -1px 0 #1b1f33,
+    -1px 1px 0 #1b1f33,
+    1px 1px 0 #1b1f33,
+    0 2px 6px rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.gs-hint-arrow {
+  font-size: 44px;
+  line-height: 1;
+  animation: gs-nudge 0.9s ease-in-out infinite;
+}
+
+@keyframes gs-nudge {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-10px, 10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gs-banner,
+  .gs-hint-arrow {
+    animation: none;
+  }
+}
