@@ -5,27 +5,35 @@ import {
   DirectionalLight,
   Group,
   HemisphereLight,
+  BufferAttribute,
+  BufferGeometry,
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
   PlaneGeometry,
+  Points,
+  PointsMaterial,
   SphereGeometry,
   type Scene,
 } from 'three';
 import { FORT_X } from './forts';
+import { WORLDS, type WorldTheme } from './worlds';
 
-export const SKY_COLOR = 0x9fd8ff;
-export const GRASS_COLOR = 0x6abf4b;
-const DIRT_COLOR = 0xb08a5a;
-const HILL_COLORS = [0x58b04a, 0x4ea143, 0x63b955];
 const CLOUDS = 5;
+const HILLS = 12;
+const SNOWFLAKES = 150;
+const SNOW_FALL = 1.1; // m/s
+const SNOW_BOX = { x0: -8, x1: 60, y1: 22, z0: -14, z1: 9 };
 
 export interface Scenery {
   update(delta: number, elapsed: number): void;
+  /** Recolours the sky, grass, dirt and hills, and turns snow on or off. */
+  setWorld(theme: WorldTheme): void;
 }
 
 export function buildScenery(scene: Scene): Scenery {
-  scene.background = new Color(SKY_COLOR);
+  const first = WORLDS[0];
+  scene.background = new Color(first.sky);
 
   scene.add(new HemisphereLight(0xffffff, 0x88aa66, 1.4));
   const sun = new DirectionalLight(0xffffff, 1.6);
@@ -34,41 +42,65 @@ export function buildScenery(scene: Scene): Scenery {
 
   // A long grass plane (x -40..90, z -15..85) with a dirt strip under the fort. It runs well on
   // toward the camera, so the view never sees its front edge.
-  const grass = new Mesh(
-    new PlaneGeometry(130, 100),
-    new MeshLambertMaterial({ color: GRASS_COLOR }),
-  );
+  const grassMaterial = new MeshLambertMaterial({ color: first.ground });
+  const dirtMaterial = new MeshLambertMaterial({ color: first.dirt });
+  const grass = new Mesh(new PlaneGeometry(130, 100), grassMaterial);
   grass.rotation.x = -Math.PI / 2;
   grass.position.set(25, 0, 35);
   scene.add(grass);
-  const dirt = new Mesh(new PlaneGeometry(14, 5), new MeshLambertMaterial({ color: DIRT_COLOR }));
+  const dirt = new Mesh(new PlaneGeometry(14, 5), dirtMaterial);
   dirt.rotation.x = -Math.PI / 2;
   dirt.position.set(FORT_X, 0.01, 0);
   scene.add(dirt);
-  const pad = new Mesh(new PlaneGeometry(6, 4), new MeshLambertMaterial({ color: DIRT_COLOR }));
+  const pad = new Mesh(new PlaneGeometry(6, 4), dirtMaterial);
   pad.rotation.x = -Math.PI / 2;
   pad.position.set(-0.4, 0.01, 0);
   scene.add(pad);
   // Far grass, so the ground runs on to the hills.
-  const meadow = new Mesh(
-    new PlaneGeometry(260, 60),
-    new MeshLambertMaterial({ color: GRASS_COLOR }),
-  );
+  const meadow = new Mesh(new PlaneGeometry(260, 60), grassMaterial);
   meadow.rotation.x = -Math.PI / 2;
   meadow.position.set(25, -0.01, -45);
   scene.add(meadow);
 
   // Rolling hills behind (z -20..-40).
-  for (let i = 0; i < 12; i++) {
+  const hillMaterials = first.hills.map((color) => new MeshLambertMaterial({ color }));
+  const capMaterial = new MeshLambertMaterial({ color: 0xffffff });
+  const caps: Mesh[] = [];
+  for (let i = 0; i < HILLS; i++) {
     const r = 7 + ((i * 37) % 6);
-    const hill = new Mesh(
-      new SphereGeometry(r, 24, 12),
-      new MeshLambertMaterial({ color: HILL_COLORS[i % HILL_COLORS.length] }),
-    );
+    const hill = new Mesh(new SphereGeometry(r, 24, 12), hillMaterials[i % hillMaterials.length]);
     hill.scale.set(1.6, 0.55, 1);
     hill.position.set(-30 + i * 11, -r * 0.25, -20 - ((i * 13) % 21));
+    // A white cap on the top of the hill, shown in the snowy world.
+    const cap = new Mesh(
+      new SphereGeometry(r * 1.01, 24, 8, 0, Math.PI * 2, 0, Math.PI * 0.3),
+      capMaterial,
+    );
+    cap.visible = false;
+    hill.add(cap);
+    caps.push(cap);
     scene.add(hill);
   }
+
+  // Snowflakes: small white points that fall slowly and wrap around the view.
+  const flakeData = new Float32Array(SNOWFLAKES * 3);
+  const flakeDrift = new Float32Array(SNOWFLAKES);
+  for (let i = 0; i < SNOWFLAKES; i++) {
+    // A fixed spread (no random numbers), so a shot of the scene is the same every time.
+    flakeData[i * 3] = SNOW_BOX.x0 + ((i * 37) % 100) * 0.01 * (SNOW_BOX.x1 - SNOW_BOX.x0);
+    flakeData[i * 3 + 1] = ((i * 53) % 100) * 0.01 * SNOW_BOX.y1;
+    flakeData[i * 3 + 2] = SNOW_BOX.z0 + ((i * 71) % 100) * 0.01 * (SNOW_BOX.z1 - SNOW_BOX.z0);
+    flakeDrift[i] = 0.3 + ((i * 13) % 7) * 0.08;
+  }
+  const flakeGeometry = new BufferGeometry();
+  flakeGeometry.setAttribute('position', new BufferAttribute(flakeData, 3));
+  const snowfall = new Points(
+    flakeGeometry,
+    new PointsMaterial({ color: 0xffffff, size: 0.28, sizeAttenuation: true }),
+  );
+  snowfall.frustumCulled = false;
+  snowfall.visible = false;
+  scene.add(snowfall);
 
   // Five puffy clouds drifting slowly to the right, and round again.
   const clouds: { group: Group; speed: number }[] = [];
@@ -94,11 +126,28 @@ export function buildScenery(scene: Scene): Scenery {
   scene.add(sunDisc);
 
   return {
-    update(delta) {
+    update(delta, elapsed) {
       for (const c of clouds) {
         c.group.position.x += c.speed * delta;
         if (c.group.position.x > 100) c.group.position.x = -50;
       }
+      if (snowfall.visible) {
+        for (let i = 0; i < SNOWFLAKES; i++) {
+          let y = flakeData[i * 3 + 1] - SNOW_FALL * delta;
+          if (y < 0) y += SNOW_BOX.y1;
+          flakeData[i * 3 + 1] = y;
+          flakeData[i * 3] += Math.sin(elapsed * 0.7 + i) * flakeDrift[i] * delta;
+        }
+        flakeGeometry.attributes.position.needsUpdate = true;
+      }
+    },
+    setWorld(theme) {
+      (scene.background as Color).set(theme.sky);
+      grassMaterial.color.set(theme.ground);
+      dirtMaterial.color.set(theme.dirt);
+      theme.hills.forEach((color, i) => hillMaterials[i].color.set(color));
+      for (const cap of caps) cap.visible = theme.snow;
+      snowfall.visible = theme.snow;
     },
   };
 }
