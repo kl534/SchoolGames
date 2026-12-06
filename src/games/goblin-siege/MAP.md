@@ -1,43 +1,44 @@
 # Goblin Siege map
 
-A catapult game seen side-on in 3D: forts go in order in worlds of ten (Meadow, Snowy Peaks, ... five worlds planned, 16 forts built); answer right to fling a rock (drag back and down, let go) at a fort of wood, stone, ice and TNT blocks with goblins on top; the blocks fall with real physics (cannon-es) and a goblin is knocked out when it hits the ground or takes a hard knock (a helmeted goblin's first knock only clangs the helmet off; the Goblin King takes two). A run ends when a world fort (every 10th, guarded by the King) is cleared. A wrong answer gives no rock and the goblins jeer.
+A catapult game seen side-on in 3D: forts go in order in worlds of ten (Meadow, Snowy Peaks, ... five worlds planned, 20 forts built); answer right to fling a rock (drag back and down, let go) at a fort of wood, stone, ice and TNT blocks with goblins on top; the blocks fall with real physics (cannon-es) and a goblin is knocked out when it hits the ground or takes a hard knock (a helmeted goblin's first knock only clangs the helmet off; the Goblin King takes two; a balloon goblin floats on a string until the rock, a blast or a hard knock pops his balloon, then he falls). A run ends when a world fort (every 10th, guarded by the King) is cleared. A wrong answer gives no rock and the goblins jeer.
 
 ## Files
 
 - `main.ts`: the game loop, learning loop, phases, HUD, drag input, the camera, world banners and the scenery swap
 - `rules.ts`: pure aiming and rock path, calls, world start lines, banners, results line and fort order (`aimFromDrag`, `pathPoint`, `previewPath`, `callFor`, `CALL_LINES`, `worldStartSpeech`, `outcomeLine`, `nextFort`: loops from the last fort to 0)
-- `worlds.ts`: the five worlds as plain data (`WORLDS` themes, `worldOf`, `isWorldFort`, `isWorldStart`, `FORTS_PER_WORLD`)
-- `forts.ts`: the fort types and helpers and `FORTS = [...MEADOW_FORTS, ...SNOWY_FORTS]` (`goblinY`, `goblinSize`, `fortBounds`, `FORT_X`, block kinds incl. `tnt`, goblin kinds `plain|helmet|king`; a world's forts go in its own file, appended at the end of `FORTS`)
+- `worlds.ts`: the five worlds as plain data (`WORLDS` themes incl. the King's costume `kingCape`/`kingTrim`/`kingGear`, `worldOf`, `isWorldFort`, `isWorldStart`, `FORTS_PER_WORLD`)
+- `forts.ts`: the fort types and helpers and `FORTS = [...MEADOW_FORTS, ...SNOWY_FORTS]` (`goblinY`, `goblinSize`, `fortBounds`, `balloonTie`, `FORT_X`, block kinds incl. `tnt`, goblin kinds `plain|helmet|king|balloon`, a balloon goblin's `y`; a world's forts go in its own file, appended at the end of `FORTS`)
 - `fort-column.ts`: the `column` stacking helper the world files use (re-exported by `forts.ts`; a separate file so the world files do not import `forts.ts` back)
-- `forts-meadow.ts`, `forts-snowy.ts`: one world's ten forts each (`MEADOW_FORTS`, `SNOWY_FORTS`)
+- `forts-meadow.ts`, `forts-snowy.ts`: one world's ten forts each (`MEADOW_FORTS`, `SNOWY_FORTS`; Snowy Peaks is complete: forts 11 to 20, the Frost King's Citadel is the world fort)
 - `views.ts`: pure camera fitting (`fitView`, `lerpView`, `homeBox`, `fortBox`, the pads)
-- `physics.ts`: the rock, blocks and goblins as rigid bodies in the plane z = 0, knock-outs (one hard-knock rule: plain out, helmet off, King loses a hit), TNT blasts and chains, ice breaking and settling (`createPhysics`, `Physics`, `SETTLE_MAX`)
+- `physics.ts`: the rock, blocks and goblins as rigid bodies in the plane z = 0, knock-outs (one hard-knock rule: plain out, helmet off, King loses a hit), TNT blasts and chains, balloon goblins (lift, `DistanceConstraint` string, pop, soft landing), ice breaking and settling (`createPhysics`, `Physics`, `SETTLE_MAX`)
 - `scenery.ts`: sky, grass, hills, clouds, snow and lights; `setWorld` recolours it for a world (`buildScenery`)
 - `catapult.ts`: the wooden catapult and its arm (`createCatapult`)
 - `blocks.ts`: block (incl. the TNT crate), rock, ice-shard and blast meshes, kept in step with the physics (`createFortView`, `createRock`)
-- `goblins.ts`: the goblin figure (plain, helmeted, the King), its idle, jeer, helmet-off, King hit and pop (`createGoblin`)
-- `dev.ts`: dev query hooks (`devFort`, `devFling`, `devAim`, `devShot`, `devCleared`, `devKing`, `devWorld`, `devBlast`, `devJeer`)
+- `goblins.ts`: the goblin figure (plain, helmeted, balloon, the King in a world's costume), its idle, jeer, helmet-off, King hit, balloon pop and pop (`createGoblin(kind, theme)`)
+- `dev.ts`: dev query hooks (`devFort`, `devFling`, `devAim`, `devShot`, `devCleared`, `devKing`, `devWorld`, `devBlast`, `devBalloon`/`balloonAim`, `devJeer`)
 - `voice.ts`: every spoken line that is not a fact (`VOICE_LINES`, the call lines)
 
 ## Dev hooks
 
-- `?fort=<0-15>`: start on that fort (it overrides the saved ladder rung; later forts follow `nextFort`).
+- `?fort=<0-19>`: start on that fort (it overrides the saved ladder rung; later forts follow `nextFort`).
 - `?fling=1`: the first turn skips its question and opens on the fling (nothing recorded).
 - `?aim=<deg>,<power>`: in the fling, hold the catapult wound to that aim with its dotted arc (the drag is off).
 - `?shot=<deg>,<power>`: every fling fires by itself with that aim 0.5 s after it opens.
 - `?cleared=1`: the first fort starts with no goblins, so the first shot ends in the "Fort cleared!" sequence.
-- `?king=1`: start on the current world's world fort (index 9 for now) with only the King left (the world-cleared call and the results).
+- `?king=1`: start on the latest world fort that exists (index 19, or the world of `?fort=`) with only the King left (the world-cleared call and the results).
 - `?world=<1-5>`: show that world's scenery on whatever fort (for checking themes).
 - `?blast=1`: the first fling's rock is aimed by itself at the fort's first TNT crate (`blastAim`: solved flight, checked in the physics; nothing happens on a fort with no TNT).
+- `?balloon=1`: the first fling's rock is aimed by itself at the fort's first balloon (`balloonAim`: solved flight, checked in the physics; nothing happens on a fort with no balloon).
 - `?jeer=1`: after the intro the first turn plays the jeer and the reveal as if timed out.
 - Example: `npm run shots -- "goblin-siege?fling=1&shot=38,0.78" --start`
 
-Progress: `session.recordLadderRung(n)` after each fort (a new visit starts on that fort; clearing the last built fort loops to fort 1, clearing a world fort ends the run and the next visit opens on the next world). Stars come from accuracy (`createFactFeed`, `starsFor`); it is a stars game.
+Progress: `session.recordLadderRung(n)` after each fort (a new visit starts on that fort; clearing the last built fort (now fort 20, a world fort) ends the run first; with forts added later it loops to fort 1, clearing a world fort ends the run and the next visit opens on the next world). Stars come from accuracy (`createFactFeed`, `starsFor`); it is a stars game.
 
 ## Where changes go
 
 - Aim feel (angle range, power, pull length) or the calls: `rules.ts` (add any spoken line to `CALL_LINES`).
-- A fort: `forts.ts` (the tests check resting blocks, goblin support, no TNT under a goblin, size up to 12 x 12 m and that every goblin can be reached). A new world: its theme is already in `worlds.ts`; add its forts at the end of `FORTS` (10 per world, the 10th with the King) and its extras with its phase.
+- A fort: its world's file (`forts-meadow.ts`, `forts-snowy.ts`) (the tests check resting blocks, goblin support, balloon goblins 1.5 m over their tie point and clear of everything, no TNT under a goblin, size up to 12 x 12 m and that every goblin can be reached). A new world: its theme is already in `worlds.ts`; add a `forts-<world>.ts` with its ten forts (the 10th with the King) and append it to `FORTS`. Its extras (scenery, a new block or goblin kind) come with its phase.
 - TNT and knock numbers (`TNT_*`, `KNOCK_GAP`, `KING_HITS`): `physics.ts`.
 - Physics feel (masses, knock-out and ice thresholds, settling): `physics.ts`; slow cases are in `tests/goblin-siege-physics.test.ts`.
 - Camera framing: `views.ts`. Looks: `scenery.ts`, `catapult.ts`, `blocks.ts`, `goblins.ts`.
