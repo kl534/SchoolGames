@@ -144,8 +144,8 @@ describe('calls', () => {
       speech: 'Fort cleared! Here comes a new fort.',
     });
     expect(callFor({ ...base, knocked: 2, fortCleared: true })).toEqual({
-      banner: 'Fort cleared!',
-      speech: 'Fort cleared!',
+      banner: 'You beat the Goblin Castle!',
+      speech: 'You beat the Goblin Castle!',
     });
     expect(callFor({ ...base, knocked: 4 })).toEqual({
       banner: 'Goblin avalanche!',
@@ -192,27 +192,15 @@ describe('calls', () => {
   });
 
   it('words the results subtitle', () => {
-    expect(outcomeLine(1, 0)).toBe('You knocked out 1 goblin!');
-    expect(outcomeLine(7, 0)).toBe('You knocked out 7 goblins!');
-    expect(outcomeLine(5, 1)).toBe('You knocked out 5 goblins! You cleared 1 fort.');
-    expect(outcomeLine(12, 2)).toBe('You knocked out 12 goblins! You cleared 2 forts.');
-    expect(outcomeLine(0, 0)).toBe('No goblins this time. Keep flinging!');
+    expect(outcomeLine(1)).toBe('You cleared all 6 forts with 1 rock!');
+    expect(outcomeLine(23)).toBe('You cleared all 6 forts with 23 rocks!');
   });
 });
 
 describe('nextFort', () => {
-  it('starts on the Hut or the Watchtower', () => {
-    expect(nextFort(null, () => 0)).toBe(0);
-    expect(nextFort(null, () => 0.49)).toBe(0);
-    expect(nextFort(null, () => 0.5)).toBe(1);
-    expect(nextFort(null, () => 0.99)).toBe(1);
-    const seen = new Set(Array.from({ length: 200 }, () => nextFort(null)));
-    expect([...seen].sort()).toEqual([0, 1]);
-  });
-
-  it('goes up one fort at a time and loops from the last to the third', () => {
+  it('goes through the forts in order and ends after the Goblin Castle', () => {
     for (let i = 0; i < 5; i++) expect(nextFort(i)).toBe(i + 1);
-    expect(nextFort(5)).toBe(2);
+    expect(nextFort(5)).toBeNull();
   });
 });
 
@@ -390,9 +378,9 @@ describe('camera views', () => {
 });
 
 describe('manifest', () => {
-  it('is scored in points', () => {
+  it('is a stars game', () => {
     expect(manifest.id).toBe('goblin-siege');
     expect(manifest.title).toBe('Goblin Siege');
-    expect(manifest.scoring).toBe('score');
+    expect('scoring' in manifest).toBe(false);
   });
 });

@@ -78,43 +78,13 @@
   background: #ff6b6b;
 }
 
-/* The rock dots on the left, the goblin and score chips on the right. */
+/* The goblins left and the fort number, on the right. */
 .gs-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
   width: 100%;
-}
-
-.gs-rocks {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 16px;
-  background: rgba(15, 18, 32, 0.6);
-}
-
-.gs-rock {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.25);
-}
-
-.gs-rock.current {
-  background: transparent;
-  box-shadow: 0 0 0 2px #fff;
-}
-
-.gs-rock.goal {
-  background: #51cf66;
-}
-
-.gs-rock.miss {
-  background: #ff6b6b;
 }
 
 .gs-chips {
@@ -239,12 +209,14 @@
     sans-serif;
   text-align: center;
   transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
   pointer-events: none;
   animation: gs-pop 0.35s ease-out;
 }
 
 .gs-banner-title {
-  font-size: clamp(36px, 10vmin, 80px);
+  font-size: clamp(30px, 8vmin, 64px);
   font-weight: 900;
 }
 
@@ -257,7 +229,7 @@
 }
 
 .gs-banner-detail {
-  font-size: clamp(24px, 6vmin, 44px);
+  font-size: clamp(22px, 5vmin, 38px);
   font-weight: 800;
 }
 

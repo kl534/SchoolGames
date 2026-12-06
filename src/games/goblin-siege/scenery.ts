@@ -32,13 +32,14 @@ export function buildScenery(scene: Scene): Scenery {
   sun.position.set(-8, 20, 14);
   scene.add(sun);
 
-  // A long grass plane (x -40..90, 30 deep) with a dirt strip under the fort.
+  // A long grass plane (x -40..90, z -15..85) with a dirt strip under the fort. It runs well on
+  // toward the camera, so the view never sees its front edge.
   const grass = new Mesh(
-    new PlaneGeometry(130, 30),
+    new PlaneGeometry(130, 100),
     new MeshLambertMaterial({ color: GRASS_COLOR }),
   );
   grass.rotation.x = -Math.PI / 2;
-  grass.position.set(25, 0, 0);
+  grass.position.set(25, 0, 35);
   scene.add(grass);
   const dirt = new Mesh(new PlaneGeometry(14, 5), new MeshLambertMaterial({ color: DIRT_COLOR }));
   dirt.rotation.x = -Math.PI / 2;

@@ -65,12 +65,12 @@ export interface ShotOutcome {
 }
 
 export const CLEARED_NEW_SPEECH = 'Fort cleared! Here comes a new fort.';
-export const CLEARED_SPEECH = 'Fort cleared!';
+export const BEAT_SPEECH = 'You beat the Goblin Castle!';
 
 /** What the banner says and the voice calls after a shot settles. */
 export function callFor(o: ShotOutcome): { banner: string; speech: string } {
   if (o.fortCleared && o.moreToCome) return { banner: 'Fort cleared!', speech: CLEARED_NEW_SPEECH };
-  if (o.fortCleared) return { banner: 'Fort cleared!', speech: CLEARED_SPEECH };
+  if (o.fortCleared) return { banner: BEAT_SPEECH, speech: BEAT_SPEECH };
   if (o.knocked >= 4) return { banner: 'Goblin avalanche!', speech: 'Goblin avalanche!' };
   if (o.knocked === 3) return { banner: 'Three goblins!', speech: 'Three goblins!' };
   if (o.knocked === 2) return { banner: 'Two goblins!', speech: 'Two goblins!' };
@@ -82,7 +82,7 @@ export function callFor(o: ShotOutcome): { banner: string; speech: string } {
 /** Every speech `callFor` can return. */
 export const CALL_LINES: string[] = [
   CLEARED_NEW_SPEECH,
-  CLEARED_SPEECH,
+  BEAT_SPEECH,
   'Goblin avalanche!',
   'Three goblins!',
   'Two goblins!',
@@ -91,15 +91,14 @@ export const CALL_LINES: string[] = [
   'Missed!',
 ];
 
-/** The results subtitle (shown, not spoken). */
-export function outcomeLine(goblins: number, forts: number): string {
-  if (goblins <= 0) return 'No goblins this time. Keep flinging!';
-  const base = `You knocked out ${goblins} ${goblins === 1 ? 'goblin' : 'goblins'}!`;
-  return forts > 0 ? `${base} You cleared ${forts} ${forts === 1 ? 'fort' : 'forts'}.` : base;
+/** The results subtitle (shown, not spoken): every fort cleared, and how many rocks it took. */
+export function outcomeLine(rocks: number): string {
+  return `You cleared all ${FORT_COUNT} forts with ${rocks} ${rocks === 1 ? 'rock' : 'rocks'}!`;
 }
 
-/** The fort after `current`: the first is Hut or Watchtower, and after the last it loops to 2. */
-export function nextFort(current: number | null, random: () => number = Math.random): number {
-  if (current === null) return random() < 0.5 ? 0 : 1;
-  return current >= 5 ? 2 : current + 1;
+export const FORT_COUNT = 6;
+
+/** The fort after `current` (they go in order), or null once the last one is cleared. */
+export function nextFort(current: number): number | null {
+  return current + 1 < FORT_COUNT ? current + 1 : null;
 }

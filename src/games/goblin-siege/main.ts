@@ -4,10 +4,11 @@ import { fillAnswers, lockAnswers, pressAnswers } from '../../shared/answers';
 import { sfx, speak, stopSpeaking, unlockAudio } from '../../shared/audio';
 import { createPointerInput } from '../../shared/input';
 import { useOwnHearButton } from '../../shared/listen';
+import { createFactFeed, type FactFeed } from '../../shared/feed';
 import { hideFactMap, showFactMap } from '../../shared/maps';
 import { showPreview } from '../../shared/preview';
 import { showResults } from '../../shared/results';
-import { createRound, scoreSpeech, starsFor, type Round } from '../../shared/round';
+import { scoreSpeech, starsFor } from '../../shared/round';
 import { createScene } from '../../shared/scene';
 import { startGameSession, type GameSession } from '../../shared/session';
 import { createTapFlow } from '../../shared/tapflow';
@@ -16,13 +17,14 @@ import { answerOptions, promptSpeech, type Fact } from '../../shared/topics';
 import { createBackButton, createMuteButton, createPauseOverlay, menuUrl } from '../../shared/ui';
 import { createFortView, createRock } from './blocks';
 import { createCatapult } from './catapult';
-import { devAim, devCleared, devFling, devFort, devJeer, devShot } from './dev';
+import { devAim, devCastle, devCleared, devFling, devFort, devJeer, devShot } from './dev';
 import { FORT_X, FORTS, type Fort } from './forts';
 import { createPhysics, SETTLE_MAX } from './physics';
 import {
   aimFromDrag,
   callFor,
   LAUNCH_POINT,
+  FORT_COUNT,
   nextFort,
   outcomeLine,
   PREVIEW_DOTS,
@@ -124,11 +126,9 @@ function run(session: GameSession): void {
   const clockBar = el('div', 'gs-clock', hud);
   const clockFill = el('div', 'gs-clock-fill', clockBar);
   const row = el('div', 'gs-row', hud);
-  const rocksBar = el('div', 'gs-rocks', row);
-  rocksBar.setAttribute('aria-hidden', 'true');
   const chips = el('div', 'gs-chips', row);
   const goblinChip = el('div', 'gs-chip', chips);
-  const scoreChip = el('div', 'gs-chip', chips);
+  const fortChip = el('div', 'gs-chip', chips);
   const answerBox = el('div', 'gs-answers', document.body);
   const answers = Array.from({ length: ANSWER_COUNT }, () => {
     const button = el('button', 'gs-answer', answerBox);
@@ -158,13 +158,11 @@ function run(session: GameSession): void {
 
   // ---------- State ----------
   let phase: Phase = 'preview';
-  let round: Round = createRound([]);
+  let feed: FactFeed = createFactFeed(() => session.chooseFacts());
   let fact: Fact | undefined;
   let options: string[] = [];
   let chosen = -1;
   let turn = 0;
-  let score = 0;
-  let fortsCleared = 0;
   let fortIndex = 0;
   let fort: Fort = FORTS[0];
   let clockLeft = 0;
@@ -175,6 +173,7 @@ function run(session: GameSession): void {
   let devFlingPending = devFling();
   let devJeerPending = devJeer();
   let devClearedPending = devCleared();
+  let devCastlePending = devCastle();
 
   // Fling state.
   let flingReady = false;
@@ -249,21 +248,9 @@ function run(session: GameSession): void {
     }
   };
 
-  const renderRocks = () => {
-    const items = Array.from({ length: round.length }, (_, i) => {
-      const dot = document.createElement('span');
-      const result = round.results[i];
-      dot.className = `gs-rock${result === true ? ' goal' : result === false ? ' miss' : ''}`;
-      if (i === round.played && phase !== 'done' && phase !== 'preview')
-        dot.classList.add('current');
-      return dot;
-    });
-    rocksBar.replaceChildren(...items);
-  };
-
   const renderChips = () => {
     goblinChip.textContent = `👺 ${alive} left`;
-    scoreChip.textContent = `⭐ ${score}`;
+    fortChip.textContent = `🏰 ${fortIndex + 1}/${FORT_COUNT}`;
   };
 
   const setClock = (fraction: number) => {
@@ -298,8 +285,14 @@ function run(session: GameSession): void {
     fortIndex = index;
     fort = FORTS[index];
     // `?cleared=1`: the very first fort has no goblins, so the first shot clears it.
-    const spec = devClearedPending ? { ...fort, goblins: [] } : fort;
+    // `?castle=1`: the Goblin Castle with one goblin left.
+    const spec = devClearedPending
+      ? { ...fort, goblins: [] }
+      : devCastlePending
+        ? { ...fort, goblins: fort.goblins.slice(0, 1) }
+        : fort;
     devClearedPending = false;
+    devCastlePending = false;
     physics.build(spec);
     fortView.build(spec, popIn);
     alive = spec.goblins.length;
@@ -311,10 +304,7 @@ function run(session: GameSession): void {
     tapFlow.disarm();
     timers.clear();
     turn++;
-    const facts = session.chooseFacts();
-    round = createRound(facts);
-    score = 0;
-    fortsCleared = 0;
+    feed = createFactFeed(() => session.chooseFacts());
     options = [];
     fact = undefined;
     phase = 'preview';
@@ -327,19 +317,22 @@ function run(session: GameSession): void {
     showArc(null);
     catapult.setWind(0);
     catapult.setGlow(false);
-    buildFort(devFort() ?? nextFort(null), false);
+    buildFort(
+      devCastlePending
+        ? FORT_COUNT - 1
+        : (devFort() ?? Math.min(session.ladderRung(), FORT_COUNT - 1)),
+      false,
+    );
     goTo(FORT_Q, 0);
-    renderRocks();
     showPreview({
       topic: session.topic,
-      facts,
+      facts: feed.peek(10),
       onDone: () => {
         phase = 'intro';
         const thisTurn = turn;
         // Hold on the fort for a moment, then pan home to the catapult.
         after(0.6, () => {
           if (turn !== thisTurn) return;
-          setPlayVisible(true);
           goTo(HOME_Q, 1.2);
           after(1.2, () => turn === thisTurn && startTurn());
         });
@@ -373,11 +366,7 @@ function run(session: GameSession): void {
       return;
     }
 
-    fact = round.current();
-    if (!fact) {
-      finishRound();
-      return;
-    }
+    fact = feed.take();
     const current = fact;
     options = answerOptions(session.topic, current, ANSWER_COUNT);
     chosen = -1;
@@ -386,7 +375,6 @@ function run(session: GameSession): void {
     showFactMap(current);
     setPlayVisible(true);
     phase = 'question';
-    renderRocks();
     renderChips();
     goTo(HOME_Q, 0.8);
     clockRunning = false;
@@ -426,8 +414,7 @@ function run(session: GameSession): void {
     const current = fact;
     hideFactMap();
     session.recordAnswer(current, true);
-    round.record(true);
-    renderRocks();
+    feed.recordHit(current);
     sfx.chime();
     showBanner('Correct!', '', 'good');
     answerBox.hidden = true;
@@ -450,8 +437,7 @@ function run(session: GameSession): void {
     lockAnswers(answers);
     hideFactMap();
     session.recordAnswer(current, false);
-    round.record(false);
-    renderRocks();
+    feed.recordMiss(current);
     sfx.miss();
     const correctIndex = options.indexOf(current.answer);
     answers[correctIndex]?.classList.add('right');
@@ -475,10 +461,6 @@ function run(session: GameSession): void {
 
   const afterReveal = () => {
     banner.hidden = true;
-    if (round.done) {
-      finishRound();
-      return;
-    }
     goTo(HOME_Q, 0.8);
     startTurn();
   };
@@ -492,6 +474,9 @@ function run(session: GameSession): void {
     launched = false;
     idleFor = 0;
     hint.hidden = true;
+    answerBox.hidden = true;
+    // Dev: a fling opened with no question can be dragged at once.
+    if (!fact) flingReady = true;
     goTo(HOME_A, 0.5);
     rockMesh.visible = true;
     catapult.setGlow(true);
@@ -546,14 +531,13 @@ function run(session: GameSession): void {
     const out = physics.goblinsOut();
     alive = out.filter((o) => !o).length;
     const knocked = aliveBefore - alive;
-    score += knocked;
     renderChips();
     const fortCleared = alive === 0;
     const call = callFor({
       knocked,
       touchedFort: physics.touchedFort,
       fortCleared,
-      moreToCome: !round.done,
+      moreToCome: nextFort(fortIndex) !== null,
     });
     const good = fortCleared || knocked > 0;
     showBanner(call.banner, '', good ? 'good' : 'warn');
@@ -561,19 +545,23 @@ function run(session: GameSession): void {
     const thisTurn = turn;
     if (fortCleared) {
       phase = 'clear';
+      const next = nextFort(fortIndex);
+      if (next === null) {
+        // The Goblin Castle is down: the run is won, and the next visit starts over at the Hut.
+        session.recordLadderRung(0);
+        sfx.bigCheer();
+        after(2.5, () => turn === thisTurn && finishRound());
+        return;
+      }
       sfx.cheer();
-      fortsCleared++;
+      session.recordLadderRung(next);
       after(1.8, () => {
         if (turn !== thisTurn) return;
-        if (round.done) {
-          finishRound();
-          return;
-        }
         // The next, bigger fort grows into place; hold on it, then pan home.
         banner.hidden = true;
         physics.removeRock();
         rockMesh.visible = false;
-        buildFort(nextFort(fortIndex), true);
+        buildFort(next, true);
         goTo(FORT_A, 0.4);
         after(1.2, () => {
           if (turn !== thisTurn) return;
@@ -585,10 +573,6 @@ function run(session: GameSession): void {
     }
     after(1.4, () => {
       if (turn !== thisTurn) return;
-      if (round.done) {
-        finishRound();
-        return;
-      }
       goTo(HOME_Q, 0.8);
       startTurn();
     });
@@ -601,24 +585,20 @@ function run(session: GameSession): void {
     clockRunning = false;
     setPlayVisible(false);
     rockMesh.visible = false;
-    const stars = starsFor(round.correct, round.length);
-    session.recordStars(stars);
-    const newHighScore = session.recordScore(score);
-    if (stars === 3 || newHighScore) sfx.cheer();
-    speak(scoreSpeech(round.correct, round.length));
+    const stars = starsFor(feed.correct, feed.answered);
+    const newBest = session.recordStars(stars);
+    if (stars === 3) sfx.cheer();
+    speak(scoreSpeech(feed.correct, feed.answered));
     showResults({
       topicId: session.topic.id,
       steps: session.takeStepReport(),
-      correct: round.correct,
-      total: round.length,
+      correct: feed.correct,
+      total: feed.answered,
       stars,
-      newBest: false,
-      missed: round.missed(),
+      newBest,
+      missed: feed.missed(),
       playerName: session.player?.name,
-      score,
-      highScore: session.highScore(),
-      newHighScore,
-      outcome: outcomeLine(score, fortsCleared),
+      outcome: outcomeLine(feed.correct),
       playAgainLabel: 'Play again 🪨',
       onPlayAgain: startRound,
     });

@@ -7,6 +7,7 @@
  * - `?shot=<deg>,<power>`: every fling fires by itself with that aim 0.5 s after it opens.
  * - `?cleared=1`: the first fort starts with every goblin out, so the first right answer's shot ends
  *   in the clear sequence.
+ * - `?castle=1`: start on the Goblin Castle with one goblin left (for the win and the results).
  * - `?jeer=1`: after the intro, the first turn plays the jeer and reveal as if timed out.
  */
 import { FORTS } from './forts';
@@ -46,4 +47,8 @@ export function devCleared(): boolean {
 
 export function devJeer(): boolean {
   return import.meta.env.DEV && params().get('jeer') === '1';
+}
+
+export function devCastle(): boolean {
+  return import.meta.env.DEV && params().get('castle') === '1';
 }

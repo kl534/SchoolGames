@@ -142,8 +142,8 @@ export function createCatapult(): Catapult {
       }
       if (glow) {
         glowTime += delta;
-        const pulse = 0.35 + 0.25 * Math.sin(glowTime * 6);
-        frameMaterials.forEach((m) => m.emissive.setRGB(pulse, pulse * 0.8, 0.05));
+        const pulse = 0.14 + 0.1 * Math.sin(glowTime * 6);
+        frameMaterials.forEach((m) => m.emissive.setRGB(pulse, pulse * 0.7, 0));
       }
     },
     bucket() {
