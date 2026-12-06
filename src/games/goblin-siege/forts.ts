@@ -1,5 +1,6 @@
 /** The goblin forts (pure data): blocks of wood, stone and ice, with goblins standing on top. */
 import { MEADOW_FORTS } from './forts-meadow';
+import { DESERT_FORTS } from './forts-desert';
 import { SNOWY_FORTS } from './forts-snowy';
 
 export type BlockKind = 'wood' | 'stone' | 'ice' | 'tnt' | 'jelly';
@@ -45,7 +46,7 @@ export function goblinSize(g: GoblinSpec): { w: number; h: number } {
 export { column } from './fort-column';
 
 /** Every fort in order; a world's forts are in its own file. */
-export const FORTS: Fort[] = [...MEADOW_FORTS, ...SNOWY_FORTS];
+export const FORTS: Fort[] = [...MEADOW_FORTS, ...SNOWY_FORTS, ...DESERT_FORTS];
 
 /**
  * The tie point of a balloon goblin: the top of the highest block under its x (or the ground),
