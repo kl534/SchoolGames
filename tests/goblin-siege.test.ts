@@ -26,8 +26,10 @@ import {
   PREVIEW_DOTS,
   previewPath,
   pullFull,
+  worldStartSpeech,
   type ShotOutcome,
 } from '../src/games/goblin-siege/rules';
+import { isWorldFort, isWorldStart, WORLDS, worldOf } from '../src/games/goblin-siege/worlds';
 import {
   ACTION_PAD,
   CAMERA_FOV,
@@ -135,18 +137,23 @@ describe('calls', () => {
     knocked: 0,
     touchedFort: false,
     fortCleared: false,
-    moreToCome: false,
+    worldFort: false,
+    worldName: 'Meadow',
   };
 
   it('answers every row of the table in order', () => {
-    expect(callFor({ ...base, knocked: 2, fortCleared: true, moreToCome: true })).toEqual({
+    expect(callFor({ ...base, knocked: 2, fortCleared: true })).toEqual({
       banner: 'Fort cleared!',
       speech: 'Fort cleared! Here comes a new fort.',
     });
-    expect(callFor({ ...base, knocked: 2, fortCleared: true })).toEqual({
-      banner: 'You beat the Goblin Castle!',
-      speech: 'You beat the Goblin Castle!',
-    });
+    for (const w of WORLDS) {
+      expect(
+        callFor({ ...base, knocked: 1, fortCleared: true, worldFort: true, worldName: w.name }),
+      ).toEqual({
+        banner: `${w.name} cleared!`,
+        speech: `You beat the Goblin King! ${w.name} cleared!`,
+      });
+    }
     expect(callFor({ ...base, knocked: 4 })).toEqual({
       banner: 'Goblin avalanche!',
       speech: 'Goblin avalanche!',
@@ -171,36 +178,75 @@ describe('calls', () => {
     expect(callFor(base)).toEqual({ banner: 'Missed!', speech: 'Missed!' });
   });
 
-  it('lists every speech callFor can return, and nothing else', () => {
+  it('lists every speech callFor and worldStartSpeech can return, and nothing else', () => {
     const seen = new Set<string>();
     const flags = [false, true];
     for (let knocked = 0; knocked <= 6; knocked++) {
       for (const touchedFort of flags) {
         for (const fortCleared of flags) {
-          for (const moreToCome of flags) {
-            seen.add(callFor({ knocked, touchedFort, fortCleared, moreToCome }).speech);
+          for (const worldFort of flags) {
+            for (const w of WORLDS) {
+              seen.add(
+                callFor({ knocked, touchedFort, fortCleared, worldFort, worldName: w.name }).speech,
+              );
+            }
           }
         }
       }
     }
+    WORLDS.forEach((_, i) => seen.add(worldStartSpeech(i)));
     expect([...seen].sort()).toEqual([...CALL_LINES].sort());
     expect(new Set(CALL_LINES).size).toBe(CALL_LINES.length);
+    expect(CALL_LINES.some((l) => l.includes('Goblin Castle'))).toBe(false);
   });
 
   it('records exactly the call lines as the game voice', () => {
     expect(VOICE_LINES).toEqual(CALL_LINES);
   });
 
-  it('words the results subtitle', () => {
-    expect(outcomeLine(1)).toBe('You cleared all 6 forts with 1 rock!');
-    expect(outcomeLine(23)).toBe('You cleared all 6 forts with 23 rocks!');
+  it('words the results subtitle and the world start', () => {
+    expect(outcomeLine('Meadow', 1)).toBe('You cleared the Meadow with 1 rock!');
+    expect(outcomeLine('Meadow', 23)).toBe('You cleared the Meadow with 23 rocks!');
+    expect(outcomeLine('Snowy Peaks', 2)).toBe('You cleared the Snowy Peaks with 2 rocks!');
+    expect(worldStartSpeech(0)).toBe('World 1: Meadow!');
+    expect(worldStartSpeech(4)).toBe('World 5: Volcano!');
+  });
+});
+
+describe('worlds', () => {
+  it('has the five names in order', () => {
+    expect(WORLDS.map((w) => w.name)).toEqual([
+      'Meadow',
+      'Snowy Peaks',
+      'Desert Dunes',
+      'Spooky Swamp',
+      'Volcano',
+    ]);
+    expect(WORLDS.filter((w) => w.snow).map((w) => w.name)).toEqual(['Snowy Peaks']);
+  });
+
+  it('groups forts in tens', () => {
+    expect([0, 9, 10, 15, 49].map(worldOf)).toEqual([0, 0, 1, 1, 4]);
+    expect([0, 9, 10, 15, 49].map(isWorldFort)).toEqual([false, true, false, false, true]);
+    expect([0, 9, 10, 15, 49].map(isWorldStart)).toEqual([true, false, true, false, false]);
   });
 });
 
 describe('nextFort', () => {
-  it('goes through the forts in order and ends after the Goblin Castle', () => {
-    for (let i = 0; i < 5; i++) expect(nextFort(i)).toBe(i + 1);
-    expect(nextFort(5)).toBeNull();
+  it('goes in order and the last built fort loops to the first', () => {
+    expect(nextFort(0, 16)).toBe(1);
+    expect(nextFort(9, 16)).toBe(10);
+    expect(nextFort(15, 16)).toBe(0);
+  });
+
+  it('stays in range for any count', () => {
+    for (let count = 1; count <= 50; count++) {
+      for (let i = 0; i < count; i++) {
+        const next = nextFort(i, count);
+        expect(next).toBeGreaterThanOrEqual(0);
+        expect(next).toBeLessThan(count);
+      }
+    }
   });
 });
 

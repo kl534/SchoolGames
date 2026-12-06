@@ -1,6 +1,6 @@
-/** The six goblin forts (pure data): blocks of wood, stone and ice, with goblins standing on top. */
+/** The goblin forts (pure data): blocks of wood, stone and ice, with goblins standing on top. */
 
-export type BlockKind = 'wood' | 'stone' | 'ice';
+export type BlockKind = 'wood' | 'stone' | 'ice' | 'tnt';
 /** An axis-aligned box: centre in fort-local metres (x = 0 is the fort's middle, y = 0 the ground). */
 export interface BlockSpec {
   kind: BlockKind;
@@ -9,9 +9,12 @@ export interface BlockSpec {
   w: number;
   h: number;
 }
+export type GoblinKind = 'plain' | 'helmet' | 'king';
 /** A goblin stands on the highest block top under its x. */
 export interface GoblinSpec {
   x: number;
+  /** Absent means 'plain'. */
+  kind?: GoblinKind;
 }
 export interface Fort {
   name: string;
@@ -23,6 +26,15 @@ export const FORT_X = 26; // world x of fort-local x = 0
 export const BLOCK_DEPTH = 1; // z thickness of every block
 export const GOBLIN_W = 0.7;
 export const GOBLIN_H = 0.9;
+export const KING_W = 1.1;
+export const KING_H = 1.4;
+export const MAX_FORT_W = 12;
+export const MAX_FORT_H = 12;
+
+/** A goblin's box: the King is bigger. */
+export function goblinSize(g: GoblinSpec): { w: number; h: number } {
+  return g.kind === 'king' ? { w: KING_W, h: KING_H } : { w: GOBLIN_W, h: GOBLIN_H };
+}
 
 /** Blocks of one width stacked up from `base`: each entry is a kind and a height. */
 function column(x: number, w: number, parts: [BlockKind, number][], base = 0): BlockSpec[] {
@@ -178,7 +190,7 @@ export function goblinY(fort: Fort, g: GoblinSpec): number {
   for (const b of fort.blocks) {
     if (Math.abs(g.x - b.x) < b.w / 2) top = Math.max(top, b.y + b.h / 2);
   }
-  return top + GOBLIN_H / 2;
+  return top + goblinSize(g).h / 2;
 }
 
 /** The fort's extent in fort-local metres, goblins included. */
@@ -192,9 +204,10 @@ export function fortBounds(fort: Fort): { minX: number; maxX: number; maxY: numb
     maxY = Math.max(maxY, b.y + b.h / 2);
   }
   for (const g of fort.goblins) {
-    minX = Math.min(minX, g.x - GOBLIN_W / 2);
-    maxX = Math.max(maxX, g.x + GOBLIN_W / 2);
-    maxY = Math.max(maxY, goblinY(fort, g) + GOBLIN_H / 2);
+    const size = goblinSize(g);
+    minX = Math.min(minX, g.x - size.w / 2);
+    maxX = Math.max(maxX, g.x + size.w / 2);
+    maxY = Math.max(maxY, goblinY(fort, g) + size.h / 2);
   }
   return { minX, maxX, maxY };
 }
