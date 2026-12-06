@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   BLOCK_DEPTH,
@@ -5,7 +6,12 @@ import {
   FORTS,
   GOBLIN_H,
   GOBLIN_W,
+  KING_H,
+  KING_W,
+  MAX_FORT_H,
+  MAX_FORT_W,
   fortBounds,
+  goblinSize,
   goblinY,
   type BlockSpec,
 } from '../src/games/goblin-siege/forts';
@@ -257,15 +263,94 @@ const ys = (b: BlockSpec): [number, number] => [b.y - b.h / 2, b.y + b.h / 2];
 const EPS = 1e-6;
 
 describe('forts', () => {
-  it('are the six agreed ones', () => {
-    expect(FORTS.map((f) => [f.name, f.goblins.length])).toEqual([
-      ['Hut', 2],
-      ['Watchtower', 2],
-      ['Twin Towers', 3],
-      ['Ice Palace', 4],
-      ['Stone Keep', 4],
-      ['Goblin Castle', 5],
+  it('are the sixteen agreed ones, the old six first', () => {
+    expect(FORTS).toHaveLength(16);
+    expect(FORTS.map((f) => f.name)).toEqual([
+      'Hut',
+      'Watchtower',
+      'Twin Towers',
+      'Ice Palace',
+      'Stone Keep',
+      'Goblin Castle',
+      'Windmill',
+      'Barracks',
+      'Bridge Fort',
+      "Goblin King's Hall",
+      'Snow Hut',
+      'Icicle Towers',
+      'Frozen Wall',
+      'Igloo Stack',
+      'Avalanche Ridge',
+      'Glacier Keep',
     ]);
+    expect(FORTS.slice(0, 6).map((f) => f.goblins.length)).toEqual([2, 2, 3, 4, 4, 5]);
+    // Progress depends on their order and shape: a checksum of their data from before the worlds.
+    expect(
+      createHash('sha256')
+        .update(JSON.stringify(FORTS.slice(0, 6)))
+        .digest('hex'),
+    ).toBe('18d8747dab4a01381dfbdab941365513ae2edd7462e2c0e398f0c25db6fcc956');
+    // The old six never use the new kinds.
+    for (const f of FORTS.slice(0, 6)) {
+      expect(f.blocks.some((b) => b.kind === 'tnt')).toBe(false);
+      expect(f.goblins.every((g) => g.kind === undefined)).toBe(true);
+    }
+  });
+
+  it('has the new forts as agreed: goblins by kind, TNT, the King and the height', () => {
+    // [index, plain, helmet, king, tnt, min height, max height]
+    const table: [number, number, number, number, number, number, number][] = [
+      [6, 4, 0, 0, 1, 7, 8],
+      [7, 2, 2, 0, 0, 6, 8],
+      [8, 4, 1, 0, 1, 7, 9],
+      [9, 2, 1, 1, 2, 10, 12],
+      [10, 3, 0, 0, 0, 5, 6],
+      [11, 4, 0, 0, 1, 8, 9],
+      [12, 3, 2, 0, 0, 6, 8],
+      [13, 4, 0, 0, 1, 6, 8],
+      [14, 3, 2, 0, 2, 8, 10],
+      [15, 4, 2, 0, 1, 10, 11],
+    ];
+    for (const [i, plain, helmet, king, tnt, low, high] of table) {
+      const f = FORTS[i];
+      const count = (kind: string) => f.goblins.filter((g) => (g.kind ?? 'plain') === kind).length;
+      expect([count('plain'), count('helmet'), count('king')], f.name).toEqual([
+        plain,
+        helmet,
+        king,
+      ]);
+      expect(f.blocks.filter((b) => b.kind === 'tnt').length, f.name).toBe(tnt);
+      const h = fortBounds(f).maxY;
+      expect(h, f.name).toBeGreaterThanOrEqual(low);
+      expect(h, f.name).toBeLessThanOrEqual(high);
+    }
+    // The King is only on the world fort.
+    FORTS.forEach((f, i) => {
+      expect(
+        f.goblins.some((g) => g.kind === 'king'),
+        f.name,
+      ).toBe(isWorldFort(i));
+    });
+    // A few kinds that the doc names.
+    const area = (fort: (typeof FORTS)[number], kind: string) =>
+      fort.blocks.filter((b) => b.kind === kind).reduce((n, b) => n + b.w * b.h, 0);
+    expect(area(FORTS[9], 'stone')).toBeGreaterThan(0);
+    expect(area(FORTS[10], 'ice')).toBeGreaterThan(area(FORTS[10], 'wood') * 2);
+    expect(area(FORTS[12], 'stone')).toBeGreaterThan(8 * 3 - 1);
+    for (const kind of ['wood', 'stone', 'ice', 'tnt']) {
+      expect(area(FORTS[15], kind), kind).toBeGreaterThan(0);
+    }
+  });
+
+  it('sizes goblins by kind', () => {
+    expect([KING_W, KING_H, MAX_FORT_W, MAX_FORT_H]).toEqual([1.1, 1.4, 12, 12]);
+    expect(goblinSize({ x: 0 })).toEqual({ w: GOBLIN_W, h: GOBLIN_H });
+    expect(goblinSize({ x: 0, kind: 'helmet' })).toEqual({ w: GOBLIN_W, h: GOBLIN_H });
+    expect(goblinSize({ x: 0, kind: 'king' })).toEqual({ w: KING_W, h: KING_H });
+    const fort = FORTS[9];
+    const king = fort.goblins.find((g) => g.kind === 'king')!;
+    const top = goblinY(fort, king) - KING_H / 2;
+    expect(fortBounds(fort).maxY).toBeCloseTo(top + KING_H, 9);
   });
 
   it('has the Hut exactly as agreed', () => {
@@ -311,42 +396,42 @@ describe('forts', () => {
 
     it('stands every goblin fully on a block top at least 1.5 m up, 0.9 m apart', () => {
       for (const g of fort.goblins) {
-        const y = goblinY(fort, g) - GOBLIN_H / 2;
+        const size = goblinSize(g);
+        const y = goblinY(fort, g) - size.h / 2;
         expect(y).toBeGreaterThanOrEqual(1.5 - EPS);
         const support = fort.blocks.filter(
           (b) =>
-            Math.abs(b.y + b.h / 2 - y) < EPS &&
-            Math.abs(g.x - b.x) <= b.w / 2 - GOBLIN_W / 2 + EPS,
+            Math.abs(b.y + b.h / 2 - y) < EPS && Math.abs(g.x - b.x) <= b.w / 2 - size.w / 2 + EPS,
         );
         expect(support.length, `goblin at ${g.x}`).toBeGreaterThan(0);
+        // A TNT crate never holds a goblin up.
+        expect(
+          support.every((b) => b.kind === 'tnt'),
+          `goblin at ${g.x} on TNT`,
+        ).toBe(false);
         // Nothing sits inside the goblin.
         for (const b of fort.blocks) {
           const inside =
-            overlap([g.x - GOBLIN_W / 2, g.x + GOBLIN_W / 2], xs(b)) > EPS &&
-            overlap([y, y + GOBLIN_H], ys(b)) > EPS;
+            overlap([g.x - size.w / 2, g.x + size.w / 2], xs(b)) > EPS &&
+            overlap([y, y + size.h], ys(b)) > EPS;
           expect(inside).toBe(false);
         }
       }
       fort.goblins.forEach((a, n) => {
         fort.goblins.slice(n + 1).forEach((b) => {
-          expect(Math.abs(a.x - b.x)).toBeGreaterThanOrEqual(0.9 - EPS);
+          const gap = Math.max(0.9, (goblinSize(a).w + goblinSize(b).w) / 2 + 0.2);
+          expect(Math.abs(a.x - b.x)).toBeGreaterThanOrEqual(gap - EPS);
         });
       });
     });
 
-    it('is at most 9 m wide and 9 m tall and uses two kinds of block', () => {
+    it('is at most 12 m wide and 12 m tall, uses two kinds of block and has 1 x 1 TNT', () => {
       const b = fortBounds(fort);
-      expect(b.maxX - b.minX).toBeLessThanOrEqual(9);
-      expect(b.maxY).toBeLessThanOrEqual(9);
+      expect(b.maxX - b.minX).toBeLessThanOrEqual(MAX_FORT_W);
+      expect(b.maxY).toBeLessThanOrEqual(MAX_FORT_H);
       expect(new Set(fort.blocks.map((k) => k.kind)).size).toBeGreaterThanOrEqual(2);
+      for (const k of fort.blocks) if (k.kind === 'tnt') expect([k.w, k.h]).toEqual([1, 1]);
     });
-  });
-
-  it('get taller, and Goblin Castle is the tallest', () => {
-    const heights = FORTS.map((f) => fortBounds(f).maxY);
-    heights.slice(1).forEach((h, i) => expect(h).toBeGreaterThanOrEqual(heights[i] - 0.3));
-    expect(Math.max(...heights)).toBe(heights[5]);
-    expect(heights[5]).toBeGreaterThan(heights[0] + 3);
   });
 
   it('lean on ice in the Ice Palace and on stone in the Stone Keep', () => {

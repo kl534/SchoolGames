@@ -58,13 +58,19 @@ describe('forts at rest', () => {
   );
 });
 
-/** Fires one shot into a fort and returns which goblins ended up out. */
+/** What one shot did to each goblin: knocked out, helmet off or a King hit taken. */
 function shoot(fort: Fort, aim: Aim): boolean[] {
   const physics = createPhysics();
   physics.build(fort);
   physics.launch(aim);
   runToSettled(physics);
-  return physics.goblinsOut();
+  const out = physics.goblinsOut();
+  return fort.goblins.map((g, i) => {
+    if (out[i]) return true;
+    if (g.kind === 'helmet') return !physics.helmetOn(i);
+    if (g.kind === 'king') return physics.kingHits(i) < KING_HITS;
+    return false;
+  });
 }
 
 describe('reachability', () => {
@@ -78,7 +84,7 @@ describe('reachability', () => {
   const tries = runs(grid.length, 80);
 
   it.each(FORTS.map((f, i) => [i, f.name] as const))(
-    'every goblin of fort %i (%s) can be knocked out',
+    'every goblin of fort %i (%s) can be knocked out, or lose its helmet, or take a King hit',
     { timeout: 600_000 },
     (i) => {
       const fort = FORTS[i];
