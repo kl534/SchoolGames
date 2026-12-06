@@ -2,6 +2,8 @@
 import {
   CircleGeometry,
   Color,
+  ConeGeometry,
+  CylinderGeometry,
   DirectionalLight,
   Group,
   HemisphereLight,
@@ -21,13 +23,15 @@ import { WORLDS, type WorldTheme } from './worlds';
 
 const CLOUDS = 5;
 const HILLS = 12;
+const HILL_SCALE: [number, number, number] = [1.6, 0.55, 1];
+const DUNE_SCALE: [number, number, number] = [2.4, 0.32, 1]; // wider and lower
 const SNOWFLAKES = 150;
 const SNOW_FALL = 1.1; // m/s
 const SNOW_BOX = { x0: -8, x1: 60, y1: 22, z0: -14, z1: 9 };
 
 export interface Scenery {
   update(delta: number, elapsed: number): void;
-  /** Recolours the sky, grass, dirt and hills, and turns snow on or off. */
+  /** Recolours the sky, grass, dirt and hills, and shows the world's extras (snow, desert). */
   setWorld(theme: WorldTheme): void;
 }
 
@@ -66,10 +70,12 @@ export function buildScenery(scene: Scene): Scenery {
   const hillMaterials = first.hills.map((color) => new MeshLambertMaterial({ color }));
   const capMaterial = new MeshLambertMaterial({ color: 0xffffff });
   const caps: Mesh[] = [];
+  const hillList: Mesh[] = [];
   for (let i = 0; i < HILLS; i++) {
     const r = 7 + ((i * 37) % 6);
     const hill = new Mesh(new SphereGeometry(r, 24, 12), hillMaterials[i % hillMaterials.length]);
-    hill.scale.set(1.6, 0.55, 1);
+    hill.scale.set(...HILL_SCALE);
+    hillList.push(hill);
     hill.position.set(-30 + i * 11, -r * 0.25, -20 - ((i * 13) % 21));
     // A white cap on the top of the hill, shown in the snowy world.
     const cap = new Mesh(
@@ -102,6 +108,46 @@ export function buildScenery(scene: Scene): Scenery {
   snowfall.visible = false;
   scene.add(snowfall);
 
+  // Desert extras: six cartoon cacti behind the play line and a distant pyramid.
+  const desert = new Group();
+  const cactusMaterial = new MeshLambertMaterial({ color: 0x4fa04a });
+  const trunkGeometry = new CylinderGeometry(0.35, 0.4, 2.4, 12);
+  const armGeometry = new CylinderGeometry(0.22, 0.22, 0.9, 10);
+  const upGeometry = new CylinderGeometry(0.22, 0.22, 0.9, 10);
+  [
+    [4, -6, 1],
+    [12, -9, 1.3],
+    [37, -7, 1.1],
+    [44, -10, 1.5],
+    [51, -6, 0.9],
+    [32, -14, 1.4],
+  ].forEach(([x, z, s]) => {
+    const cactus = new Group();
+    const trunk = new Mesh(trunkGeometry, cactusMaterial);
+    trunk.position.y = 1.2;
+    cactus.add(trunk);
+    for (const side of [-1, 1]) {
+      const arm = new Mesh(armGeometry, cactusMaterial);
+      arm.rotation.z = Math.PI / 2;
+      arm.position.set(side * 0.55, 1.2 + side * 0.15, 0);
+      const up = new Mesh(upGeometry, cactusMaterial);
+      up.position.set(side * 0.95, 1.7 + side * 0.15, 0);
+      cactus.add(arm, up);
+    }
+    cactus.position.set(x, 0, z);
+    cactus.scale.setScalar(s);
+    desert.add(cactus);
+  });
+  const pyramid = new Mesh(
+    new ConeGeometry(9, 8, 4),
+    new MeshLambertMaterial({ color: 0xd9b36a, flatShading: true }),
+  );
+  pyramid.rotation.y = Math.PI / 4;
+  pyramid.position.set(32, 4, -35);
+  desert.add(pyramid);
+  desert.visible = false;
+  scene.add(desert);
+
   // Five puffy clouds drifting slowly to the right, and round again.
   const clouds: { group: Group; speed: number }[] = [];
   const puff = new SphereGeometry(1, 12, 8);
@@ -124,6 +170,7 @@ export function buildScenery(scene: Scene): Scenery {
   const sunDisc = new Mesh(new CircleGeometry(4, 24), new MeshBasicMaterial({ color: 0xfff3b0 }));
   sunDisc.position.set(-10, 28, -60);
   scene.add(sunDisc);
+  const sunMaterial = sunDisc.material as MeshBasicMaterial;
 
   return {
     update(delta, elapsed) {
@@ -146,8 +193,14 @@ export function buildScenery(scene: Scene): Scenery {
       grassMaterial.color.set(theme.ground);
       dirtMaterial.color.set(theme.dirt);
       theme.hills.forEach((color, i) => hillMaterials[i].color.set(color));
-      for (const cap of caps) cap.visible = theme.snow;
-      snowfall.visible = theme.snow;
+      const isDesert = theme.extras === 'desert';
+      for (const cap of caps) cap.visible = theme.extras === 'snow';
+      snowfall.visible = theme.extras === 'snow';
+      desert.visible = isDesert;
+      hillList.forEach((hill) => hill.scale.set(...(isDesert ? DUNE_SCALE : HILL_SCALE)));
+      // A big pale sun disc in the desert.
+      sunDisc.scale.setScalar(isDesert ? 2.2 : 1);
+      sunMaterial.color.set(isDesert ? 0xfff8dc : 0xfff3b0);
     },
   };
 }
