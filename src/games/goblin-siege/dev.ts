@@ -11,9 +11,10 @@
  *   world-cleared call and the results). Replaces `?castle=1`.
  * - `?world=<1-5>`: show that world's scenery on whatever fort (for checking the themes).
  * - `?blast=1`: the first fling's rock is aimed by itself at the first TNT crate of the fort.
+ * - `?balloon=1`: the first fling's rock is aimed by itself at the fort's first balloon.
  * - `?jeer=1`: after the intro, the first turn plays the jeer and reveal as if timed out.
  */
-import { FORT_X, FORTS, type Fort } from './forts';
+import { BALLOON_UP, FORT_X, FORTS, goblinY, type Fort } from './forts';
 import { createPhysics, FIXED_STEP, SETTLE_MAX } from './physics';
 import { GRAVITY, LAUNCH_POINT, MAX_SPEED, MIN_SPEED, type Aim } from './rules';
 import { FORTS_PER_WORLD, WORLDS, worldOf } from './worlds';
@@ -114,6 +115,36 @@ export function blastAim(fort: Fort): Aim | null {
       physics.step(FIXED_STEP);
       for (const e of physics.takeEvents()) if (e.type === 'blast' && e.index === index) return aim;
       if (physics.block(index) === null) break;
+    }
+  }
+  return null;
+}
+
+export function devBalloon(): boolean {
+  return import.meta.env.DEV && params().get('balloon') === '1';
+}
+
+/**
+ * An aim that pops the fort's first balloon: the flight is solved to pass through the balloon's
+ * centre at a few launch angles, and each is tried in the physics until it pops that balloon.
+ */
+export function balloonAim(fort: Fort): Aim | null {
+  const index = fort.goblins.findIndex((g) => g.kind === 'balloon');
+  if (index < 0) return null;
+  const goblin = fort.goblins[index];
+  const x = FORT_X + goblin.x;
+  const y = goblinY(fort, goblin) + BALLOON_UP;
+  for (const angle of [30, 20, 40, 25, 35, 45, 50, 55, 60, 65, 15, 70]) {
+    const aim = aimThrough(x, y, angle);
+    if (!aim) continue;
+    const physics = createPhysics();
+    physics.build(fort);
+    physics.launch(aim);
+    for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
+      physics.step(FIXED_STEP);
+      for (const e of physics.takeEvents()) {
+        if (e.type === 'balloonPop' && e.index === index) return aim;
+      }
     }
   }
   return null;

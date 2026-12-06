@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { runs } from './helpers/full';
-import { FORT_X, FORTS, type Fort, type GoblinSpec } from '../src/games/goblin-siege/forts';
+import { FULL, runs } from './helpers/full';
+import {
+  BALLOON_UP,
+  FORT_X,
+  FORTS,
+  type Fort,
+  type GoblinSpec,
+} from '../src/games/goblin-siege/forts';
 import {
   createPhysics,
   FIXED_STEP,
@@ -48,7 +54,11 @@ describe('forts at rest', () => {
       const physics = createPhysics();
       physics.build(fort);
       run(physics, 5);
+      expect(physics.takeEvents().filter((e) => e.type !== 'thud')).toEqual([]);
       expect(physics.goblinsOut().every((o) => !o)).toBe(true);
+      fort.goblins.forEach((g, n) => {
+        if (g.kind === 'balloon') expect(physics.balloonOn(n)).toBe(true);
+      });
       fort.blocks.forEach((spec, b) => {
         const pose = physics.block(b)!;
         expect(Math.abs(pose.x - (FORT_X + spec.x))).toBeLessThan(0.05);
@@ -58,7 +68,7 @@ describe('forts at rest', () => {
   );
 });
 
-/** What one shot did to each goblin: knocked out, helmet off or a King hit taken. */
+/** What one shot did to each goblin: knocked out, helmet off, a King hit taken or the balloon burst. */
 function shoot(fort: Fort, aim: Aim): boolean[] {
   const physics = createPhysics();
   physics.build(fort);
@@ -69,6 +79,7 @@ function shoot(fort: Fort, aim: Aim): boolean[] {
     if (out[i]) return true;
     if (g.kind === 'helmet') return !physics.helmetOn(i);
     if (g.kind === 'king') return physics.kingHits(i) < KING_HITS;
+    if (g.kind === 'balloon') return !physics.balloonOn(i);
     return false;
   });
 }
@@ -83,8 +94,18 @@ describe('reachability', () => {
   const stride = runs(1, 7);
   const tries = runs(grid.length, 80);
 
-  it.each(FORTS.map((f, i) => [i, f.name] as const))(
-    'every goblin of fort %i (%s) can be knocked out, or lose its helmet, or take a King hit',
+  // The forts of the newest phase; a quick run tests only those and a random four older ones.
+  const NEWEST_FROM = 16;
+  const older = FORTS.map((_, i) => i)
+    .slice(0, NEWEST_FROM)
+    .sort(() => Math.random() - 0.5)
+    .slice(0, 4);
+  const tested = FORTS.map((f, i) => [i, f.name] as const).filter(
+    ([i]) => FULL || i >= NEWEST_FROM || older.includes(i),
+  );
+
+  it.each(tested)(
+    'every goblin of fort %i (%s) can be knocked out, or lose its helmet or balloon, or take a King hit',
     { timeout: 600_000 },
     (i) => {
       const fort = FORTS[i];
@@ -342,5 +363,107 @@ describe('knocks', () => {
     });
     collect(physics, 1);
     expect(physics.goblinsOut()[0]).toBe(true);
+  });
+});
+
+describe('balloon goblins', () => {
+  const slab = { kind: 'stone' as const, x: 0, y: 0.75, w: 3, h: 1.5 };
+  /** One balloon goblin floating 3 m up over the ground at x = 0, and one over a slab at x = 6. */
+  const fort: Fort = {
+    name: 'Test',
+    blocks: [{ ...slab, x: 6 }],
+    goblins: [
+      { x: 0, kind: 'balloon', y: 3.5 },
+      { x: 6, kind: 'balloon', y: 4.0 },
+    ],
+  };
+  /** A rock that skims the top of the balloon (so it pops it but misses the goblin below). */
+  const shootAt = (index: number): Physics => {
+    const physics = createPhysics();
+    physics.build(fort);
+    run(physics, 0.5);
+    const g = fort.goblins[index];
+    const aim = [30, 40, 50, 60, 20]
+      .map((angle) => aimThrough(FORT_X + g.x, g.y! + BALLOON_UP + 0.55, angle))
+      .find((found) => found);
+    expect(aim).toBeTruthy();
+    physics.launch(aim!);
+    return physics;
+  };
+
+  it('floats in place for 5 s', { timeout: LONG }, () => {
+    const physics = createPhysics();
+    physics.build(fort);
+    expect(physics.balloonOn(0)).toBe(true);
+    run(physics, 5);
+    fort.goblins.forEach((g, i) => {
+      const pose = physics.goblin(i);
+      expect(Math.abs(pose.x - (FORT_X + g.x))).toBeLessThan(0.05);
+      expect(Math.abs(pose.y - g.y!)).toBeLessThan(0.05);
+      expect(physics.balloonOn(i)).toBe(true);
+    });
+    expect(physics.goblinsOut()).toEqual([false, false]);
+    expect(collect(physics, 0.5)).toEqual([]);
+  });
+
+  it('pops when the rock passes through it and the goblin falls', { timeout: LONG }, () => {
+    const physics = shootAt(0);
+    const events = until(physics, 'balloonPop', 3);
+    expect(events.some((e) => e.type === 'balloonPop' && e.index === 0)).toBe(true);
+    expect(physics.balloonOn(0)).toBe(false);
+    const y = physics.goblin(0).y;
+    run(physics, 0.4);
+    expect(y - physics.goblin(0).y).toBeGreaterThan(0.5);
+    expect(physics.balloonOn(1)).toBe(true);
+  });
+
+  it('knocks a goblin out when the pop drops it onto the ground', { timeout: LONG }, () => {
+    const physics = shootAt(0);
+    const events = collect(physics, SETTLE_MAX);
+    expect(events.findIndex((e) => e.type === 'balloonPop')).toBeGreaterThanOrEqual(0);
+    expect(physics.goblinsOut()[0]).toBe(true);
+  });
+
+  it('leaves a goblin in when the pop drops it onto a block top', { timeout: LONG }, () => {
+    const physics = shootAt(1);
+    const events = collect(physics, SETTLE_MAX);
+    expect(events.some((e) => e.type === 'balloonPop' && e.index === 1)).toBe(true);
+    expect(physics.goblinsOut()[1]).toBe(false);
+    const pose = physics.goblin(1);
+    expect(pose.y).toBeLessThan(2.4);
+    expect(pose.y).toBeGreaterThan(1.5);
+    expect(physics.balloonOn(1)).toBe(false);
+  });
+
+  it('pops a balloon within range of a blast', { timeout: LONG }, () => {
+    const withTnt: Fort = {
+      name: 'Test',
+      blocks: [{ kind: 'tnt', x: 1.0, y: 0.5, w: 1, h: 1 }],
+      goblins: [{ x: 0, kind: 'balloon', y: 2.2 }],
+    };
+    const physics = createPhysics();
+    physics.build(withTnt);
+    run(physics, 0.5);
+    throwAtBlock(physics, 1.0, 0.5, 20);
+    const events = collect(physics, 3);
+    expect(events.some((e) => e.type === 'blast')).toBe(true);
+    expect(events.some((e) => e.type === 'balloonPop')).toBe(true);
+  });
+
+  it('drags the goblin along when the block it is tied to falls', { timeout: LONG }, () => {
+    const tied: Fort = {
+      name: 'Test',
+      blocks: [{ kind: 'wood', x: 0, y: 0.75, w: 0.8, h: 1.5 }],
+      goblins: [{ x: 0, kind: 'balloon', y: 3.5 }],
+    };
+    const physics = createPhysics();
+    physics.build(tied);
+    run(physics, 0.5);
+    // A rock at the tower's side knocks it over; the tied goblin moves with it.
+    throwAtBlock(physics, 0, 1.0, 30);
+    run(physics, 4);
+    const g = physics.goblin(0);
+    expect(g.y).toBeLessThan(3.0);
+    expect(physics.balloonOn(0)).toBe(true);
   });
 });

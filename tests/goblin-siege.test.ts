@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+  balloonTie,
+  BALLOON_R,
+  BALLOON_UP,
   BLOCK_DEPTH,
   FORT_X,
   FORTS,
@@ -35,6 +38,7 @@ import {
   worldStartSpeech,
   type ShotOutcome,
 } from '../src/games/goblin-siege/rules';
+import { kingFort } from '../src/games/goblin-siege/dev';
 import { isWorldFort, isWorldStart, WORLDS, worldOf } from '../src/games/goblin-siege/worlds';
 import {
   ACTION_PAD,
@@ -238,6 +242,28 @@ describe('worlds', () => {
   });
 });
 
+describe('the Snowy Peaks world fort', () => {
+  it('is fort 20, where ?king=1 goes, and its clear ends the run with the Snowy Peaks call', () => {
+    expect(isWorldFort(19)).toBe(true);
+    expect(FORTS[19].goblins.some((g) => g.kind === 'king')).toBe(true);
+    expect(kingFort(FORTS.length - 1)).toBe(19);
+    expect(kingFort(12)).toBe(19);
+    expect(kingFort(3)).toBe(9);
+    const call = callFor({
+      knocked: 1,
+      touchedFort: true,
+      fortCleared: true,
+      worldFort: isWorldFort(19),
+      worldName: WORLDS[worldOf(19)].name,
+    });
+    expect(call).toEqual({
+      banner: 'Snowy Peaks cleared!',
+      speech: 'You beat the Goblin King! Snowy Peaks cleared!',
+    });
+    expect(CALL_LINES).toContain(call.speech);
+  });
+});
+
 describe('nextFort', () => {
   it('goes in order and the last built fort loops to the first', () => {
     expect(nextFort(0, 16)).toBe(1);
@@ -263,8 +289,8 @@ const ys = (b: BlockSpec): [number, number] => [b.y - b.h / 2, b.y + b.h / 2];
 const EPS = 1e-6;
 
 describe('forts', () => {
-  it('are the sixteen agreed ones, the old six first', () => {
-    expect(FORTS).toHaveLength(16);
+  it('are the twenty agreed ones, the old six first', () => {
+    expect(FORTS).toHaveLength(20);
     expect(FORTS.map((f) => f.name)).toEqual([
       'Hut',
       'Watchtower',
@@ -282,6 +308,10 @@ describe('forts', () => {
       'Igloo Stack',
       'Avalanche Ridge',
       'Glacier Keep',
+      'Balloon Lookout',
+      'Sky Bridge',
+      'Snowball Fort',
+      "Frost King's Citadel",
     ]);
     expect(FORTS.slice(0, 6).map((f) => f.goblins.length)).toEqual([2, 2, 3, 4, 4, 5]);
     // Progress depends on their order and shape: a checksum of their data from before the worlds.
@@ -290,6 +320,12 @@ describe('forts', () => {
         .update(JSON.stringify(FORTS.slice(0, 6)))
         .digest('hex'),
     ).toBe('18d8747dab4a01381dfbdab941365513ae2edd7462e2c0e398f0c25db6fcc956');
+    // And the sixteen that existed before the balloons.
+    expect(
+      createHash('sha256')
+        .update(JSON.stringify(FORTS.slice(0, 16)))
+        .digest('hex'),
+    ).toBe('f9f085d51468ad4ea3311eaaba5f8a0efc5ef142a4bff566a8a18cd6c389fdfe');
     // The old six never use the new kinds.
     for (const f of FORTS.slice(0, 6)) {
       expect(f.blocks.some((b) => b.kind === 'tnt')).toBe(false);
@@ -310,7 +346,12 @@ describe('forts', () => {
       [13, 4, 0, 0, 1, 6, 8],
       [14, 3, 2, 0, 2, 8, 10],
       [15, 4, 2, 0, 1, 10, 11],
+      [16, 2, 0, 0, 0, 7, 8],
+      [17, 2, 1, 0, 1, 8, 10],
+      [18, 1, 2, 0, 2, 8, 10],
+      [19, 2, 2, 1, 2, 10, 12],
     ];
+    const balloons: Record<number, number> = { 16: 2, 17: 2, 18: 2, 19: 2 };
     for (const [i, plain, helmet, king, tnt, low, high] of table) {
       const f = FORTS[i];
       const count = (kind: string) => f.goblins.filter((g) => (g.kind ?? 'plain') === kind).length;
@@ -319,6 +360,7 @@ describe('forts', () => {
         helmet,
         king,
       ]);
+      expect(count('balloon'), f.name).toBe(balloons[i] ?? 0);
       expect(f.blocks.filter((b) => b.kind === 'tnt').length, f.name).toBe(tnt);
       const h = fortBounds(f).maxY;
       expect(h, f.name).toBeGreaterThanOrEqual(low);
@@ -339,6 +381,30 @@ describe('forts', () => {
     expect(area(FORTS[12], 'stone')).toBeGreaterThan(8 * 3 - 1);
     for (const kind of ['wood', 'stone', 'ice', 'tnt']) {
       expect(area(FORTS[15], kind), kind).toBeGreaterThan(0);
+    }
+    // Snowball Fort has stone and ice walls; the Sky Bridge is ice, high up.
+    expect(area(FORTS[18], 'stone')).toBeGreaterThan(0);
+    expect(area(FORTS[18], 'ice')).toBeGreaterThan(0);
+    expect(FORTS[17].blocks.some((b) => b.kind === 'ice' && b.y > 4)).toBe(true);
+    // The King stands on the Citadel's top tower.
+    const citadel = FORTS[19];
+    const king = citadel.goblins.find((g) => g.kind === 'king')!;
+    expect(goblinY(citadel, king)).toBeGreaterThan(
+      Math.max(
+        ...citadel.goblins
+          .filter((g) => g !== king && g.kind !== 'balloon')
+          .map((g) => goblinY(citadel, g)),
+      ),
+    );
+  });
+
+  it('has every complete world at exactly ten forts with one King on its tenth', () => {
+    for (let w = 0; w < 2; w++) {
+      const world = FORTS.slice(w * 10, w * 10 + 10);
+      expect(world, WORLDS[w].name).toHaveLength(10);
+      world.forEach((f, i) => {
+        expect(f.goblins.filter((g) => g.kind === 'king').length).toBe(i === 9 ? 1 : 0);
+      });
     }
   });
 
@@ -395,7 +461,7 @@ describe('forts', () => {
     });
 
     it('stands every goblin fully on a block top at least 1.5 m up, 0.9 m apart', () => {
-      for (const g of fort.goblins) {
+      for (const g of fort.goblins.filter((k) => k.kind !== 'balloon')) {
         const size = goblinSize(g);
         const y = goblinY(fort, g) - size.h / 2;
         expect(y).toBeGreaterThanOrEqual(1.5 - EPS);
@@ -420,9 +486,54 @@ describe('forts', () => {
       fort.goblins.forEach((a, n) => {
         fort.goblins.slice(n + 1).forEach((b) => {
           const gap = Math.max(0.9, (goblinSize(a).w + goblinSize(b).w) / 2 + 0.2);
+          // Balloon goblins hang at their own heights: only a pair at about one height needs the gap.
+          if (a.kind === 'balloon' || b.kind === 'balloon') {
+            const near = Math.abs(goblinY(fort, a) - goblinY(fort, b)) < 1.5;
+            if (!near) return;
+          }
           expect(Math.abs(a.x - b.x)).toBeGreaterThanOrEqual(gap - EPS);
         });
       });
+    });
+
+    it('floats every balloon goblin 1.5 m over its tie point, under 12 m and clear of everything', () => {
+      const balloons = fort.goblins.filter((g) => g.kind === 'balloon');
+      for (const g of balloons) {
+        expect(g.y, 'a balloon goblin needs its height').toBeDefined();
+        const tie = balloonTie(fort, g);
+        expect(g.y! - GOBLIN_H / 2).toBeGreaterThanOrEqual(tie.top + 1.5 - EPS);
+        expect(g.y! + BALLOON_UP + BALLOON_R).toBeLessThanOrEqual(12 + EPS);
+        const box: [number, number] = [g.x - GOBLIN_W / 2, g.x + GOBLIN_W / 2];
+        const rows: [number, number] = [g.y! - GOBLIN_H / 2, g.y! + GOBLIN_H / 2];
+        for (const b of fort.blocks) {
+          expect(overlap(box, xs(b)) > EPS && overlap(rows, ys(b)) > EPS, 'goblin in a block').toBe(
+            false,
+          );
+          // The balloon circle against the block's box.
+          const cx = Math.min(Math.max(g.x, b.x - b.w / 2), b.x + b.w / 2);
+          const cy = Math.min(Math.max(g.y! + BALLOON_UP, b.y - b.h / 2), b.y + b.h / 2);
+          expect(
+            Math.hypot(g.x - cx, g.y! + BALLOON_UP - cy),
+            'balloon in a block',
+          ).toBeGreaterThan(BALLOON_R);
+        }
+        for (const o of fort.goblins) {
+          if (o === g) continue;
+          const size = goblinSize(o);
+          const oy = goblinY(fort, o);
+          const cx = Math.min(Math.max(g.x, o.x - size.w / 2), o.x + size.w / 2);
+          const cy = Math.min(Math.max(g.y! + BALLOON_UP, oy - size.h / 2), oy + size.h / 2);
+          expect(
+            Math.hypot(g.x - cx, g.y! + BALLOON_UP - cy),
+            'balloon in a goblin',
+          ).toBeGreaterThan(BALLOON_R);
+          expect(
+            overlap(box, [o.x - size.w / 2, o.x + size.w / 2]) > EPS &&
+              overlap(rows, [oy - size.h / 2, oy + size.h / 2]) > EPS,
+            'goblin in a goblin',
+          ).toBe(false);
+        }
+      }
     });
 
     it('is at most 12 m wide and 12 m tall, uses two kinds of block and has 1 x 1 TNT', () => {

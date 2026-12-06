@@ -10,6 +10,11 @@ export interface WorldTheme {
   hills: [number, number, number];
   /** Snowfall and white hill caps (Snowy Peaks only for now). */
   snow: boolean;
+  /** The Goblin King's cape and crown trim in this world. */
+  kingCape: number;
+  kingTrim: number;
+  /** What else he wears: a fur collar, a headscarf instead of the beard, moss or an iron crown. */
+  kingGear: 'crown' | 'fur' | 'scarf' | 'moss' | 'iron';
 }
 
 export const WORLDS: WorldTheme[] = [
@@ -20,6 +25,9 @@ export const WORLDS: WorldTheme[] = [
     dirt: 0xb08a5a,
     hills: [0x58b04a, 0x4ea143, 0x63b955],
     snow: false,
+    kingCape: 0x7b3fb5,
+    kingTrim: 0xffcc33,
+    kingGear: 'crown',
   },
   {
     name: 'Snowy Peaks',
@@ -28,6 +36,9 @@ export const WORLDS: WorldTheme[] = [
     dirt: 0xc9d6df,
     hills: [0xdfe9f0, 0xc8d7e2, 0xf4f8fb],
     snow: true,
+    kingCape: 0x5fb6e8,
+    kingTrim: 0xffffff,
+    kingGear: 'fur',
   },
   {
     name: 'Desert Dunes',
@@ -36,6 +47,9 @@ export const WORLDS: WorldTheme[] = [
     dirt: 0xcfa565,
     hills: [0xdeb46e, 0xd2a35c, 0xe9c88a],
     snow: false,
+    kingCape: 0xe0a526,
+    kingTrim: 0xc0392b,
+    kingGear: 'scarf',
   },
   {
     name: 'Spooky Swamp',
@@ -44,6 +58,9 @@ export const WORLDS: WorldTheme[] = [
     dirt: 0x5a4632,
     hills: [0x3e5a32, 0x34502b, 0x4a663b],
     snow: false,
+    kingCape: 0x4b6b2f,
+    kingTrim: 0x9b59b6,
+    kingGear: 'moss',
   },
   {
     name: 'Volcano',
@@ -52,6 +69,9 @@ export const WORLDS: WorldTheme[] = [
     dirt: 0x3d302c,
     hills: [0x4a3b37, 0x6b3f2f, 0x3a2e2b],
     snow: false,
+    kingCape: 0xb3261e,
+    kingTrim: 0x222222,
+    kingGear: 'iron',
   },
 ];
 
