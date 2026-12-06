@@ -347,7 +347,8 @@ function run(session: GameSession): void {
     catapult.setWind(0);
     catapult.setGlow(false);
     const start = devFort() ?? Math.min(session.ladderRung(), FORTS.length - 1);
-    const first = devKingPending ? kingFort(start) : start;
+    // `?king=1` goes to the latest world fort that exists (or the world of `?fort=`).
+    const first = devKingPending ? kingFort(devFort() ?? FORTS.length - 1) : start;
     scenery.setWorld(themeOf(first));
     buildFort(first, false);
     goTo(FORT_Q, 0);

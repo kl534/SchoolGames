@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runs } from './helpers/full';
+import { FULL, runs } from './helpers/full';
 import {
   BALLOON_UP,
   FORT_X,
@@ -54,7 +54,11 @@ describe('forts at rest', () => {
       const physics = createPhysics();
       physics.build(fort);
       run(physics, 5);
+      expect(physics.takeEvents().filter((e) => e.type !== 'thud')).toEqual([]);
       expect(physics.goblinsOut().every((o) => !o)).toBe(true);
+      fort.goblins.forEach((g, n) => {
+        if (g.kind === 'balloon') expect(physics.balloonOn(n)).toBe(true);
+      });
       fort.blocks.forEach((spec, b) => {
         const pose = physics.block(b)!;
         expect(Math.abs(pose.x - (FORT_X + spec.x))).toBeLessThan(0.05);
@@ -64,7 +68,7 @@ describe('forts at rest', () => {
   );
 });
 
-/** What one shot did to each goblin: knocked out, helmet off or a King hit taken. */
+/** What one shot did to each goblin: knocked out, helmet off, a King hit taken or the balloon burst. */
 function shoot(fort: Fort, aim: Aim): boolean[] {
   const physics = createPhysics();
   physics.build(fort);
@@ -75,6 +79,7 @@ function shoot(fort: Fort, aim: Aim): boolean[] {
     if (out[i]) return true;
     if (g.kind === 'helmet') return !physics.helmetOn(i);
     if (g.kind === 'king') return physics.kingHits(i) < KING_HITS;
+    if (g.kind === 'balloon') return !physics.balloonOn(i);
     return false;
   });
 }
@@ -89,8 +94,18 @@ describe('reachability', () => {
   const stride = runs(1, 7);
   const tries = runs(grid.length, 80);
 
-  it.each(FORTS.map((f, i) => [i, f.name] as const))(
-    'every goblin of fort %i (%s) can be knocked out, or lose its helmet, or take a King hit',
+  // The forts of the newest phase; a quick run tests only those and a random four older ones.
+  const NEWEST_FROM = 16;
+  const older = FORTS.map((_, i) => i)
+    .slice(0, NEWEST_FROM)
+    .sort(() => Math.random() - 0.5)
+    .slice(0, 4);
+  const tested = FORTS.map((f, i) => [i, f.name] as const).filter(
+    ([i]) => FULL || i >= NEWEST_FROM || older.includes(i),
+  );
+
+  it.each(tested)(
+    'every goblin of fort %i (%s) can be knocked out, or lose its helmet or balloon, or take a King hit',
     { timeout: 600_000 },
     (i) => {
       const fort = FORTS[i];

@@ -155,6 +155,7 @@ export function createPhysics(): Physics {
   let lastKnock: number[] = [];
   let sizes: { w: number; h: number }[] = [];
   /** Per goblin: the balloon tie, or null for a goblin without a balloon (or a popped one). */
+  let stringCuts: { rope: DistanceConstraint; anchor: Body | null }[] = [];
   let balloons: ({
     rope: DistanceConstraint;
     anchor: Body | null;
@@ -258,13 +259,27 @@ export function createPhysics(): Physics {
     }
   };
 
+  /** Drops a goblin's string (its removal waits for the end of the step, as it may be called in one). */
+  const cutString = (i: number) => {
+    const b = balloons[i];
+    if (!b) return;
+    balloons[i] = null;
+    stringCuts.push(b);
+  };
+
+  const flushStrings = () => {
+    for (const b of stringCuts) {
+      world.removeConstraint(b.rope);
+      if (b.anchor) world.removeBody(b.anchor);
+    }
+    stringCuts = [];
+  };
+
   /** Cuts the balloon loose: the string and the lift go and the goblin falls. */
   const popBalloon = (i: number) => {
     const b = balloons[i];
     if (!b) return;
-    balloons[i] = null;
-    world.removeConstraint(b.rope);
-    if (b.anchor) world.removeBody(b.anchor);
+    cutString(i);
     const body = goblins[i];
     body.linearDamping = 0.01;
     body.angularDamping = 0.01;
@@ -314,18 +329,14 @@ export function createPhysics(): Physics {
     if (out[i]) return;
     out[i] = true;
     const body = goblins[i];
-    const b = balloons[i];
-    if (b) {
-      balloons[i] = null;
-      world.removeConstraint(b.rope);
-      if (b.anchor) world.removeBody(b.anchor);
-    }
+    cutString(i);
     events.push({ type: 'goblinOut', index: i, x: body.position.x, y: body.position.y });
     remove(body);
   };
 
   const clear = () => {
     for (const c of world.constraints.slice()) world.removeConstraint(c);
+    stringCuts = [];
     for (const body of world.bodies.slice()) if (body !== ground) world.removeBody(body);
     tags.clear();
     blocks = [];
@@ -357,11 +368,13 @@ export function createPhysics(): Physics {
     (body.velocity.length() < STILL_SPEED && body.angularVelocity.length() < STILL_ANGULAR);
 
   const fixedStep = () => {
+    flushStrings();
     // A balloon lifts its goblin by exactly his weight, so he floats where he is tied.
     goblins.forEach((body, i) => {
       if (balloons[i]) body.force.y += body.mass * GRAVITY;
     });
     world.step(FIXED_STEP);
+    flushStrings();
     time += FIXED_STEP;
     clock += FIXED_STEP;
     sinceBuild += FIXED_STEP;

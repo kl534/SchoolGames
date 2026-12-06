@@ -209,4 +209,117 @@ export const SNOWY_FORTS: Fort[] = [
       { x: 1.7, kind: 'helmet' },
     ],
   },
+  // ---------- Balloon goblins arrive: forts 17 to 20 ----------
+  {
+    // Two stone-and-wood towers with a goblin on top of each, and two balloon goblins floating
+    // over the gap, tied to the ground: the first balloons, in the open and easy to hit.
+    name: 'Balloon Lookout',
+    blocks: [
+      ...column(-2.6, 1.4, [
+        ['stone', 1.5],
+        ['wood', 1.5],
+      ]),
+      ...column(2.6, 1.4, [
+        ['stone', 1.5],
+        ['wood', 1.5],
+      ]),
+    ],
+    goblins: [
+      { x: -2.6 },
+      { x: 2.6 },
+      { x: -0.9, kind: 'balloon', y: 5.2 },
+      { x: 0.9, kind: 'balloon', y: 6.4 },
+    ],
+  },
+  {
+    // Two stone towers hold a high ice bridge with a helmeted goblin in the middle and a plain one
+    // at each end; a TNT crate waits on the ground under it and a balloon goblin floats at each side.
+    name: 'Sky Bridge',
+    blocks: [
+      ...column(-3.0, 1.4, [
+        ['stone', 1.5],
+        ['stone', 1.5],
+        ['stone', 1.5],
+      ]),
+      ...column(3.0, 1.4, [
+        ['stone', 1.5],
+        ['stone', 1.5],
+        ['stone', 1.5],
+      ]),
+      ...column(0, 6.6, [['ice', 0.3]], 4.5),
+      ...column(1.2, 1, [['tnt', 1]]),
+    ],
+    goblins: [
+      { x: -2.0 },
+      { x: 2.0 },
+      { x: 0, kind: 'helmet' },
+      { x: -4.8, kind: 'balloon', y: 6.0 },
+      { x: 4.8, kind: 'balloon', y: 7.6 },
+    ],
+  },
+  {
+    // A stone wall and an ice wall hold a wooden floor over two TNT crates; two helmeted guards and
+    // a goblin stand on the floor and a balloon goblin floats over each wall.
+    name: 'Snowball Fort',
+    blocks: [
+      ...column(-3.5, 1.6, [
+        ['stone', 1.5],
+        ['stone', 1.5],
+        ['stone', 1.5],
+      ]),
+      ...column(3.5, 1.6, [
+        ['ice', 1.5],
+        ['ice', 1.5],
+        ['ice', 1.5],
+      ]),
+      ...column(0, 6.0, [['wood', 0.3]], 4.5),
+      ...column(-1.0, 1, [['tnt', 1]]),
+      ...column(1.0, 1, [['tnt', 1]]),
+    ],
+    goblins: [
+      { x: 0 },
+      { x: -1.6, kind: 'helmet' },
+      { x: 1.6, kind: 'helmet' },
+      { x: -3.5, kind: 'balloon', y: 6.7 },
+      { x: 3.5, kind: 'balloon', y: 7.5 },
+    ],
+  },
+  {
+    // The Frost King's Citadel: a stone hall with two TNT crates, a floor, a tall tower with the
+    // Frost King on top, a goblin at each end of the floor, a helmeted guard each side of him and two balloon goblins high over the walls.
+    name: "Frost King's Citadel",
+    blocks: [
+      ...column(-3.4, 1.6, [
+        ['stone', 1.5],
+        ['stone', 1.5],
+      ]),
+      ...column(3.4, 1.6, [
+        ['stone', 1.5],
+        ['stone', 1.5],
+      ]),
+      ...column(-1.6, 1, [['tnt', 1]]),
+      ...column(1.6, 1, [['tnt', 1]]),
+      ...column(0, 7.4, [['wood', 0.4]], 3.0),
+      ...column(
+        0,
+        2.4,
+        [
+          ['stone', 1.5],
+          ['stone', 1.5],
+          ['ice', 1.5],
+        ],
+        3.4,
+      ),
+      ...column(0, 4.0, [['wood', 0.4]], 7.9),
+    ],
+    goblins: [
+      { x: -3.3 },
+      { x: 3.3 },
+      { x: -1.5, kind: 'helmet' },
+      { x: 1.5, kind: 'helmet' },
+      { x: 0, kind: 'king' },
+      { x: -3.4, kind: 'balloon', y: 8.5 },
+      { x: 3.4, kind: 'balloon', y: 9.4 },
+    ],
+  },
 ];
