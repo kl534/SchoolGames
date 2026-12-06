@@ -13,10 +13,15 @@ import {
   MeshStandardMaterial,
   OctahedronGeometry,
   SphereGeometry,
+  BufferAttribute,
+  BufferGeometry,
+  Line,
+  LineBasicMaterial,
   TorusGeometry,
 } from 'three';
-import { GOBLIN_H, KING_H, type GoblinKind } from './forts';
+import { BALLOON_R, BALLOON_UP, GOBLIN_H, KING_H, type GoblinKind } from './forts';
 import type { BodyPose } from './physics';
+import { WORLDS, type WorldTheme } from './worlds';
 
 export interface Goblin {
   object: Group;
@@ -28,6 +33,10 @@ export interface Goblin {
   pop(): void;
   /** The steel helmet flies off spinning and fades; the goblin goes on bare-headed. */
   helmetOff(): void;
+  /** A balloon goblin's string runs from his hands to this point (world metres), or hides. */
+  setTie(tie: { x: number; y: number } | null): void;
+  /** The balloon bursts into red scraps and the goblin's arms flail as he falls. */
+  balloonPop(): void;
   /** The King flashes white and wobbles; after the first hit (`hitsLeft` 1) his crown is crooked. */
   kingHit(hitsLeft: number): void;
 }
@@ -46,14 +55,16 @@ const GREEN = 0x6cc24a;
 const skin = new MeshStandardMaterial({ color: GREEN, roughness: 0.8 });
 const tunic = new MeshStandardMaterial({ color: 0x8a5a2e, roughness: 0.9 });
 const hair = new MeshStandardMaterial({ color: 0x3e5a24, roughness: 1 });
-const cape = new MeshStandardMaterial({ color: 0x7b3fb5, roughness: 0.8 });
-const gold = new MeshStandardMaterial({ color: 0xffcc33, roughness: 0.3, metalness: 0.7 });
 const gem = new MeshStandardMaterial({ color: 0xd62839, roughness: 0.2 });
 const beard = new MeshStandardMaterial({ color: 0xd8d1c0, roughness: 1 });
 const white = new MeshBasicMaterial({ color: 0xffffff });
 const black = new MeshBasicMaterial({ color: 0x15151a });
 const mouthDark = new MeshBasicMaterial({ color: 0x3a1020 });
 const sphere = new SphereGeometry(1, 16, 12);
+const BALLOON_RED = 0xe74c3c;
+const SCRAPS = 6;
+export const FLAIL_SECONDS = 1.5;
+const stringMaterial = new LineBasicMaterial({ color: 0x2a2a2e });
 const puffGeometry = new SphereGeometry(0.18, 8, 6);
 const starGeometry = new OctahedronGeometry(0.12);
 const coinGeometry = new CylinderGeometry(0.11, 0.11, 0.03, 12);
@@ -70,7 +81,9 @@ function ball(
   return m;
 }
 
-export function createGoblin(kind: GoblinKind = 'plain'): Goblin {
+export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WORLDS[0]): Goblin {
+  const cape = new MeshStandardMaterial({ color: theme.kingCape, roughness: 0.8 });
+  const gold = new MeshStandardMaterial({ color: theme.kingTrim, roughness: 0.3, metalness: 0.7 });
   const object = new Group();
   // The body parts live in `visual`, so a hop or a bob does not move the physics pose.
   const visual = new Group();
@@ -171,14 +184,39 @@ export function createGoblin(kind: GoblinKind = 'plain'): Goblin {
     const shoulders = new Mesh(new CylinderGeometry(0.2, 0.3, 0.16, 12), cape);
     shoulders.position.set(0, -0.08, -0.05);
     visual.add(shoulders);
-    for (const [x, y, r] of [
-      [-0.12, -0.13, 0.1],
-      [0, -0.17, 0.12],
-      [0.12, -0.13, 0.1],
-      [-0.06, -0.22, 0.08],
-      [0.07, -0.22, 0.08],
-    ]) {
-      head.add(ball(beard, [r, r * 1.1, r * 0.8], [x, y, 0.18]));
+    if (theme.kingGear !== 'scarf') {
+      for (const [x, y, r] of [
+        [-0.12, -0.13, 0.1],
+        [0, -0.17, 0.12],
+        [0.12, -0.13, 0.1],
+        [-0.06, -0.22, 0.08],
+        [0.07, -0.22, 0.08],
+      ]) {
+        head.add(ball(beard, [r, r * 1.1, r * 0.8], [x, y, 0.18]));
+      }
+    }
+    if (theme.kingGear === 'fur') {
+      // A fluffy white collar round the neck.
+      const fur = new MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 8) * Math.PI;
+        visual.add(
+          ball(fur, [0.1, 0.09, 0.1], [Math.cos(a) * 0.3, -0.04 - Math.sin(a) * 0.04, 0.1]),
+        );
+      }
+    } else if (theme.kingGear === 'scarf') {
+      // A headscarf in the trim colour wrapped over the head, with a tail down the back.
+      const scarf = new MeshStandardMaterial({ color: theme.kingTrim, roughness: 0.9 });
+      const wrap = new Mesh(
+        new SphereGeometry(0.29, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.45),
+        scarf,
+      );
+      wrap.position.set(0, 0.04, -0.01);
+      head.add(wrap);
+      const tail = new Mesh(new BoxGeometry(0.16, 0.34, 0.04), scarf);
+      tail.position.set(0.2, -0.1, -0.2);
+      tail.rotation.z = 0.2;
+      head.add(tail);
     }
     crown.position.set(0, 0.2, 0);
     const band = new Mesh(new CylinderGeometry(0.2, 0.22, 0.1, 12), gold);
@@ -190,6 +228,17 @@ export function createGoblin(kind: GoblinKind = 'plain'): Goblin {
       crown.add(ball(gem, [0.035, 0.035, 0.035], [x, 0.21, 0]));
     }
     crown.add(ball(gem, [0.04, 0.04, 0.04], [0, 0, 0.215]));
+    if (theme.kingGear === 'moss') {
+      // Moss growing on the crown.
+      const moss = new MeshStandardMaterial({ color: 0x6b8f3a, roughness: 1 });
+      for (const [x, z] of [
+        [-0.13, 0.08],
+        [0.02, -0.1],
+        [0.14, 0.05],
+      ]) {
+        crown.add(ball(moss, [0.07, 0.04, 0.07], [x, 0.08, z]));
+      }
+    }
     head.add(crown);
     visual.scale.setScalar(KING_H / GOBLIN_H);
     // The King has his own materials, so a hit can flash him white without every goblin flashing.
@@ -202,7 +251,48 @@ export function createGoblin(kind: GoblinKind = 'plain'): Goblin {
     });
   }
 
+  // A balloon goblin: a red balloon over his head (kept upright while he tilts), a knot, his hands
+  // up on the string, his feet dangling, and a thin string down to where he is tied.
+  const balloon = new Group();
+  const balloonMaterial = new MeshStandardMaterial({
+    color: BALLOON_RED,
+    roughness: 0.25,
+    metalness: 0.1,
+    emissive: BALLOON_RED,
+    emissiveIntensity: 0.15,
+  });
+  const lineGeometry = new BufferGeometry();
+  lineGeometry.setAttribute('position', new BufferAttribute(new Float32Array(6), 3));
+  const tieLine = new Line(lineGeometry, stringMaterial);
+  tieLine.frustumCulled = false;
+  tieLine.visible = false;
+  if (kind === 'balloon') {
+    balloon.add(ball(balloonMaterial, [BALLOON_R, BALLOON_R * 1.12, BALLOON_R * 0.9], [0, 0, 0]));
+    const glint = ball(white, [0.07, 0.1, 0.03], [-0.17, 0.2, BALLOON_R * 0.85]);
+    glint.rotation.z = 0.5;
+    balloon.add(glint);
+    const knot = new Mesh(new ConeGeometry(0.07, 0.12, 8), balloonMaterial);
+    knot.rotation.z = Math.PI;
+    knot.position.set(0, -BALLOON_R * 1.12 - 0.04, 0);
+    balloon.add(knot);
+    object.add(balloon);
+    // The string from the knot down to his hands, and dangling feet.
+    const hold = new Mesh(
+      new CylinderGeometry(0.012, 0.012, 1, 4),
+      new MeshBasicMaterial({ color: 0x2a2a2e }),
+    );
+    const knotY = BALLOON_UP - BALLOON_R * 1.12 - 0.1;
+    hold.scale.y = knotY - 0.3;
+    hold.position.set(0, 0.3 + (knotY - 0.3) / 2, 0);
+    visual.add(hold);
+    for (const side of [-1, 1])
+      visual.add(ball(skin, [0.09, 0.07, 0.12], [side * 0.12, -half + 0.02, 0.05]));
+    object.add(tieLine);
+  }
+
   // State.
+  let flailLeft = 0;
+  const scraps: { mesh: Mesh; vx: number; vy: number }[] = [];
   let kingHitAge = -1;
   let helmetFlight: { age: number; vx: number; vy: number } | null = null;
   let jeerLeft = 0;
@@ -218,6 +308,42 @@ export function createGoblin(kind: GoblinKind = 'plain'): Goblin {
     setPose(p) {
       object.position.set(p.x, p.y, 0);
       object.rotation.z = p.angle;
+      if (kind === 'balloon') {
+        // The balloon stays straight up over him whatever way he tilts.
+        const c = Math.cos(-p.angle);
+        const s = Math.sin(-p.angle);
+        balloon.position.set(-s * BALLOON_UP, c * BALLOON_UP, 0);
+        balloon.rotation.z = -p.angle;
+      }
+    },
+    setTie(tie) {
+      tieLine.visible = !!tie && balloon.visible;
+      if (!tie) return;
+      // Into the goblin's own space: undo his position and tilt.
+      const dx = tie.x - object.position.x;
+      const dy = tie.y - object.position.y;
+      const c = Math.cos(-object.rotation.z);
+      const s = Math.sin(-object.rotation.z);
+      const pos = lineGeometry.attributes.position as BufferAttribute;
+      pos.setXYZ(0, 0, 0.3, 0);
+      pos.setXYZ(1, dx * c - dy * s, dx * s + dy * c, 0);
+      pos.needsUpdate = true;
+    },
+    balloonPop() {
+      if (kind !== 'balloon' || !balloon.visible) return;
+      balloon.visible = false;
+      tieLine.visible = false;
+      flailLeft = FLAIL_SECONDS;
+      for (let i = 0; i < SCRAPS; i++) {
+        const mesh = new Mesh(
+          new BoxGeometry(0.16, 0.12, 0.02),
+          new MeshBasicMaterial({ color: BALLOON_RED, transparent: true }),
+        );
+        mesh.position.copy(balloon.position);
+        object.add(mesh);
+        const a = (i / SCRAPS) * Math.PI * 2;
+        scraps.push({ mesh, vx: Math.cos(a) * 3, vy: Math.sin(a) * 3 + 1.5 });
+      }
     },
     jeer(seconds) {
       jeerLeft = seconds;
@@ -292,6 +418,21 @@ export function createGoblin(kind: GoblinKind = 'plain'): Goblin {
       }
     },
     update(delta, elapsed) {
+      for (let i = scraps.length - 1; i >= 0; i--) {
+        const sc = scraps[i];
+        sc.vy -= 9 * delta;
+        sc.mesh.position.x += sc.vx * delta;
+        sc.mesh.position.y += sc.vy * delta;
+        sc.mesh.rotation.z += 12 * delta;
+        const m = sc.mesh.material as MeshBasicMaterial;
+        m.opacity -= delta / 0.7;
+        if (m.opacity <= 0) {
+          object.remove(sc.mesh);
+          sc.mesh.geometry.dispose();
+          m.dispose();
+          scraps.splice(i, 1);
+        }
+      }
       if (helmet && helmetFlight) {
         const f = helmetFlight;
         f.age += delta;
@@ -365,6 +506,18 @@ export function createGoblin(kind: GoblinKind = 'plain'): Goblin {
       mouth.scale.set(1, wide, 1);
       arms[0].rotation.z = jeerLeft > 0 ? -2.3 - wave * 0.4 : -0.15;
       arms[1].rotation.z = jeerLeft > 0 ? 2.3 + wave * 0.4 : 0.15;
+      if (kind === 'balloon' && jeerLeft <= 0) {
+        if (balloon.visible) {
+          // Holding the string up high.
+          arms[0].rotation.z = -2.9 - Math.sin(elapsed * 2 + object.position.x) * 0.08;
+          arms[1].rotation.z = 2.9 + Math.sin(elapsed * 2 + object.position.x) * 0.08;
+        } else if (flailLeft > 0) {
+          flailLeft = Math.max(0, flailLeft - delta);
+          const flap = Math.sin(elapsed * 22);
+          arms[0].rotation.z = -2.4 - flap * 0.7;
+          arms[1].rotation.z = 2.4 + flap * 0.7;
+        }
+      }
     },
   };
 }

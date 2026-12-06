@@ -18,8 +18,10 @@ import { createBackButton, createMuteButton, createPauseOverlay, menuUrl } from 
 import { createFortView, createRock } from './blocks';
 import { createCatapult } from './catapult';
 import {
+  balloonAim,
   blastAim,
   devAim,
+  devBalloon,
   devBlast,
   devCleared,
   devFling,
@@ -36,6 +38,7 @@ import {
   aimFromDrag,
   callFor,
   HELMET_OFF_BANNER,
+  POP_BANNER,
   KING_WOBBLE_BANNER,
   LAUNCH_POINT,
   loopBanner,
@@ -196,6 +199,7 @@ function run(session: GameSession): void {
   let devClearedPending = devCleared();
   let devKingPending = devKing();
   let devBlastPending = devBlast();
+  let devBalloonPending = devBalloon();
 
   // Fling state.
   let flingReady = false;
@@ -317,7 +321,7 @@ function run(session: GameSession): void {
     devKingPending = false;
     playedFort = spec;
     physics.build(spec);
-    fortView.build(spec, popIn);
+    fortView.build(spec, popIn, themeOf(index));
     alive = spec.goblins.length;
     renderChips();
   };
@@ -519,7 +523,10 @@ function run(session: GameSession): void {
     // `?blast=1` aims the first fling at the fort's first TNT crate.
     const blast = devBlastPending ? blastAim(playedFort) : null;
     devBlastPending = false;
-    const shot = devShot() ?? blast;
+    // `?balloon=1` aims the first fling at the fort's first balloon.
+    const pop = devBalloonPending ? balloonAim(playedFort) : null;
+    devBalloonPending = false;
+    const shot = devShot() ?? blast ?? pop;
     if (shot) {
       const thisTurn = turn;
       after(0.5, () => {
@@ -733,13 +740,16 @@ function run(session: GameSession): void {
       if (e.type === 'thud') sfx.thud();
       else if (e.type === 'iceBreak') sfx.crash();
       else if (e.type === 'blast') sfx.boom();
-      else if (e.type === 'helmetOff') {
+      else if (e.type === 'balloonPop') {
+        sfx.zap();
+        showBanner(POP_BANNER, '', 'good');
+      } else if (e.type === 'helmetOff') {
         sfx.bat();
         showBanner(HELMET_OFF_BANNER, '', 'good');
       } else if (e.type === 'kingHit') {
         sfx.bat();
         if (e.hitsLeft > 0) showBanner(KING_WOBBLE_BANNER, '', 'good');
-      } else {
+      } else if (e.type === 'goblinOut') {
         sfx.boing();
         alive = Math.max(0, alive - 1);
         renderChips();

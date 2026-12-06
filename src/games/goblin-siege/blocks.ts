@@ -21,6 +21,7 @@ import {
 import { BLOCK_DEPTH, type BlockKind, type BlockSpec, type Fort } from './forts';
 import { createGoblin, type Goblin } from './goblins';
 import { goblinY } from './forts';
+import type { WorldTheme } from './worlds';
 import { ROCK_R, TNT_RADIUS, type Physics, type PhysicsEvent } from './physics';
 
 const SHARDS = 8;
@@ -135,7 +136,7 @@ const tntLabel = () => {
 
 export interface FortView {
   /** Replaces the fort on show; with `popIn` the blocks grow into place from the ground up. */
-  build(fort: Fort, popIn: boolean): void;
+  build(fort: Fort, popIn: boolean, theme?: WorldTheme): void;
   /** Moves every mesh to its body, and plays pops and shards for the physics events. */
   sync(physics: Physics): PhysicsEvent[];
   /** The goblins, in the fort's order. */
@@ -209,7 +210,7 @@ export function createFortView(scene: Scene): FortView {
   };
 
   const view: FortView = {
-    build(fort, pop) {
+    build(fort, pop, theme) {
       clear();
       fortSpec = fort;
       specs = fort.blocks;
@@ -227,7 +228,7 @@ export function createFortView(scene: Scene): FortView {
         return mesh;
       });
       goblinList = fort.goblins.map((g) => {
-        const goblin = createGoblin(g.kind);
+        const goblin = createGoblin(g.kind, theme);
         goblin.object.position.set(0, goblinY(fort, g), 0);
         holder.add(goblin.object);
         return goblin;
@@ -248,7 +249,9 @@ export function createFortView(scene: Scene): FortView {
       });
       const out = physics.goblinsOut();
       goblinList.forEach((g, i) => {
-        if (!out[i]) g.setPose(physics.goblin(i));
+        if (out[i]) return;
+        g.setPose(physics.goblin(i));
+        if (fortSpec?.goblins[i]?.kind === 'balloon') g.setTie(physics.balloonTie(i));
       });
       const events = physics.takeEvents();
       for (const e of events) {
@@ -259,6 +262,8 @@ export function createFortView(scene: Scene): FortView {
           view.shards(e.x, e.y);
         } else if (e.type === 'blast') {
           view.blast(e.x, e.y);
+        } else if (e.type === 'balloonPop') {
+          goblinList[e.index]?.balloonPop();
         } else if (e.type === 'helmetOff') {
           goblinList[e.index]?.helmetOff();
         } else if (e.type === 'kingHit') {
