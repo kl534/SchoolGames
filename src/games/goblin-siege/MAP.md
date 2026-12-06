@@ -7,7 +7,9 @@ A catapult game seen side-on in 3D: forts go in order in worlds of ten (Meadow, 
 - `main.ts`: the game loop, learning loop, phases, HUD, drag input, the camera, world banners and the scenery swap
 - `rules.ts`: pure aiming and rock path, calls, world start lines, banners, results line and fort order (`aimFromDrag`, `pathPoint`, `previewPath`, `callFor`, `CALL_LINES`, `worldStartSpeech`, `outcomeLine`, `nextFort`: loops from the last fort to 0)
 - `worlds.ts`: the five worlds as plain data (`WORLDS` themes, `worldOf`, `isWorldFort`, `isWorldStart`, `FORTS_PER_WORLD`)
-- `forts.ts`: the hand-built forts as plain data: 6 old ones, Meadow's last four (the Goblin King's Hall is the world fort) and six Snowy Peaks (`FORTS`, `goblinY`, `goblinSize`, `fortBounds`, `FORT_X`, block kinds incl. `tnt`, goblin kinds `plain|helmet|king`)
+- `forts.ts`: the fort types and helpers and `FORTS = [...MEADOW_FORTS, ...SNOWY_FORTS]` (`goblinY`, `goblinSize`, `fortBounds`, `FORT_X`, block kinds incl. `tnt`, goblin kinds `plain|helmet|king`; a world's forts go in its own file, appended at the end of `FORTS`)
+- `fort-column.ts`: the `column` stacking helper the world files use (re-exported by `forts.ts`; a separate file so the world files do not import `forts.ts` back)
+- `forts-meadow.ts`, `forts-snowy.ts`: one world's ten forts each (`MEADOW_FORTS`, `SNOWY_FORTS`)
 - `views.ts`: pure camera fitting (`fitView`, `lerpView`, `homeBox`, `fortBox`, the pads)
 - `physics.ts`: the rock, blocks and goblins as rigid bodies in the plane z = 0, knock-outs (one hard-knock rule: plain out, helmet off, King loses a hit), TNT blasts and chains, ice breaking and settling (`createPhysics`, `Physics`, `SETTLE_MAX`)
 - `scenery.ts`: sky, grass, hills, clouds, snow and lights; `setWorld` recolours it for a world (`buildScenery`)
