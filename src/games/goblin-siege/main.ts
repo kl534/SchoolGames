@@ -17,21 +17,38 @@ import { answerOptions, promptSpeech, type Fact } from '../../shared/topics';
 import { createBackButton, createMuteButton, createPauseOverlay, menuUrl } from '../../shared/ui';
 import { createFortView, createRock } from './blocks';
 import { createCatapult } from './catapult';
-import { devAim, devCastle, devCleared, devFling, devFort, devJeer, devShot } from './dev';
+import {
+  blastAim,
+  devAim,
+  devBlast,
+  devCleared,
+  devFling,
+  devFort,
+  devJeer,
+  devKing,
+  devShot,
+  devWorld,
+  kingFort,
+} from './dev';
 import { FORT_X, FORTS, type Fort } from './forts';
 import { createPhysics, SETTLE_MAX } from './physics';
 import {
   aimFromDrag,
   callFor,
+  HELMET_OFF_BANNER,
+  KING_WOBBLE_BANNER,
   LAUNCH_POINT,
-  FORT_COUNT,
+  loopBanner,
   nextFort,
   outcomeLine,
   PREVIEW_DOTS,
   previewPath,
+  worldBanner,
+  worldStartSpeech,
   type Aim,
 } from './rules';
 import { buildScenery } from './scenery';
+import { isWorldFort, isWorldStart, WORLDS, worldOf } from './worlds';
 import {
   ACTION_PAD,
   CAMERA_FOV,
@@ -141,6 +158,7 @@ function run(session: GameSession): void {
   const bannerTitle = el('div', 'gs-banner-title', banner);
   const bannerDetail = el('div', 'gs-banner-detail', banner);
   banner.hidden = true;
+  const fade = el('div', 'gs-fade', document.body);
   const hint = el('div', 'gs-hint', document.body);
   hint.hidden = true;
   el('span', 'gs-hint-arrow', hint).textContent = '↙';
@@ -165,6 +183,9 @@ function run(session: GameSession): void {
   let turn = 0;
   let fortIndex = 0;
   let fort: Fort = FORTS[0];
+  /** The fort as built (a dev hook may have taken goblins out). */
+  let playedFort: Fort = FORTS[0];
+  const themeOf = (fortIdx: number) => WORLDS[devWorld() ?? worldOf(fortIdx)];
   let clockLeft = 0;
   let clockTotal = 1;
   let clockRunning = false;
@@ -173,7 +194,8 @@ function run(session: GameSession): void {
   let devFlingPending = devFling();
   let devJeerPending = devJeer();
   let devClearedPending = devCleared();
-  let devCastlePending = devCastle();
+  let devKingPending = devKing();
+  let devBlastPending = devBlast();
 
   // Fling state.
   let flingReady = false;
@@ -250,7 +272,7 @@ function run(session: GameSession): void {
 
   const renderChips = () => {
     goblinChip.textContent = `👺 ${alive} left`;
-    fortChip.textContent = `🏰 ${fortIndex + 1}/${FORT_COUNT}`;
+    fortChip.textContent = `🏰 ${fortIndex + 1}/${FORTS.length}`;
   };
 
   const setClock = (fraction: number) => {
@@ -285,18 +307,25 @@ function run(session: GameSession): void {
     fortIndex = index;
     fort = FORTS[index];
     // `?cleared=1`: the very first fort has no goblins, so the first shot clears it.
-    // `?castle=1`: the Goblin Castle with one goblin left.
+    // `?king=1`: the world fort with only the King left.
     const spec = devClearedPending
       ? { ...fort, goblins: [] }
-      : devCastlePending
-        ? { ...fort, goblins: fort.goblins.slice(0, 1) }
+      : devKingPending
+        ? { ...fort, goblins: fort.goblins.filter((g) => g.kind === 'king') }
         : fort;
     devClearedPending = false;
-    devCastlePending = false;
+    devKingPending = false;
+    playedFort = spec;
     physics.build(spec);
     fortView.build(spec, popIn);
     alive = spec.goblins.length;
     renderChips();
+  };
+
+  /** The banner and call for the first fort of a world. */
+  const announceWorld = (world: number) => {
+    showBanner(worldBanner(world), '', 'good');
+    speak(worldStartSpeech(world));
   };
 
   // ---------- Round flow ----------
@@ -317,12 +346,10 @@ function run(session: GameSession): void {
     showArc(null);
     catapult.setWind(0);
     catapult.setGlow(false);
-    buildFort(
-      devCastlePending
-        ? FORT_COUNT - 1
-        : (devFort() ?? Math.min(session.ladderRung(), FORT_COUNT - 1)),
-      false,
-    );
+    const start = devFort() ?? Math.min(session.ladderRung(), FORTS.length - 1);
+    const first = devKingPending ? kingFort(start) : start;
+    scenery.setWorld(themeOf(first));
+    buildFort(first, false);
     goTo(FORT_Q, 0);
     showPreview({
       topic: session.topic,
@@ -330,6 +357,7 @@ function run(session: GameSession): void {
       onDone: () => {
         phase = 'intro';
         const thisTurn = turn;
+        if (isWorldStart(fortIndex)) announceWorld(worldOf(fortIndex));
         // Hold on the fort for a moment, then pan home to the catapult.
         after(0.6, () => {
           if (turn !== thisTurn) return;
@@ -487,7 +515,10 @@ function run(session: GameSession): void {
       catapult.setWind(held.power);
       showArc(held);
     }
-    const shot = devShot();
+    // `?blast=1` aims the first fling at the fort's first TNT crate.
+    const blast = devBlastPending ? blastAim(playedFort) : null;
+    devBlastPending = false;
+    const shot = devShot() ?? blast;
     if (shot) {
       const thisTurn = turn;
       after(0.5, () => {
@@ -533,37 +564,65 @@ function run(session: GameSession): void {
     const knocked = aliveBefore - alive;
     renderChips();
     const fortCleared = alive === 0;
+    const worldFort = isWorldFort(fortIndex);
+    const worldName = WORLDS[worldOf(fortIndex)].name;
     const call = callFor({
       knocked,
       touchedFort: physics.touchedFort,
       fortCleared,
-      moreToCome: nextFort(fortIndex) !== null,
+      worldFort,
+      worldName,
     });
     const good = fortCleared || knocked > 0;
     showBanner(call.banner, '', good ? 'good' : 'warn');
-    speak(call.speech);
+    let clearSpoken = !fortCleared || worldFort;
+    speak(call.speech, () => (clearSpoken = true));
     const thisTurn = turn;
     if (fortCleared) {
       phase = 'clear';
       const next = nextFort(fortIndex);
-      if (next === null) {
-        // The Goblin Castle is down: the run is won, and the next visit starts over at the Hut.
-        session.recordLadderRung(0);
+      session.recordLadderRung(next);
+      if (worldFort) {
+        // The Goblin King is down: the world is cleared and the run is over; the next visit opens
+        // on the next world.
         sfx.bigCheer();
-        after(2.5, () => turn === thisTurn && finishRound());
+        after(3, () => turn === thisTurn && finishRound(worldName));
         return;
       }
       sfx.cheer();
-      session.recordLadderRung(next);
       after(1.8, () => {
         if (turn !== thisTurn) return;
-        // The next, bigger fort grows into place; hold on it, then pan home.
+        // The next fort grows into place; a new world swaps its scenery under a white fade.
         banner.hidden = true;
         physics.removeRock();
         rockMesh.visible = false;
+        const worldChanged = worldOf(next) !== worldOf(fortIndex) && devWorld() === null;
         buildFort(next, true);
         goTo(FORT_A, 0.4);
-        after(1.2, () => {
+        let t = 0;
+        if (worldChanged) {
+          fade.classList.add('on');
+          after(0.4, () => {
+            scenery.setWorld(themeOf(next));
+            fade.classList.remove('on');
+          });
+          t = 0.8;
+        }
+        if (next === 0) {
+          after(t, () => showBanner(loopBanner(WORLDS[worldOf(next)].name), '', 'good'));
+          t += 1.4;
+        }
+        if (worldChanged && isWorldStart(next)) {
+          // The world call waits for the clear call to finish (at most 3 s).
+          const announce = (waited: number) => {
+            if (turn !== thisTurn) return;
+            if (clearSpoken || waited >= 3) announceWorld(worldOf(next));
+            else after(0.2, () => announce(waited + 0.2));
+          };
+          after(t, () => announce(0));
+          t += 1.8;
+        }
+        after(Math.max(t, 1.2), () => {
           if (turn !== thisTurn) return;
           goTo(HOME_Q, 1.0);
           startTurn();
@@ -578,7 +637,7 @@ function run(session: GameSession): void {
     });
   };
 
-  const finishRound = () => {
+  const finishRound = (worldName: string) => {
     hideFactMap();
     tapFlow.disarm();
     phase = 'done';
@@ -598,7 +657,7 @@ function run(session: GameSession): void {
       newBest,
       missed: feed.missed(),
       playerName: session.player?.name,
-      outcome: outcomeLine(feed.correct),
+      outcome: outcomeLine(worldName, feed.correct),
       playAgainLabel: 'Play again 🪨',
       onPlayAgain: startRound,
     });
@@ -672,7 +731,14 @@ function run(session: GameSession): void {
     for (const e of fortView.sync(physics)) {
       if (e.type === 'thud') sfx.thud();
       else if (e.type === 'iceBreak') sfx.crash();
-      else {
+      else if (e.type === 'blast') sfx.boom();
+      else if (e.type === 'helmetOff') {
+        sfx.bat();
+        showBanner(HELMET_OFF_BANNER, '', 'good');
+      } else if (e.type === 'kingHit') {
+        sfx.bat();
+        if (e.hitsLeft > 0) showBanner(KING_WOBBLE_BANNER, '', 'good');
+      } else {
         sfx.boing();
         alive = Math.max(0, alive - 1);
         renderChips();

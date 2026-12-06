@@ -436,7 +436,7 @@ describe('forts', () => {
 
   it('lean on ice in the Ice Palace and on stone in the Stone Keep', () => {
     const area = (fort: (typeof FORTS)[number]) => {
-      const total = { wood: 0, stone: 0, ice: 0 };
+      const total = { wood: 0, stone: 0, ice: 0, tnt: 0 };
       for (const b of fort.blocks) total[b.kind] += b.w * b.h;
       return total;
     };

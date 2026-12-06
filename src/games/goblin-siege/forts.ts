@@ -184,7 +184,7 @@ export const FORTS: Fort[] = [
   },
   // ---------- World 1, Meadow (continued): forts 7 to 10 ----------
   {
-    // A windmill: a tall tower with a roof, a goblin on each side post, and a TNT crate by the foot.
+    // A windmill: a tall tower with a roof, a goblin on each side post, and a TNT crate out in front.
     name: 'Windmill',
     blocks: [
       ...column(0, 2.4, [['stone', 1.2]]),
@@ -203,7 +203,7 @@ export const FORTS: Fort[] = [
       ...column(3.6, 0.5, [['wood', 3.5]]),
       ...column(-3.6, 1.4, [['wood', 0.3]], 3.5),
       ...column(3.6, 1.4, [['wood', 0.3]], 3.5),
-      ...column(-1.9, 1, [['tnt', 1]]),
+      ...column(-5.0, 1, [['tnt', 1]]),
     ],
     goblins: [{ x: -1.0 }, { x: 1.0 }, { x: -3.6 }, { x: 3.6 }],
   },

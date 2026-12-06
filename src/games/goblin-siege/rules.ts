@@ -113,3 +113,15 @@ export function outcomeLine(world: string, rocks: number): string {
 export function nextFort(current: number, count = FORTS.length): number {
   return (current + 1) % count;
 }
+
+/** Banners that are only shown, never spoken. */
+export const HELMET_OFF_BANNER = 'Clang! Helmet off!';
+export const KING_WOBBLE_BANNER = 'The King is wobbling!';
+/** Shown after the clear banner when the last built fort loops round to fort 1. */
+export function loopBanner(worldName: string): string {
+  return `Back to the ${worldName}!`;
+}
+/** The banner above a world's first fort (the spoken line without its `!`). */
+export function worldBanner(world: number): string {
+  return worldStartSpeech(world).replace(/!$/, '');
+}
