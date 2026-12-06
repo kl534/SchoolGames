@@ -117,10 +117,10 @@ export function buildScenery(scene: Scene): Scenery {
   [
     [4, -6, 1],
     [12, -9, 1.3],
-    [37, -7, 1.1],
-    [44, -10, 1.5],
-    [51, -6, 0.9],
-    [32, -14, 1.4],
+    [42, -7, 1.1],
+    [48, -10, 1.5],
+    [54, -6, 0.9],
+    [19, -13, 1.4],
   ].forEach(([x, z, s]) => {
     const cactus = new Group();
     const trunk = new Mesh(trunkGeometry, cactusMaterial);
