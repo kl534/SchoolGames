@@ -25,6 +25,7 @@ import type { WorldTheme } from './worlds';
 import { ROCK_R, TNT_RADIUS, type Physics, type PhysicsEvent } from './physics';
 
 const SHARDS = 8;
+const JELLY_WOBBLE = 0.4; // s
 
 /** 0 until t = 0, a little over 1 near the end, and exactly 1 from t = 1. */
 function easeOutBack(t: number): number {
@@ -143,6 +144,8 @@ export interface FortView {
   goblins(): Goblin[];
   /** Standing goblins jeer for `seconds`. */
   jeer(seconds: number, out: readonly boolean[]): void;
+  /** The squash wobble of a jelly block (by block index). */
+  wobble(index: number): void;
   /** A burst of ice shards at a point. */
   shards(x: number, y: number): void;
   /** A cartoon explosion at a point: a fireball, smoke and splinters. */
@@ -180,7 +183,19 @@ export function createFortView(scene: Scene): FortView {
     }),
     // TNT crates are built as groups, not from this material.
     tnt: new MeshStandardMaterial({ color: 0xd8402f }),
+    jelly: new MeshStandardMaterial({
+      color: 0x7ed957,
+      transparent: true,
+      opacity: 0.8,
+      roughness: 0.3,
+    }),
   };
+  const jellyTop = new MeshStandardMaterial({
+    color: 0xb9f59a,
+    transparent: true,
+    opacity: 0.85,
+    roughness: 0.3,
+  });
   const label = tntLabel();
   const edge = new LineBasicMaterial({ color: 0xffffff });
   const shardMaterial = new MeshStandardMaterial({
@@ -203,7 +218,12 @@ export function createFortView(scene: Scene): FortView {
   /** Blast parts: each steps itself and says when it is done. */
   const effects: { step(delta: number): boolean }[] = [];
 
+  /** The jelly wobble running on each block. */
+  const wobbles = new Map<number, { step(delta: number): boolean }>();
+
   const clear = () => {
+    effects.length = 0;
+    wobbles.clear();
     for (const child of [...holder.children]) holder.remove(child);
     blockMeshes = [];
     goblinList = [];
@@ -221,6 +241,17 @@ export function createFortView(scene: Scene): FortView {
           const crate = createTntCrate(label);
           holder.add(crate);
           return crate;
+        }
+        if (spec.kind === 'jelly') {
+          // A group, so the pop-in scales it and the wobble squashes the box inside it.
+          const group = new Group();
+          const box = new Mesh(new BoxGeometry(spec.w, spec.h, BLOCK_DEPTH), materials.jelly);
+          const cap = new Mesh(new BoxGeometry(spec.w * 0.92, 0.08, BLOCK_DEPTH * 1.02), jellyTop);
+          cap.position.y = spec.h / 2 - 0.02;
+          box.add(cap);
+          group.add(box);
+          holder.add(group);
+          return group;
         }
         const mesh = new Mesh(new BoxGeometry(spec.w, spec.h, BLOCK_DEPTH), materials[spec.kind]);
         if (spec.kind === 'ice') mesh.add(new LineSegments(new EdgesGeometry(mesh.geometry), edge));
@@ -262,6 +293,8 @@ export function createFortView(scene: Scene): FortView {
           view.shards(e.x, e.y);
         } else if (e.type === 'blast') {
           view.blast(e.x, e.y);
+        } else if (e.type === 'jellyBoing') {
+          view.wobble(e.index);
         } else if (e.type === 'balloonPop') {
           goblinList[e.index]?.balloonPop();
         } else if (e.type === 'helmetOff') {
@@ -277,6 +310,31 @@ export function createFortView(scene: Scene): FortView {
 
     jeer(seconds, out) {
       goblinList.forEach((g, i) => !out[i] && g.jeer(seconds));
+    },
+
+    wobble(index) {
+      const box = blockMeshes[index]?.children[0];
+      if (!box) return;
+      let t = 0;
+      // Replaces a wobble already running on this block.
+      const old = wobbles.get(index);
+      if (old) effects.splice(effects.indexOf(old), 1);
+      const effect = {
+        step(delta: number) {
+          t += delta;
+          const p = Math.min(1, t / JELLY_WOBBLE);
+          const y = p < 0.35 ? 0.85 + 0.25 * (p / 0.35) : 1.1 - 0.1 * ((p - 0.35) / 0.65);
+          box.scale.set(1 / y, y, 1);
+          if (p >= 1) {
+            box.scale.set(1, 1, 1);
+            wobbles.delete(index);
+            return true;
+          }
+          return false;
+        },
+      };
+      wobbles.set(index, effect);
+      effects.push(effect);
     },
 
     shards(x, y) {

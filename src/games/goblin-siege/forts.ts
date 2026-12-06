@@ -2,7 +2,7 @@
 import { MEADOW_FORTS } from './forts-meadow';
 import { SNOWY_FORTS } from './forts-snowy';
 
-export type BlockKind = 'wood' | 'stone' | 'ice' | 'tnt';
+export type BlockKind = 'wood' | 'stone' | 'ice' | 'tnt' | 'jelly';
 /** An axis-aligned box: centre in fort-local metres (x = 0 is the fort's middle, y = 0 the ground). */
 export interface BlockSpec {
   kind: BlockKind;

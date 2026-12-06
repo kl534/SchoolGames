@@ -42,7 +42,16 @@ export const ICE_BREAK = 5; // m/s impact along the normal
 export const FORT_GRACE = 0.3; // s after build with no knock-outs or breaks
 export const ROCK_R = 0.4;
 export const ROCK_MASS = 50;
-export const DENSITY: Record<BlockKind, number> = { wood: 60, ice: 45, stone: 180, tnt: 50 }; // kg per m3
+export const DENSITY: Record<BlockKind, number> = {
+  wood: 60,
+  ice: 45,
+  stone: 180,
+  tnt: 50,
+  jelly: 30,
+}; // kg per m3
+export const JELLY_BOUNCE = 0.95; // a rock's bounce off a jelly block (the solver eats some: a rock keeps about 57 %)
+const JELLY_BOING_SPEED = 2; // m/s impact that makes a jelly block wobble
+const JELLY_BOING_GAP = 0.15; // s between wobbles of one block
 export const TNT_TRIGGER = 4; // m/s impact along the normal, from anything
 export const TNT_RADIUS = 3; // m
 export const TNT_PUSH = 12; // m/s velocity added at the centre, falling linearly to 0 at TNT_RADIUS
@@ -76,6 +85,7 @@ export type PhysicsEvent =
   | { type: 'helmetOff'; index: number; x: number; y: number }
   | { type: 'kingHit'; index: number; hitsLeft: number; x: number; y: number }
   | { type: 'balloonPop'; index: number; x: number; y: number }
+  | { type: 'jellyBoing'; index: number; x: number; y: number }
   | { type: 'thud'; speed: number; x: number; y: number };
 
 export interface Physics {
@@ -132,8 +142,14 @@ export function createPhysics(): Physics {
   const blockMat = new Material('block');
   const goblinMat = new Material('goblin');
   const rockMat = new Material('rock');
-  const contact = (a: Material, b: Material, friction: number, restitution: number) =>
-    world.addContactMaterial(new ContactMaterial(a, b, { friction, restitution }));
+  const jellyMat = new Material('jelly');
+  const contact = (
+    a: Material,
+    b: Material,
+    friction: number,
+    restitution: number,
+    stiff?: { contactEquationStiffness: number; contactEquationRelaxation: number },
+  ) => world.addContactMaterial(new ContactMaterial(a, b, { friction, restitution, ...stiff }));
   contact(groundMat, blockMat, 0.6, 0.05);
   contact(blockMat, blockMat, 0.6, 0.05);
   contact(groundMat, goblinMat, 0.8, 0.05);
@@ -142,6 +158,15 @@ export function createPhysics(): Physics {
   contact(rockMat, groundMat, 0.6, 0.2);
   contact(rockMat, blockMat, 0.6, 0.2);
   contact(rockMat, goblinMat, 0.6, 0.2);
+  // A stiff, quick contact, so the rock really keeps its bounce (the default one eats half of it).
+  contact(rockMat, jellyMat, 0.4, JELLY_BOUNCE, {
+    contactEquationStiffness: 1e9,
+    contactEquationRelaxation: 2,
+  });
+  contact(jellyMat, blockMat, 0.4, 0.4);
+  contact(jellyMat, jellyMat, 0.4, 0.4);
+  contact(jellyMat, goblinMat, 0.4, 0.4);
+  contact(jellyMat, groundMat, 0.4, 0.3);
 
   const ground = new Body({ mass: 0, shape: new Plane(), material: groundMat });
   ground.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
@@ -153,6 +178,8 @@ export function createPhysics(): Physics {
   let helmets: boolean[] = [];
   let kingLeft: number[] = [];
   let lastKnock: number[] = [];
+  /** Per block: the clock time of its last jelly wobble. */
+  let lastBoing: number[] = [];
   let sizes: { w: number; h: number }[] = [];
   /** Per goblin: the balloon tie, or null for a goblin without a balloon (or a popped one). */
   let stringCuts: { rope: DistanceConstraint; anchor: Body | null }[] = [];
@@ -210,6 +237,20 @@ export function createPhysics(): Physics {
         events.push({ type: 'thud', speed: impact, x: self.position.x, y: self.position.y });
       }
       if (guard > 0 || dropping) return;
+      if (
+        tag.type === 'block' &&
+        tag.kind === 'jelly' &&
+        impact >= JELLY_BOING_SPEED &&
+        clock - (lastBoing[tag.index] ?? -Infinity) >= JELLY_BOING_GAP
+      ) {
+        lastBoing[tag.index] = clock;
+        events.push({
+          type: 'jellyBoing',
+          index: tag.index,
+          x: self.position.x,
+          y: self.position.y,
+        });
+      }
       if (tag.type === 'goblin' && other?.type === 'block' && popped[tag.index]) {
         // A popped balloon goblin landing on a block that is nearly still stays in the game: the
         // landing is soft from the first touch until a moment after (a box lands in several contacts).
@@ -345,6 +386,7 @@ export function createPhysics(): Physics {
     helmets = [];
     kingLeft = [];
     lastKnock = [];
+    lastBoing = [];
     sizes = [];
     balloons = [];
     popped = [];
@@ -462,7 +504,7 @@ export function createPhysics(): Physics {
         const body = new Body({
           mass: DENSITY[spec.kind] * spec.w * spec.h * BLOCK_DEPTH,
           shape: new Box(new Vec3(spec.w / 2, spec.h / 2, BLOCK_DEPTH / 2)),
-          material: blockMat,
+          material: spec.kind === 'jelly' ? jellyMat : blockMat,
           position: new Vec3(FORT_X + spec.x, spec.y + dropHeight, 0),
         });
         const tag: Tag = { type: 'block', index, kind: spec.kind };

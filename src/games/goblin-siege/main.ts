@@ -19,9 +19,11 @@ import { createFortView, createRock } from './blocks';
 import { createCatapult } from './catapult';
 import {
   balloonAim,
+  jellyAim,
   blastAim,
   devAim,
   devBalloon,
+  devJelly,
   devBlast,
   devCleared,
   devFling,
@@ -200,6 +202,7 @@ function run(session: GameSession): void {
   let devKingPending = devKing();
   let devBlastPending = devBlast();
   let devBalloonPending = devBalloon();
+  let devJellyPending = devJelly();
 
   // Fling state.
   let flingReady = false;
@@ -526,7 +529,10 @@ function run(session: GameSession): void {
     // `?balloon=1` aims the first fling at the fort's first balloon.
     const pop = devBalloonPending ? balloonAim(playedFort) : null;
     devBalloonPending = false;
-    const shot = devShot() ?? blast ?? pop;
+    // `?jelly=1` aims the first fling at the fort's first jelly block.
+    const jelly = devJellyPending ? jellyAim(playedFort) : null;
+    devJellyPending = false;
+    const shot = devShot() ?? blast ?? pop ?? jelly;
     if (shot) {
       const thisTurn = turn;
       after(0.5, () => {
@@ -740,6 +746,7 @@ function run(session: GameSession): void {
       if (e.type === 'thud') sfx.thud();
       else if (e.type === 'iceBreak') sfx.crash();
       else if (e.type === 'blast') sfx.boom();
+      else if (e.type === 'jellyBoing') sfx.boing();
       else if (e.type === 'balloonPop') {
         sfx.zap();
         showBanner(POP_BANNER, '', 'good');
