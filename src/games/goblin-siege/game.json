@@ -1,0 +1,7 @@
+{
+  "id": "goblin-siege",
+  "title": "Goblin Siege",
+  "description": "Answer right to fling rocks at the goblin forts. Knock every goblin off its tower!",
+  "thumbnail": "thumbnail.svg",
+  "tags": ["action", "physics", "3d"]
+}

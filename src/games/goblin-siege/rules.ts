@@ -1,0 +1,104 @@
+/** Goblin Siege's pure rules: aiming, the rock's path, calls and fort order. No three.js, no DOM. */
+
+export const LAUNCH_POINT = { x: 0.6, y: 2.4 }; // where the rock leaves the bucket
+export const GRAVITY = 9.82;
+export const MIN_SPEED = 6; // m/s at power 0
+export const MAX_SPEED = 20; // m/s at power 1
+export const MIN_ANGLE = 15; // degrees
+export const MAX_ANGLE = 75;
+export const MIN_POWER = 0.15; // below this a release cancels
+export const PULL_FULL_FRACTION = 0.3; // full power = this x min(viewW, viewH) px ...
+export const PULL_FULL_MIN = 120; // ... but never less than this many px
+export const PREVIEW_DOTS = 12;
+export const PREVIEW_FRACTION = 1 / 3; // the arc shows this share of the flight time
+
+/** Angle in degrees, power 0..1. */
+export interface Aim {
+  angle: number;
+  power: number;
+}
+
+/** How far (px) a drag must go for full power. */
+export function pullFull(viewW: number, viewH: number): number {
+  return Math.max(PULL_FULL_MIN, PULL_FULL_FRACTION * Math.min(viewW, viewH));
+}
+
+/** Screen drag since pointer-down (dy positive = down) to an aim, or null when power < MIN_POWER. */
+export function aimFromDrag(dx: number, dy: number, viewW: number, viewH: number): Aim | null {
+  const power = Math.min(1, Math.hypot(dx, dy) / pullFull(viewW, viewH));
+  if (power < MIN_POWER) return null;
+  const raw = (Math.atan2(dy, -dx) * 180) / Math.PI;
+  return { angle: Math.min(MAX_ANGLE, Math.max(MIN_ANGLE, raw)), power };
+}
+
+export function launchVelocity(aim: Aim): { vx: number; vy: number } {
+  const speed = MIN_SPEED + aim.power * (MAX_SPEED - MIN_SPEED);
+  const a = (aim.angle * Math.PI) / 180;
+  return { vx: speed * Math.cos(a), vy: speed * Math.sin(a) };
+}
+
+/** Rock centre t seconds after launch (no air drag). */
+export function pathPoint(aim: Aim, t: number): { x: number; y: number } {
+  const { vx, vy } = launchVelocity(aim);
+  return { x: LAUNCH_POINT.x + vx * t, y: LAUNCH_POINT.y + vy * t - 0.5 * GRAVITY * t * t };
+}
+
+/** Seconds until the path comes back down to y = 0. */
+export function flightTime(aim: Aim): number {
+  const { vy } = launchVelocity(aim);
+  return (vy + Math.sqrt(vy * vy + 2 * GRAVITY * LAUNCH_POINT.y)) / GRAVITY;
+}
+
+/** PREVIEW_DOTS points evenly spaced over [0, PREVIEW_FRACTION x flightTime]. */
+export function previewPath(aim: Aim): { x: number; y: number }[] {
+  const end = PREVIEW_FRACTION * flightTime(aim);
+  return Array.from({ length: PREVIEW_DOTS }, (_, i) =>
+    pathPoint(aim, (end * i) / (PREVIEW_DOTS - 1)),
+  );
+}
+
+export interface ShotOutcome {
+  knocked: number;
+  touchedFort: boolean;
+  fortCleared: boolean;
+  moreToCome: boolean;
+}
+
+export const CLEARED_NEW_SPEECH = 'Fort cleared! Here comes a new fort.';
+export const BEAT_SPEECH = 'You beat the Goblin Castle!';
+
+/** What the banner says and the voice calls after a shot settles. */
+export function callFor(o: ShotOutcome): { banner: string; speech: string } {
+  if (o.fortCleared && o.moreToCome) return { banner: 'Fort cleared!', speech: CLEARED_NEW_SPEECH };
+  if (o.fortCleared) return { banner: BEAT_SPEECH, speech: BEAT_SPEECH };
+  if (o.knocked >= 4) return { banner: 'Goblin avalanche!', speech: 'Goblin avalanche!' };
+  if (o.knocked === 3) return { banner: 'Three goblins!', speech: 'Three goblins!' };
+  if (o.knocked === 2) return { banner: 'Two goblins!', speech: 'Two goblins!' };
+  if (o.knocked === 1) return { banner: 'Bonk!', speech: 'Bonk!' };
+  if (o.touchedFort) return { banner: 'So close!', speech: 'So close!' };
+  return { banner: 'Missed!', speech: 'Missed!' };
+}
+
+/** Every speech `callFor` can return. */
+export const CALL_LINES: string[] = [
+  CLEARED_NEW_SPEECH,
+  BEAT_SPEECH,
+  'Goblin avalanche!',
+  'Three goblins!',
+  'Two goblins!',
+  'Bonk!',
+  'So close!',
+  'Missed!',
+];
+
+/** The results subtitle (shown, not spoken): every fort cleared, and how many rocks it took. */
+export function outcomeLine(rocks: number): string {
+  return `You cleared all ${FORT_COUNT} forts with ${rocks} ${rocks === 1 ? 'rock' : 'rocks'}!`;
+}
+
+export const FORT_COUNT = 6;
+
+/** The fort after `current` (they go in order), or null once the last one is cleared. */
+export function nextFort(current: number): number | null {
+  return current + 1 < FORT_COUNT ? current + 1 : null;
+}
