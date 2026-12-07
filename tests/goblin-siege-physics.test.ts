@@ -873,3 +873,50 @@ describe('ropes', () => {
     },
   );
 });
+
+describe('nothing floats', () => {
+  // A plank on one ice cube, with a goblin on it. The fort is put to sleep when it is built; when
+  // the rock breaks the ice, the plank and the goblin must fall, not hang in the air.
+  const perch: Fort = {
+    name: 'Perch',
+    blocks: [
+      { kind: 'ice', x: 0, y: 0.5, w: 1, h: 1 },
+      { kind: 'wood', x: 0, y: 1.15, w: 1.6, h: 0.3 },
+    ],
+    goblins: [{ x: 0 }],
+  };
+
+  it('drops what stood on a block that broke', { timeout: LONG }, () => {
+    const physics = createPhysics();
+    physics.build(perch);
+    run(physics, 1);
+    const plankY = physics.block(1)!.y;
+    throwAtBlock(physics, 0, 0.5, 15);
+    for (let i = 0; i < 3 / FIXED_STEP && physics.block(0); i++) physics.step(FIXED_STEP);
+    expect(physics.block(0)).toBeNull(); // the ice broke
+    run(physics, 2.5);
+    expect(physics.block(1)!.y).toBeLessThan(plankY - 0.5);
+    expect(physics.goblin(0).y).toBeLessThan(1.3 + 0.45 - 0.5);
+  });
+
+  it('leaves no goblin hanging in the air after a shot', { timeout: LONG }, () => {
+    // Two goblins on low wooden blocks: knock the near one about with a flat shot. Any goblin still
+    // in afterwards stands on a block top (0.5 + 0.45) or lower, never above it.
+    const physics = createPhysics();
+    physics.build({
+      name: 'Pair',
+      blocks: [
+        { kind: 'wood', x: -1, y: 0.25, w: 0.5, h: 0.5 },
+        { kind: 'wood', x: 1, y: 0.25, w: 0.5, h: 0.5 },
+      ],
+      goblins: [{ x: -1 }, { x: 1 }],
+    });
+    run(physics, 1);
+    throwAtBlock(physics, -1, 0.95, 15);
+    run(physics, 3);
+    for (let i = 0; i < 2; i++) {
+      if (physics.goblinsOut()[i]) continue;
+      expect(physics.goblin(i).y).toBeLessThan(0.5 + 0.45 + 0.1);
+    }
+  });
+});
