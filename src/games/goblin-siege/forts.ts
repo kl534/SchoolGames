@@ -12,6 +12,17 @@ export interface BlockSpec {
   w: number;
   h: number;
 }
+/**
+ * How thick a block of each kind may be: its shorter side (`min(w, h)`) is at most this. Forts are
+ * made of thin posts, planks and small cubes, so rubble never piles up into a shield.
+ */
+export const MAX_THICK: Record<BlockKind, number> = {
+  wood: 0.5,
+  stone: 0.5,
+  ice: 1.0,
+  tnt: 1.0,
+  jelly: 1.2,
+};
 export type GoblinKind = 'plain' | 'helmet' | 'king' | 'balloon';
 /** A goblin stands on the highest block top under its x. */
 export interface GoblinSpec {

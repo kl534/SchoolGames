@@ -15,7 +15,7 @@ import { createTapFlow } from '../../shared/tapflow';
 import { createTimers } from '../../shared/timers';
 import { answerOptions, promptSpeech, type Fact } from '../../shared/topics';
 import { createBackButton, createMuteButton, createPauseOverlay, menuUrl } from '../../shared/ui';
-import { createFortView, createRock } from './blocks';
+import { createFortView, createMegaRock, createRock } from './blocks';
 import { createCatapult } from './catapult';
 import {
   balloonAim,
@@ -30,16 +30,21 @@ import {
   devFort,
   devJeer,
   devKing,
+  devMega,
   devShot,
   devWorld,
   kingFort,
 } from './dev';
 import { FORT_X, FORTS, type Fort } from './forts';
-import { createPhysics, SETTLE_MAX } from './physics';
+import { progressScore } from './audit';
+import { createPhysics, MEGA_R, SETTLE_MAX, type ProgressState } from './physics';
 import {
   aimFromDrag,
   callFor,
   HELMET_OFF_BANNER,
+  isMegaReady,
+  MEGA_LINE,
+  nextDuds,
   POP_BANNER,
   KING_WOBBLE_BANNER,
   LAUNCH_POINT,
@@ -119,6 +124,8 @@ function run(session: GameSession): void {
   const rockMesh = createRock();
   rockMesh.visible = false;
   scene.add(rockMesh);
+  const megaRock = createMegaRock(scene);
+  scene.add(megaRock.mesh);
   const physics = createPhysics();
 
   // The dotted arc: 12 small white dots.
@@ -211,6 +218,24 @@ function run(session: GameSession): void {
   let idleFor = 0;
   let launched = false;
   let aliveBefore = 0;
+  /** Rocks in a row that did nothing; at MEGA_AFTER the next rock is the Mega Boulder. */
+  let duds = 0;
+  /** This fling's rock is the Mega Boulder (the bucket holds it), and the one in flight is. */
+  let megaNow = false;
+  let firedMega = false;
+  let megaLanded = false;
+  let progressBefore: ProgressState | null = null;
+  const devMegaAlways = devMega();
+  const hideRock = () => {
+    rockMesh.visible = false;
+    megaRock.mesh.visible = false;
+  };
+  /** The mesh that is the current rock: the Mega Boulder or the ordinary one. */
+  const rockNow = () => (megaNow ? megaRock.mesh : rockMesh);
+  const announceMega = () => {
+    showBanner(MEGA_LINE, '', 'good');
+    speak(MEGA_LINE);
+  };
   let alive = 0;
 
   // Delayed actions run on game time so pausing freezes them too.
@@ -344,12 +369,14 @@ function run(session: GameSession): void {
     options = [];
     fact = undefined;
     phase = 'preview';
+    duds = 0;
+    megaNow = false;
     flingReady = false;
     following = false;
     clockRunning = false;
     setPlayVisible(false);
     physics.removeRock();
-    rockMesh.visible = false;
+    hideRock();
     showArc(null);
     catapult.setWind(0);
     catapult.setGlow(false);
@@ -380,7 +407,7 @@ function run(session: GameSession): void {
     tapFlow.disarm();
     timers.clear();
     physics.removeRock();
-    rockMesh.visible = false;
+    hideRock();
     showArc(null);
     catapult.setWind(0);
     catapult.setGlow(false);
@@ -461,6 +488,7 @@ function run(session: GameSession): void {
       banner.hidden = true;
       flingReady = true;
       idleFor = 0;
+      if (megaNow) announceMega();
     });
   };
 
@@ -514,8 +542,11 @@ function run(session: GameSession): void {
     // Dev: a fling opened with no question can be dragged at once.
     if (!fact) flingReady = true;
     goTo(HOME_A, 0.5);
-    rockMesh.visible = true;
+    megaNow = devMegaAlways || isMegaReady(duds);
+    hideRock();
+    rockNow().visible = true;
     catapult.setGlow(true);
+    if (megaNow && !fact) announceMega();
     const held = devAim();
     if (held) {
       // Dev: hold the catapult wound to this aim with its arc shown.
@@ -560,10 +591,13 @@ function run(session: GameSession): void {
     sfx.whoosh();
     launched = false;
     aliveBefore = physics.goblinsOut().filter((o) => !o).length;
+    progressBefore = physics.progress();
+    firedMega = megaNow;
+    megaLanded = false;
     const thisTurn = turn;
     after(LAUNCH_DELAY, () => {
       if (turn !== thisTurn || phase !== 'flight') return;
-      physics.launch(shot);
+      physics.launch(shot, firedMega);
       launched = true;
       following = true;
     });
@@ -578,6 +612,12 @@ function run(session: GameSession): void {
     const knocked = aliveBefore - alive;
     renderChips();
     const fortCleared = alive === 0;
+    // Three duds in a row loads the Mega Boulder; progress, a new fort or firing it resets the count.
+    const madeProgress = progressBefore
+      ? progressScore(progressBefore, physics.progress()) > 0
+      : knocked > 0;
+    duds = firedMega ? 0 : nextDuds(duds, madeProgress, fortCleared);
+    firedMega = false;
     const worldFort = isWorldFort(fortIndex);
     const worldName = WORLDS[worldOf(fortIndex)].name;
     const call = callFor({
@@ -609,7 +649,7 @@ function run(session: GameSession): void {
         // The next fort grows into place; a new world swaps its scenery under a white fade.
         banner.hidden = true;
         physics.removeRock();
-        rockMesh.visible = false;
+        hideRock();
         const worldChanged = worldOf(next) !== worldOf(fortIndex) && devWorld() === null;
         buildFort(next, true);
         goTo(FORT_A, 0.4);
@@ -657,7 +697,7 @@ function run(session: GameSession): void {
     phase = 'done';
     clockRunning = false;
     setPlayVisible(false);
-    rockMesh.visible = false;
+    hideRock();
     const stars = starsFor(feed.correct, feed.answered);
     const newBest = session.recordStars(stars);
     if (stars === 3) sfx.cheer();
@@ -768,18 +808,26 @@ function run(session: GameSession): void {
 
     // The rock rides in the bucket until it is thrown, then follows its body.
     const rock = launched ? physics.rock() : null;
+    const held = rockNow();
     if (rock) {
-      rockMesh.visible = true;
-      rockMesh.position.set(rock.x, rock.y, 0);
-      rockMesh.rotation.z = rock.angle;
+      held.visible = true;
+      held.position.set(rock.x, rock.y, 0);
+      held.rotation.z = rock.angle;
+      // The Mega Boulder's first impact: a big dust puff and a boom.
+      if (firedMega && !megaLanded && (physics.touchedFort || rock.y <= MEGA_R + 0.1)) {
+        megaLanded = true;
+        sfx.boom();
+        megaRock.puff(rock.x, Math.max(rock.y - MEGA_R * 0.5, 0.4));
+      }
     } else if (phase === 'fling' || (phase === 'flight' && !launched)) {
       const b = catapult.bucket();
-      rockMesh.visible = true;
-      rockMesh.position.set(b.x, b.y, 0);
-      rockMesh.rotation.z = 0;
+      held.visible = true;
+      held.position.set(b.x, b.y, 0);
+      held.rotation.z = 0;
     } else if (launched && phase === 'flight') {
-      rockMesh.visible = false;
+      hideRock();
     }
+    megaRock.update(delta, elapsed, rock && firedMega && !megaLanded ? rock : null);
 
     if (phase === 'flight' && launched) {
       if (physics.settled() || physics.time > SETTLE_MAX) onSettled();
@@ -832,6 +880,7 @@ function run(session: GameSession): void {
     pause.dispose();
     mute.dispose();
     fortView.dispose();
+    megaRock.dispose();
     ctx.dispose();
   });
 }

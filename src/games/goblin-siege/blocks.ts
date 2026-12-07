@@ -22,7 +22,7 @@ import { BLOCK_DEPTH, type BlockKind, type BlockSpec, type Fort } from './forts'
 import { createGoblin, type Goblin } from './goblins';
 import { goblinY } from './forts';
 import type { WorldTheme } from './worlds';
-import { ROCK_R, TNT_RADIUS, type Physics, type PhysicsEvent } from './physics';
+import { MEGA_R, ROCK_R, TNT_RADIUS, type Physics, type PhysicsEvent } from './physics';
 
 const SHARDS = 8;
 const JELLY_WOBBLE = 0.4; // s
@@ -169,6 +169,136 @@ export function createRock(): Mesh {
     geometry,
     new MeshStandardMaterial({ color: 0x7d7f84, roughness: 0.95, flatShading: true }),
   );
+}
+
+/** The Mega Boulder: a glowing orange-gold lumpy rock twice the size, with sparkles circling it. */
+export interface MegaRock {
+  /** Place it like the ordinary rock: position and rotation.z; hidden until needed. */
+  mesh: Group;
+  /** Animates the glow and sparkles; `flying` is the rock's centre while it flies (it leaves a sparkle trail). */
+  update(delta: number, elapsed: number, flying: { x: number; y: number } | null): void;
+  /** A big dust puff at a point (the first impact). */
+  puff(x: number, y: number): void;
+  dispose(): void;
+}
+
+const MEGA_SPARKLES = 6;
+const TRAIL_DOTS = 10;
+const TRAIL_SECONDS = 0.4;
+const PUFFS = 12;
+const PUFF_SECONDS = 0.9;
+
+export function createMegaRock(scene: Scene): MegaRock {
+  const mesh = new Group();
+  const geometry = new IcosahedronGeometry(MEGA_R, 2);
+  const pos = geometry.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const k = 1 + 0.09 * Math.sin(x * 11.6 + y * 8.7) * Math.cos(z * 9.9 + x * 3.6);
+    pos.setXYZ(i, x * k, y * k, z * k);
+  }
+  geometry.computeVertexNormals();
+  const material = new MeshStandardMaterial({
+    color: 0xffa726,
+    emissive: 0xff8f00,
+    emissiveIntensity: 0.6,
+    roughness: 0.8,
+    flatShading: true,
+  });
+  mesh.add(new Mesh(geometry, material));
+  const sparkleGeometry = new SphereGeometry(0.1, 6, 4);
+  const sparkleMaterial = new MeshBasicMaterial({ color: 0xfff3b0 });
+  const sparkles = Array.from({ length: MEGA_SPARKLES }, () => {
+    const s = new Mesh(sparkleGeometry, sparkleMaterial);
+    mesh.add(s);
+    return s;
+  });
+  mesh.visible = false;
+
+  const holder = new Group();
+  scene.add(holder);
+  const trail = Array.from({ length: TRAIL_DOTS }, () => {
+    const m = new Mesh(
+      sparkleGeometry,
+      new MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0 }),
+    );
+    m.visible = false;
+    holder.add(m);
+    return { mesh: m, age: TRAIL_SECONDS };
+  });
+  let nextDot = 0;
+  let dropWait = 0;
+  const puffs: { mesh: Mesh; vx: number; vy: number; age: number }[] = [];
+  const puffGeometry = new SphereGeometry(0.4, 8, 6);
+
+  return {
+    mesh,
+    update(delta, elapsed, flying) {
+      material.emissiveIntensity = 0.65 + 0.35 * Math.sin(elapsed * 6);
+      sparkles.forEach((s, i) => {
+        const a = elapsed * 3 + (i / MEGA_SPARKLES) * Math.PI * 2;
+        s.position.set(Math.cos(a) * 1.25, Math.sin(a) * 1.25, Math.sin(a * 2 + i) * 0.5);
+        s.scale.setScalar(0.8 + 0.5 * Math.sin(elapsed * 9 + i));
+      });
+      dropWait -= delta;
+      if (flying && dropWait <= 0) {
+        dropWait = TRAIL_SECONDS / TRAIL_DOTS;
+        const dot = trail[nextDot];
+        nextDot = (nextDot + 1) % TRAIL_DOTS;
+        dot.age = 0;
+        dot.mesh.visible = true;
+        dot.mesh.position.set(
+          flying.x + (Math.random() - 0.5) * 0.8,
+          flying.y + (Math.random() - 0.5) * 0.8,
+          0.2,
+        );
+      }
+      for (const dot of trail) {
+        if (!dot.mesh.visible) continue;
+        dot.age += delta;
+        const f = dot.age / TRAIL_SECONDS;
+        (dot.mesh.material as MeshBasicMaterial).opacity = Math.max(0, 1 - f);
+        dot.mesh.scale.setScalar(1 + f);
+        if (f >= 1) dot.mesh.visible = false;
+      }
+      for (let i = puffs.length - 1; i >= 0; i--) {
+        const p = puffs[i];
+        p.age += delta;
+        const f = p.age / PUFF_SECONDS;
+        p.mesh.position.x += p.vx * (1 - f) * delta;
+        p.mesh.position.y += p.vy * (1 - f) * delta;
+        p.mesh.scale.setScalar(1 + f * 2.5);
+        (p.mesh.material as MeshBasicMaterial).opacity = 0.7 * (1 - f);
+        if (f >= 1) {
+          holder.remove(p.mesh);
+          (p.mesh.material as MeshBasicMaterial).dispose();
+          puffs.splice(i, 1);
+        }
+      }
+    },
+    puff(x, y) {
+      for (let i = 0; i < PUFFS; i++) {
+        const a = (i / PUFFS) * Math.PI * 2;
+        const m = new Mesh(
+          puffGeometry,
+          new MeshBasicMaterial({ color: 0xd9c7a0, transparent: true, opacity: 0.7 }),
+        );
+        m.position.set(x, y, 0.4);
+        holder.add(m);
+        puffs.push({ mesh: m, vx: Math.cos(a) * 3.2, vy: Math.sin(a) * 2.4 + 1.2, age: 0 });
+      }
+    },
+    dispose() {
+      geometry.dispose();
+      material.dispose();
+      sparkleGeometry.dispose();
+      sparkleMaterial.dispose();
+      puffGeometry.dispose();
+      scene.remove(holder);
+    },
+  };
 }
 
 export function createFortView(scene: Scene): FortView {
