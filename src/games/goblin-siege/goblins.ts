@@ -223,11 +223,25 @@ export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WOR
     crown.position.set(0, 0.2, 0);
     const band = new Mesh(new CylinderGeometry(0.2, 0.22, 0.1, 12), gold);
     crown.add(band);
+    const crystal = theme.kingGear === 'crystal';
+    // The Crystal Caves King wears three tall glowing cyan crystal shards on his band instead.
+    const shard = crystal
+      ? new MeshStandardMaterial({
+          color: 0x7fe7ff,
+          emissive: 0x2fc8e8,
+          emissiveIntensity: 0.9,
+          roughness: 0.25,
+        })
+      : gold;
     for (const x of [-0.14, 0, 0.14]) {
-      const point = new Mesh(new ConeGeometry(0.06, 0.16, 5), gold);
-      point.position.set(x, 0.12, 0);
+      const tall = x === 0 ? 0.36 : 0.28;
+      const point = crystal
+        ? new Mesh(new ConeGeometry(0.055, tall, 6), shard)
+        : new Mesh(new ConeGeometry(0.06, 0.16, 5), gold);
+      point.position.set(x, crystal ? 0.05 + tall / 2 : 0.12, 0);
+      if (crystal) point.rotation.z = -x * 1.2;
       crown.add(point);
-      crown.add(ball(gem, [0.035, 0.035, 0.035], [x, 0.21, 0]));
+      if (!crystal) crown.add(ball(gem, [0.035, 0.035, 0.035], [x, 0.21, 0]));
     }
     crown.add(ball(gem, [0.04, 0.04, 0.04], [0, 0, 0.215]));
     if (theme.kingGear === 'moss') {
