@@ -95,7 +95,7 @@ describe('reachability', () => {
   const tries = runs(grid.length, 80);
 
   // The forts of the newest phase; a quick run tests only those and a random four older ones.
-  const NEWEST_FROM = 16;
+  const NEWEST_FROM = 20;
   const older = FORTS.map((_, i) => i)
     .slice(0, NEWEST_FROM)
     .sort(() => Math.random() - 0.5)
@@ -363,6 +363,76 @@ describe('knocks', () => {
     });
     collect(physics, 1);
     expect(physics.goblinsOut()[0]).toBe(true);
+  });
+});
+
+describe('jelly blocks', () => {
+  const jelly: Fort = {
+    name: 'Jelly',
+    blocks: [{ kind: 'jelly', x: 0, y: 1.5, w: 1.6, h: 3 }],
+    goblins: [],
+  };
+
+  it(
+    'bounces a rock off its top with at least half its speed along the normal',
+    { timeout: LONG },
+    () => {
+      const physics = createPhysics();
+      // A lone jelly block (a big one: a light block is pushed into the ground and takes the bounce).
+      physics.build({
+        name: 'Jelly',
+        blocks: [{ kind: 'jelly', x: 0, y: 1.5, w: 4, h: 3 }],
+        goblins: [],
+      });
+      run(physics, 0.5);
+      const aim = aimThrough(FORT_X, 3 + 0.4 + 0.05, 55);
+      expect(aim).not.toBeNull();
+      physics.launch(aim!);
+      let lastY = physics.rock()!.y;
+      let fall = 0; // fastest downward speed before the bounce
+      let rise = 0; // fastest upward speed after it
+      let boings = 0;
+      for (let i = 0; i < 8 / FIXED_STEP; i++) {
+        physics.step(FIXED_STEP);
+        boings += physics.takeEvents().filter((e) => e.type === 'jellyBoing').length;
+        const y = physics.rock()?.y ?? lastY;
+        const vy = (y - lastY) / FIXED_STEP;
+        lastY = y;
+        if (boings === 0) fall = Math.max(fall, -vy);
+        else rise = Math.max(rise, vy);
+      }
+      expect(boings).toBeGreaterThan(0);
+      expect(fall).toBeGreaterThan(5);
+      expect(rise).toBeGreaterThanOrEqual(0.5 * fall);
+    },
+  );
+
+  it('never breaks, and stands still on its own for 5 s', { timeout: LONG }, () => {
+    const physics = createPhysics();
+    physics.build({
+      name: 'Jelly stack',
+      blocks: [
+        { kind: 'jelly', x: 0, y: 0.6, w: 1.2, h: 1.2 },
+        { kind: 'wood', x: 0, y: 1.4, w: 1.2, h: 0.4 },
+      ],
+      goblins: [],
+    });
+    run(physics, 5);
+    expect(physics.takeEvents().filter((e) => e.type !== 'thud')).toEqual([]);
+    expect(physics.block(0)).not.toBeNull();
+  });
+
+  it('shows a wobble event for a hard hit, at most one per 0.15 s', { timeout: LONG }, () => {
+    const physics = createPhysics();
+    physics.build(jelly);
+    run(physics, 0.5);
+    const aim = aimThrough(FORT_X - 0.8 - 0.3, 1.5, 20);
+    physics.launch(aim!);
+    const events = collect(physics, 2);
+    const boings = events.filter((e) => e.type === 'jellyBoing');
+    expect(boings.length).toBeGreaterThan(0);
+    expect(boings.length).toBeLessThanOrEqual(Math.ceil(2 / 0.15));
+    expect(physics.block(0)).not.toBeNull();
   });
 });
 

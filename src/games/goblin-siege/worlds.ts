@@ -8,8 +8,8 @@ export interface WorldTheme {
   ground: number;
   dirt: number;
   hills: [number, number, number];
-  /** Snowfall and white hill caps (Snowy Peaks only for now). */
-  snow: boolean;
+  /** The world's own scenery on top of the hills: snow, desert dunes and cacti, and so on. */
+  extras: 'none' | 'snow' | 'desert' | 'swamp' | 'volcano';
   /** The Goblin King's cape and crown trim in this world. */
   kingCape: number;
   kingTrim: number;
@@ -24,7 +24,7 @@ export const WORLDS: WorldTheme[] = [
     ground: 0x6abf4b,
     dirt: 0xb08a5a,
     hills: [0x58b04a, 0x4ea143, 0x63b955],
-    snow: false,
+    extras: 'none',
     kingCape: 0x7b3fb5,
     kingTrim: 0xffcc33,
     kingGear: 'crown',
@@ -35,7 +35,7 @@ export const WORLDS: WorldTheme[] = [
     ground: 0xeef4f8,
     dirt: 0xc9d6df,
     hills: [0xdfe9f0, 0xc8d7e2, 0xf4f8fb],
-    snow: true,
+    extras: 'snow',
     kingCape: 0x5fb6e8,
     kingTrim: 0xffffff,
     kingGear: 'fur',
@@ -46,7 +46,7 @@ export const WORLDS: WorldTheme[] = [
     ground: 0xe8c483,
     dirt: 0xcfa565,
     hills: [0xdeb46e, 0xd2a35c, 0xe9c88a],
-    snow: false,
+    extras: 'desert',
     kingCape: 0xe0a526,
     kingTrim: 0xc0392b,
     kingGear: 'scarf',
@@ -57,7 +57,7 @@ export const WORLDS: WorldTheme[] = [
     ground: 0x4f6b3a,
     dirt: 0x5a4632,
     hills: [0x3e5a32, 0x34502b, 0x4a663b],
-    snow: false,
+    extras: 'swamp',
     kingCape: 0x4b6b2f,
     kingTrim: 0x9b59b6,
     kingGear: 'moss',
@@ -68,7 +68,7 @@ export const WORLDS: WorldTheme[] = [
     ground: 0x5b4a45,
     dirt: 0x3d302c,
     hills: [0x4a3b37, 0x6b3f2f, 0x3a2e2b],
-    snow: false,
+    extras: 'volcano',
     kingCape: 0xb3261e,
     kingTrim: 0x222222,
     kingGear: 'iron',

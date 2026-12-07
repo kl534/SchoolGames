@@ -232,7 +232,7 @@ describe('worlds', () => {
       'Spooky Swamp',
       'Volcano',
     ]);
-    expect(WORLDS.filter((w) => w.snow).map((w) => w.name)).toEqual(['Snowy Peaks']);
+    expect(WORLDS.filter((w) => w.extras === 'snow').map((w) => w.name)).toEqual(['Snowy Peaks']);
   });
 
   it('groups forts in tens', () => {
@@ -246,7 +246,6 @@ describe('the Snowy Peaks world fort', () => {
   it('is fort 20, where ?king=1 goes, and its clear ends the run with the Snowy Peaks call', () => {
     expect(isWorldFort(19)).toBe(true);
     expect(FORTS[19].goblins.some((g) => g.kind === 'king')).toBe(true);
-    expect(kingFort(FORTS.length - 1)).toBe(19);
     expect(kingFort(12)).toBe(19);
     expect(kingFort(3)).toBe(9);
     const call = callFor({
@@ -261,6 +260,87 @@ describe('the Snowy Peaks world fort', () => {
       speech: 'You beat the Goblin King! Snowy Peaks cleared!',
     });
     expect(CALL_LINES).toContain(call.speech);
+  });
+});
+
+describe('the Desert Dunes forts', () => {
+  const jellyCount = (i: number) => FORTS[i].blocks.filter((b) => b.kind === 'jelly').length;
+  const goblinCount = (i: number, kind: string) =>
+    FORTS[i].goblins.filter((g) => g.kind === kind).length;
+
+  it('complete world 3: fort 30 is the world fort, where ?king=1 goes', () => {
+    expect(isWorldFort(29)).toBe(true);
+    expect(FORTS[29].goblins.some((g) => g.kind === 'king')).toBe(true);
+    expect(kingFort(FORTS.length - 1)).toBe(29);
+    expect(kingFort(24)).toBe(29);
+    expect(kingFort(12)).toBe(19);
+    const call = callFor({
+      knocked: 1,
+      touchedFort: true,
+      fortCleared: true,
+      worldFort: true,
+      worldName: WORLDS[worldOf(29)].name,
+    });
+    expect(call.speech).toBe('You beat the Goblin King! Desert Dunes cleared!');
+    expect(CALL_LINES).toContain(call.speech);
+  });
+
+  it('puts jelly where the doc says', () => {
+    expect(jellyCount(21)).toBe(1); // Cactus Corral: one block
+    expect(jellyCount(25)).toBe(3); // Bouncy Bazaar
+    expect(jellyCount(29)).toBe(2); // the pyramid
+    expect(jellyCount(22)).toBeGreaterThan(0); // Jelly Wall
+    expect(jellyCount(27)).toBeGreaterThan(0); // Scorpion Spire
+    // Jelly first appears alone: nothing in the earlier forts uses it.
+    FORTS.slice(0, 21).forEach((f) => expect(f.blocks.some((b) => b.kind === 'jelly')).toBe(false));
+    // The wall in front stands in front of the goblins.
+    const wall = FORTS[22];
+    const jelly = wall.blocks.find((b) => b.kind === 'jelly')!;
+    expect(wall.goblins.every((g) => g.x > jelly.x)).toBe(true);
+    // A goblin never stands on jelly.
+    for (const f of FORTS.slice(20)) {
+      for (const g of f.goblins.filter((k) => k.kind !== 'balloon')) {
+        const on = f.blocks.find(
+          (b) => Math.abs(g.x - b.x) < b.w / 2 && b.y + b.h / 2 === goblinY(f, g) - 0.45,
+        );
+        expect(on?.kind, f.name).not.toBe('jelly');
+      }
+    }
+  });
+
+  it('has the other things the doc names', () => {
+    const kinds = (i: number) => new Set(FORTS[i].blocks.map((b) => b.kind));
+    expect(kinds(20).has('wood')).toBe(true);
+    expect(FORTS[20].blocks.filter((b) => b.kind === 'wood').length).toBeGreaterThan(
+      FORTS[20].blocks.filter((b) => b.kind !== 'wood').length,
+    );
+    expect([
+      goblinCount(23, 'balloon'),
+      FORTS[23].blocks.filter((b) => b.kind === 'tnt').length,
+    ]).toEqual([1, 1]);
+    expect(goblinCount(24, 'helmet')).toBe(2);
+    expect(goblinCount(26, 'balloon')).toBe(2);
+    expect(goblinCount(26, 'helmet')).toBe(2);
+    expect(FORTS[27].blocks.reduce((m, b) => Math.max(m, b.y + b.h / 2), 0)).toBeGreaterThanOrEqual(
+      9,
+    );
+    for (const k of ['ice', 'tnt', 'jelly']) expect(kinds(28).has(k as 'ice'), k).toBe(true);
+    expect(goblinCount(28, 'balloon')).toBe(1);
+    expect(goblinCount(28, 'helmet')).toBeGreaterThan(0);
+    // The King stands on top of the pyramid.
+    const pyramid = FORTS[29];
+    const king = pyramid.goblins.find((g) => g.kind === 'king')!;
+    expect(goblinY(pyramid, king)).toBeGreaterThan(
+      Math.max(...pyramid.goblins.filter((g) => g !== king).map((g) => goblinY(pyramid, g))),
+    );
+    expect(pyramid.blocks.filter((b) => b.kind === 'tnt')).toHaveLength(2);
+  });
+
+  it('shows the desert extras only in the desert', () => {
+    expect(WORLDS.filter((w) => w.extras === 'desert').map((w) => w.name)).toEqual([
+      'Desert Dunes',
+    ]);
+    expect(WORLDS.map((w) => w.extras)).toEqual(['none', 'snow', 'desert', 'swamp', 'volcano']);
   });
 });
 
@@ -289,8 +369,8 @@ const ys = (b: BlockSpec): [number, number] => [b.y - b.h / 2, b.y + b.h / 2];
 const EPS = 1e-6;
 
 describe('forts', () => {
-  it('are the twenty agreed ones, the old six first', () => {
-    expect(FORTS).toHaveLength(20);
+  it('are the thirty agreed ones, the old six first', () => {
+    expect(FORTS).toHaveLength(30);
     expect(FORTS.map((f) => f.name)).toEqual([
       'Hut',
       'Watchtower',
@@ -312,6 +392,16 @@ describe('forts', () => {
       'Sky Bridge',
       'Snowball Fort',
       "Frost King's Citadel",
+      'Sand Hut',
+      'Cactus Corral',
+      'Jelly Wall',
+      'Oasis Tower',
+      'Sandstone Arch',
+      'Bouncy Bazaar',
+      'Dune Fortress',
+      'Scorpion Spire',
+      'Mirage Palace',
+      "Sand King's Pyramid",
     ]);
     expect(FORTS.slice(0, 6).map((f) => f.goblins.length)).toEqual([2, 2, 3, 4, 4, 5]);
     // Progress depends on their order and shape: a checksum of their data from before the worlds.
@@ -326,6 +416,12 @@ describe('forts', () => {
         .update(JSON.stringify(FORTS.slice(0, 16)))
         .digest('hex'),
     ).toBe('f9f085d51468ad4ea3311eaaba5f8a0efc5ef142a4bff566a8a18cd6c389fdfe');
+    // And the twenty that existed before the desert.
+    expect(
+      createHash('sha256')
+        .update(JSON.stringify(FORTS.slice(0, 20)))
+        .digest('hex'),
+    ).toBe('8ba5b0f9aa46e18dd33cf97126e622a965059e50b5b5dd60bcae4d3754baed7a');
     // The old six never use the new kinds.
     for (const f of FORTS.slice(0, 6)) {
       expect(f.blocks.some((b) => b.kind === 'tnt')).toBe(false);
@@ -350,8 +446,27 @@ describe('forts', () => {
       [17, 2, 1, 0, 1, 8, 10],
       [18, 1, 2, 0, 2, 8, 10],
       [19, 2, 2, 1, 2, 10, 12],
+      [20, 3, 0, 0, 0, 5, 7],
+      [21, 4, 0, 0, 0, 6, 8],
+      [22, 3, 0, 0, 0, 5, 7],
+      [23, 3, 0, 0, 1, 6, 8],
+      [24, 3, 2, 0, 0, 6, 8],
+      [25, 4, 0, 0, 2, 6, 8],
+      [26, 1, 2, 0, 0, 8, 10],
+      [27, 4, 0, 0, 0, 10, 11],
+      [28, 2, 2, 0, 1, 8, 10],
+      [29, 2, 2, 1, 2, 9, 12],
     ];
-    const balloons: Record<number, number> = { 16: 2, 17: 2, 18: 2, 19: 2 };
+    const balloons: Record<number, number> = {
+      16: 2,
+      17: 2,
+      18: 2,
+      19: 2,
+      23: 1,
+      26: 2,
+      27: 1,
+      28: 1,
+    };
     for (const [i, plain, helmet, king, tnt, low, high] of table) {
       const f = FORTS[i];
       const count = (kind: string) => f.goblins.filter((g) => (g.kind ?? 'plain') === kind).length;
@@ -399,7 +514,7 @@ describe('forts', () => {
   });
 
   it('has every complete world at exactly ten forts with one King on its tenth', () => {
-    for (let w = 0; w < 2; w++) {
+    for (let w = 0; w < 3; w++) {
       const world = FORTS.slice(w * 10, w * 10 + 10);
       expect(world, WORLDS[w].name).toHaveLength(10);
       world.forEach((f, i) => {
@@ -547,7 +662,7 @@ describe('forts', () => {
 
   it('lean on ice in the Ice Palace and on stone in the Stone Keep', () => {
     const area = (fort: (typeof FORTS)[number]) => {
-      const total = { wood: 0, stone: 0, ice: 0, tnt: 0 };
+      const total = { wood: 0, stone: 0, ice: 0, tnt: 0, jelly: 0 };
       for (const b of fort.blocks) total[b.kind] += b.w * b.h;
       return total;
     };

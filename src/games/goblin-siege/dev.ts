@@ -12,6 +12,7 @@
  * - `?world=<1-5>`: show that world's scenery on whatever fort (for checking the themes).
  * - `?blast=1`: the first fling's rock is aimed by itself at the first TNT crate of the fort.
  * - `?balloon=1`: the first fling's rock is aimed by itself at the fort's first balloon.
+ * - `?jelly=1`: the first fling's rock is aimed by itself at the fort's first jelly block.
  * - `?jeer=1`: after the intro, the first turn plays the jeer and reveal as if timed out.
  */
 import { BALLOON_UP, FORT_X, FORTS, goblinY, type Fort } from './forts';
@@ -144,6 +145,34 @@ export function balloonAim(fort: Fort): Aim | null {
       physics.step(FIXED_STEP);
       for (const e of physics.takeEvents()) {
         if (e.type === 'balloonPop' && e.index === index) return aim;
+      }
+    }
+  }
+  return null;
+}
+
+export function devJelly(): boolean {
+  return import.meta.env.DEV && params().get('jelly') === '1';
+}
+
+/**
+ * An aim that hits the fort's first jelly block: the flight is solved to end on the block's near
+ * face at a few launch angles, and each is tried in the physics until it wobbles that block.
+ */
+export function jellyAim(fort: Fort): Aim | null {
+  const index = fort.blocks.findIndex((b) => b.kind === 'jelly');
+  if (index < 0) return null;
+  const jelly = fort.blocks[index];
+  for (const angle of [30, 20, 40, 25, 35, 45, 50, 55, 60, 65, 15, 70]) {
+    const aim = aimThrough(FORT_X + jelly.x - jelly.w / 2 - 0.4, jelly.y, angle);
+    if (!aim) continue;
+    const physics = createPhysics();
+    physics.build(fort);
+    physics.launch(aim);
+    for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
+      physics.step(FIXED_STEP);
+      for (const e of physics.takeEvents()) {
+        if (e.type === 'jellyBoing' && e.index === index) return aim;
       }
     }
   }
