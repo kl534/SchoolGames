@@ -4,6 +4,7 @@ import {
   FORT_X,
   FORTS,
   isHung,
+  MAX_THICK,
   PAD_H,
   type Fort,
   type GoblinSpec,
@@ -11,6 +12,7 @@ import {
 import {
   createPhysics,
   FIXED_STEP,
+  GLASS_BREAK,
   KING_HITS,
   KNOCK_GAP,
   MEGA_MASS,
@@ -1069,6 +1071,147 @@ describe('bounce pads', () => {
         boings += physics.takeEvents().filter((e) => e.type === 'padBoing').length;
       }
       expect(boings).toBeGreaterThan(0);
+    },
+  );
+});
+
+describe('glass blocks', () => {
+  /** A glass cube on the ground with a wooden cube hung on a rope 0.115 m over it. */
+  const nudge: Fort = {
+    name: 'Nudge',
+    blocks: [
+      { kind: 'glass', x: 0, y: 0.25, w: 0.5, h: 0.5 },
+      { kind: 'wood', x: 0, y: 0.865, w: 0.5, h: 0.5 },
+    ],
+    goblins: [],
+    hooks: [{ x: 0, y: 3.2 }],
+    ropes: [{ block: 1, end: 'centre', hook: 0 }],
+  };
+  /** A glass cube hung 1 m over the ground. */
+  const drop: Fort = {
+    name: 'Drop',
+    blocks: [{ kind: 'glass', x: 0, y: 1.25, w: 0.5, h: 0.5 }],
+    goblins: [],
+    hooks: [{ x: 0, y: 3.5 }],
+    ropes: [{ block: 0, end: 'centre', hook: 0 }],
+  };
+
+  /** Fires through the rope's middle (well clear of the blocks), then runs until `seconds`. */
+  function cutRope(fort: Fort, y: number, seconds: number) {
+    const physics = createPhysics();
+    physics.build(fort);
+    run(physics, 1);
+    const aim = aimThrough(FORT_X, y, 30);
+    expect(aim).not.toBeNull();
+    physics.launch(aim!);
+    return { physics, events: collect(physics, seconds) };
+  }
+
+  it('has a break speed of at most 1.5 m/s and a 0.5 m thickness limit', () => {
+    expect(GLASS_BREAK).toBeLessThanOrEqual(1.5);
+    expect(MAX_THICK.glass).toBe(0.5);
+  });
+
+  it(
+    'breaks from a 1.5 m/s nudge (a wooden cube falling 0.115 m onto it)',
+    { timeout: LONG },
+    () => {
+      const { physics, events } = cutRope(nudge, 2.1, 3);
+      expect(events.filter((e) => e.type === 'ropeSnap')).toHaveLength(1);
+      expect(events.filter((e) => e.type === 'glassBreak' && e.index === 0)).toHaveLength(1);
+      expect(physics.block(0)).toBeNull();
+      expect(physics.block(1)).not.toBeNull();
+    },
+  );
+
+  it('breaks when dropped 1 m onto the ground', { timeout: LONG }, () => {
+    const { physics, events } = cutRope(drop, 2.6, 3);
+    expect(events.filter((e) => e.type === 'glassBreak')).toHaveLength(1);
+    expect(events.some((e) => e.type === 'iceBreak')).toBe(false);
+    expect(physics.block(0)).toBeNull();
+  });
+
+  it(
+    'breaks in a cascade: a falling glass tower shatters block by block',
+    { timeout: LONG },
+    () => {
+      const tower: Fort = {
+        name: 'Tower',
+        blocks: [0, 1, 2, 3].map((n) => ({
+          kind: 'glass' as const,
+          x: 0,
+          y: 0.5 + n,
+          w: 0.5,
+          h: 1,
+        })),
+        goblins: [],
+      };
+      const physics = createPhysics();
+      physics.build(tower);
+      run(physics, 1);
+      throwAtBlock(physics, 0, 1.5, 20);
+      const events = collect(physics, 4);
+      expect(events.filter((e) => e.type === 'glassBreak').length).toBeGreaterThanOrEqual(3);
+    },
+  );
+
+  it('stands 5 s untouched, with nothing breaking, as a tower of glass', { timeout: LONG }, () => {
+    const house: Fort = {
+      name: 'House',
+      blocks: [
+        { kind: 'glass', x: -0.8, y: 0.75, w: 0.4, h: 1.5 },
+        { kind: 'glass', x: 0.8, y: 0.75, w: 0.4, h: 1.5 },
+        { kind: 'glass', x: 0, y: 1.65, w: 2.2, h: 0.3 },
+        { kind: 'glass', x: 0, y: 2.55, w: 0.5, h: 1.5 },
+      ],
+      goblins: [{ x: 0 }],
+    };
+    const physics = createPhysics();
+    physics.build(house);
+    run(physics, 5);
+    expect(physics.takeEvents().filter((e) => e.type !== 'thud')).toEqual([]);
+    expect(physics.goblinsOut()).toEqual([false]);
+    house.blocks.forEach((spec, b) => {
+      const pose = physics.block(b)!;
+      expect(Math.abs(pose.y - spec.y)).toBeLessThan(0.05);
+    });
+  });
+
+  it('does not count a glass break as progress', { timeout: LONG }, () => {
+    const { physics, events } = cutRope(drop, 2.6, 3);
+    expect(events.some((e) => e.type === 'glassBreak')).toBe(true);
+    expect(physics.progress()).toEqual({
+      goblinsOut: 0,
+      helmetsOff: 0,
+      kingHits: 0,
+      balloonsPopped: 0,
+      ropesSnapped: 1,
+      blasts: 0,
+    });
+  });
+
+  it(
+    'puts a glass break back exactly with restore, and replays it the same',
+    { timeout: LONG },
+    () => {
+      const physics = createPhysics();
+      physics.build(nudge);
+      run(physics, 1);
+      const start = physics.snapshot();
+      const before = look(physics, nudge);
+      const aim = aimThrough(FORT_X, 2.1, 30)!;
+      physics.launch(aim);
+      const first = collect(physics, 3).filter((e) => e.type === 'glassBreak');
+      expect(first).toHaveLength(1);
+      const after = look(physics, nudge);
+      expect(after.blocks[0]).toBeNull();
+      physics.restore(start);
+      expect(look(physics, nudge)).toEqual(before);
+      expect(physics.block(0)).not.toBeNull();
+      physics.launch(aim);
+      const second = collect(physics, 3).filter((e) => e.type === 'glassBreak');
+      expect(second).toEqual(first);
+      expect(look(physics, nudge)).toEqual(after);
     },
   );
 });
