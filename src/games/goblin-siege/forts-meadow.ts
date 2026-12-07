@@ -74,12 +74,12 @@ export const MEADOW_FORTS: Fort[] = [
     name: 'Goblin Castle',
     blocks: [
       ...tower(-3.5, 1.8, [2.0, 1.8], 0, 'stone', 'wood'),
-      ...tower(3.5, 1.8, [2.0, 1.8], 0, 'wood', 'wood'),
+      ...tower(3.7, 1.8, [2.0, 1.2], 0, 'wood', 'wood'),
       ...tower(0, 2.2, [2.0, 2.0, 1.8], 0, 'stone', 'wood'),
       ...frame(-1.85, 1.0, 0, 1.7, 'ice', 'wood'),
       ...frame(1.85, 1.0, 0, 1.7, 'stone', 'wood'),
     ],
-    goblins: [{ x: -3.5 }, { x: 3.5 }, { x: 0 }, { x: -1.85 }, { x: 1.85 }],
+    goblins: [{ x: -3.5 }, { x: 3.7 }, { x: 0 }, { x: -1.85 }, { x: 1.85 }],
   },
   // ---------- World 1, Meadow (continued): forts 7 to 10 ----------
   {

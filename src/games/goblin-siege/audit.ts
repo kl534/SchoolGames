@@ -6,7 +6,7 @@
  * the one that did the most, then fires it with a random error, as a player who is only roughly
  * right would. The Mega Boulder is off here: a fort must be beatable without it.
  */
-import type { Fort } from './forts';
+import { FORT_X, type Fort } from './forts';
 import {
   createPhysics,
   FIXED_STEP,
@@ -94,7 +94,16 @@ export function auditFort(fort: Fort, seed: number): AuditResult {
     }
     if (!best || best.score <= 0) {
       physics.restore(start);
-      log.push(`shot ${shots + 1}: no aim on the grid does anything`);
+      const left = physics
+        .goblinsOut()
+        .flatMap((out, i) =>
+          out
+            ? []
+            : [
+                `${fort.goblins[i].kind ?? 'plain'} #${i} at x ${physics.goblin(i).x - FORT_X}, y ${physics.goblin(i).y}`,
+              ],
+        );
+      log.push(`shot ${shots + 1}: no aim on the grid does anything; left: ${left.join('; ')}`);
       return { cleared: false, shots, stuckAt: shots + 1, log };
     }
     const aim: Aim = {

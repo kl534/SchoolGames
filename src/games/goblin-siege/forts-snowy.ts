@@ -125,9 +125,9 @@ export const SNOWY_FORTS: Fort[] = [
       ...column(0, 0.8, [['ice', 3.0]]),
       ...column(-1.6, 1, [['tnt', 1]]),
       ...column(0, 7.8, [['wood', 0.3]], 3.0),
-      ...tower(-3.0, 1.4, [2.0, 2.0, 1.8], 3.3, 'ice', 'wood'),
-      ...tower(3.0, 1.4, [2.0, 2.0, 1.8], 3.3, 'ice', 'wood'),
-      ...tower(0, 1.6, [2.0, 2.0], 3.3, 'stone', 'wood'),
+      ...tower(-3.0, 1.4, [2.0, 1.2], 3.3, 'ice', 'wood'),
+      ...tower(3.0, 1.4, [2.0, 1.2], 3.3, 'ice', 'wood'),
+      ...tower(0, 1.6, [2.0, 2.0, 1.8], 3.3, 'stone', 'wood'),
     ],
     goblins: [
       { x: -3.0 },

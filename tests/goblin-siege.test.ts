@@ -440,7 +440,7 @@ describe('forts', () => {
     // blocks, see MAX_THICK): this checksum is of the rebuilt data. Change a fort on purpose, and
     // change the checksum with it.
     expect(createHash('sha256').update(JSON.stringify(FORTS)).digest('hex')).toBe(
-      '8407888c92ee172625b4e9b57e26d23385af37288897fc3a382dffd8a40fe61a',
+      '1121c603dc3d764e4cf9a5a4a47f7f0ddcba2af87138549629feb37a4aca20fc',
     );
     // The old six never use the new kinds.
     for (const f of FORTS.slice(0, 6)) {
