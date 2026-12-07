@@ -9,6 +9,8 @@
  *   in the clear sequence.
  * - `?king=1`: start on the current world's world fort with only the Goblin King left (for the
  *   world-cleared call and the results). Replaces `?castle=1`.
+ * - `?finale=1`: start on the last fort (50) with only the Goblin King left, for the grand finish
+ *   (the world-cleared call, the firework show and the "all 50 forts" results).
  * - `?world=<1-5>`: show that world's scenery on whatever fort (for checking the themes).
  * - `?blast=1`: the first fling's rock is aimed by itself at the first TNT crate of the fort.
  * - `?balloon=1`: the first fling's rock is aimed by itself at the fort's first balloon.
@@ -64,6 +66,10 @@ export function devJeer(): boolean {
 
 export function devKing(): boolean {
   return import.meta.env.DEV && params().get('king') === '1';
+}
+
+export function devFinale(): boolean {
+  return import.meta.env.DEV && params().get('finale') === '1';
 }
 
 /** The fort a `?king=1` run starts on: the current world's world fort, else the first with a King. */
