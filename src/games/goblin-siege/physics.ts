@@ -768,7 +768,8 @@ export function createPhysics(): Physics {
       });
       // Stiff, quick constraints, so a loaded rope bridge hardly sags.
       const stiffen = (c: DistanceConstraint | PointToPointConstraint) => {
-        for (const eq of c.equations) eq.setSpookParams(ROPE_STIFFNESS, ROPE_RELAXATION, FIXED_STEP);
+        for (const eq of c.equations)
+          eq.setSpookParams(ROPE_STIFFNESS, ROPE_RELAXATION, FIXED_STEP);
       };
       const hang = (i: number) => {
         const body = blocks[i]!;

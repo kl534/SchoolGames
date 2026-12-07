@@ -37,6 +37,8 @@ export interface GoblinSpec {
 export interface HookSpec {
   x: number;
   y: number;
+  /** Where the trunk stands when it is not right under the hook (a long branch reaches over). */
+  base?: number;
 }
 /** A rope from a block's top point (left end, right end or centre) up to a hook. */
 export interface RopeSpec {
@@ -65,6 +67,7 @@ export const KING_H = 1.4;
 export const BALLOON_R = 0.45; // m, the red balloon
 export const BALLOON_UP = 0.95; // m from the goblin's centre to the balloon's centre
 export const HOOK_TRUNK_W = 0.4; // m, a hook tree's trunk
+export const HOOK_TREE_LEAN = 0.7; // m a leaning tree's trunk rises over its hook
 export const HOOK_TOP = 0.3; // m a hook tree's branch rises over the hook
 export const MAX_FORT_W = 12;
 export const MAX_FORT_H = 12;
@@ -78,6 +81,10 @@ export { column } from './fort-column';
 
 /** Every fort in order; a world's forts are in its own file. */
 export const FORTS: Fort[] = [...MEADOW_FORTS, ...SNOWY_FORTS, ...DESERT_FORTS, ...SWAMP_FORTS];
+
+/** The top of a hook's tree: a little over the hook, or the top of its leaning trunk. */
+export const hookTreeTop = (h: HookSpec): number =>
+  h.base === undefined ? h.y + HOOK_TOP : h.y + HOOK_TREE_LEAN;
 
 /** Where a rope ties on a block: its top at the left end, the right end or the centre (fort-local). */
 export function ropeEnd(b: BlockSpec, end: RopeSpec['end']): { x: number; y: number } {
@@ -136,9 +143,10 @@ export function fortBounds(fort: Fort): { minX: number; maxX: number; maxY: numb
     );
   }
   for (const h of fort.hooks ?? []) {
-    minX = Math.min(minX, h.x - HOOK_TRUNK_W / 2);
-    maxX = Math.max(maxX, h.x + HOOK_TRUNK_W / 2);
-    maxY = Math.max(maxY, h.y + HOOK_TOP);
+    const base = h.base ?? h.x;
+    minX = Math.min(minX, h.x - HOOK_TRUNK_W / 2, base - HOOK_TRUNK_W / 2);
+    maxX = Math.max(maxX, h.x + HOOK_TRUNK_W / 2, base + HOOK_TRUNK_W / 2);
+    maxY = Math.max(maxY, hookTreeTop(h));
   }
   return { minX, maxX, maxY };
 }
