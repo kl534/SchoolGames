@@ -14,9 +14,10 @@
  * - `?balloon=1`: the first fling's rock is aimed by itself at the fort's first balloon.
  * - `?jelly=1`: the first fling's rock is aimed by itself at the fort's first jelly block.
  * - `?mega=1`: every rock is the Mega Boulder.
+ * - `?rope=1`: the first fling's rock is aimed by itself at the middle of the fort's first rope.
  * - `?jeer=1`: after the intro, the first turn plays the jeer and reveal as if timed out.
  */
-import { BALLOON_UP, FORT_X, FORTS, goblinY, type Fort } from './forts';
+import { BALLOON_UP, FORT_X, FORTS, goblinY, ropeEnd, type Fort } from './forts';
 import { createPhysics, FIXED_STEP, SETTLE_MAX } from './physics';
 import { GRAVITY, LAUNCH_POINT, MAX_SPEED, MIN_SPEED, type Aim } from './rules';
 import { FORTS_PER_WORLD, WORLDS, worldOf } from './worlds';
@@ -179,6 +180,35 @@ export function jellyAim(fort: Fort): Aim | null {
       for (const e of physics.takeEvents()) {
         if (e.type === 'jellyBoing' && e.index === index) return aim;
       }
+    }
+  }
+  return null;
+}
+
+export function devRope(): boolean {
+  return import.meta.env.DEV && params().get('rope') === '1';
+}
+
+/**
+ * An aim that snaps the fort's first rope: the flight is solved to pass through the rope's middle
+ * at a few launch angles, and each is tried in the physics until it snaps that rope.
+ */
+export function ropeAim(fort: Fort): Aim | null {
+  const rope = fort.ropes?.[0];
+  if (!rope) return null;
+  const end = ropeEnd(fort.blocks[rope.block], rope.end);
+  const hook = fort.hooks![rope.hook];
+  const x = FORT_X + (end.x + hook.x) / 2;
+  const y = (end.y + hook.y) / 2;
+  for (const angle of [30, 20, 40, 25, 35, 45, 50, 55, 60, 65, 15, 70]) {
+    const aim = aimThrough(x, y, angle);
+    if (!aim) continue;
+    const physics = createPhysics();
+    physics.build(fort);
+    physics.launch(aim);
+    for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
+      physics.step(FIXED_STEP);
+      for (const e of physics.takeEvents()) if (e.type === 'ropeSnap' && e.index === 0) return aim;
     }
   }
   return null;

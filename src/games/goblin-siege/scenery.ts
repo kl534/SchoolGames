@@ -4,6 +4,7 @@ import {
   Color,
   ConeGeometry,
   CylinderGeometry,
+  Fog,
   DirectionalLight,
   Group,
   HemisphereLight,
@@ -13,6 +14,7 @@ import {
   MeshBasicMaterial,
   MeshLambertMaterial,
   PlaneGeometry,
+  AdditiveBlending,
   Points,
   PointsMaterial,
   SphereGeometry,
@@ -25,6 +27,8 @@ const CLOUDS = 5;
 const HILLS = 12;
 const HILL_SCALE: [number, number, number] = [1.6, 0.55, 1];
 const DUNE_SCALE: [number, number, number] = [2.4, 0.32, 1]; // wider and lower
+const FIREFLIES = 20;
+const SWAMP_FOG = { color: 0x7a8f9e, near: 30, far: 90 };
 const SNOWFLAKES = 150;
 const SNOW_FALL = 1.1; // m/s
 const SNOW_BOX = { x0: -8, x1: 60, y1: 22, z0: -14, z1: 9 };
@@ -148,6 +152,86 @@ export function buildScenery(scene: Scene): Scenery {
   desert.visible = false;
   scene.add(desert);
 
+  // Swamp extras: crooked dead trees behind the play line, dark puddles with lily pads and
+  // fireflies drifting about.
+  const swamp = new Group();
+  const deadWood = new MeshLambertMaterial({ color: 0x4a3a2c });
+  const trunkPart = new CylinderGeometry(0.16, 0.3, 3.2, 7);
+  const limbPart = new CylinderGeometry(0.05, 0.12, 1.6, 6);
+  [
+    [-3, -7, 1.0, 0.12],
+    [8, -11, 1.3, -0.15],
+    [16, -8, 0.9, 0.18],
+    [37, -9, 1.2, -0.1],
+    [45, -12, 1.5, 0.14],
+    [55, -7, 1.0, -0.18],
+    [28, -16, 1.6, 0.1],
+  ].forEach(([x, z, scale, lean]) => {
+    const tree = new Group();
+    const trunk = new Mesh(trunkPart, deadWood);
+    trunk.position.y = 1.6;
+    trunk.rotation.z = lean;
+    tree.add(trunk);
+    for (const side of [-1, 1]) {
+      const limb = new Mesh(limbPart, deadWood);
+      limb.position.set(side * 0.55 + lean * 2, 2.9 + side * 0.2, 0);
+      limb.rotation.z = -side * 0.9 + lean;
+      tree.add(limb);
+    }
+    tree.position.set(x, 0, z);
+    tree.scale.setScalar(scale);
+    swamp.add(tree);
+  });
+  const puddleMaterial = new MeshLambertMaterial({ color: 0x2f3d33 });
+  const padMaterial = new MeshLambertMaterial({ color: 0x5f9a45 });
+  const padGeometry = new CircleGeometry(0.4, 14, 0.5, Math.PI * 2 - 0.9);
+  [
+    [10, 3.5, 1.6],
+    [40, 3.2, 1.9],
+    [-2, 5.5, 1.4],
+    [52, 5.8, 1.7],
+    [19, -4.5, 1.8],
+    [33, -5, 1.5],
+  ].forEach(([x, z, r], k) => {
+    const puddle = new Mesh(new CircleGeometry(r, 20), puddleMaterial);
+    puddle.rotation.x = -Math.PI / 2;
+    puddle.scale.y = 0.6;
+    puddle.position.set(x, 0.02, z);
+    swamp.add(puddle);
+    for (let n = 0; n < 3; n++) {
+      const pad = new Mesh(padGeometry, padMaterial);
+      pad.rotation.x = -Math.PI / 2;
+      pad.rotation.z = k + n * 2;
+      pad.position.set(x + (n - 1) * r * 0.45, 0.03, z + (((n * 5) % 3) - 1) * r * 0.2);
+      swamp.add(pad);
+    }
+  });
+  const flyData = new Float32Array(FIREFLIES * 3);
+  const flyHome = new Float32Array(FIREFLIES * 3);
+  for (let i = 0; i < FIREFLIES; i++) {
+    flyHome[i * 3] = -4 + ((i * 37) % 100) * 0.01 * 62;
+    flyHome[i * 3 + 1] = 1 + ((i * 53) % 100) * 0.01 * 8;
+    flyHome[i * 3 + 2] = -10 + ((i * 71) % 100) * 0.01 * 14;
+  }
+  flyData.set(flyHome);
+  const flyGeometry = new BufferGeometry();
+  flyGeometry.setAttribute('position', new BufferAttribute(flyData, 3));
+  const fireflies = new Points(
+    flyGeometry,
+    new PointsMaterial({
+      color: 0xe4ff6a,
+      size: 0.4,
+      sizeAttenuation: true,
+      blending: AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  fireflies.frustumCulled = false;
+  swamp.add(fireflies);
+  swamp.visible = false;
+  scene.add(swamp);
+
   // Five puffy clouds drifting slowly to the right, and round again.
   const clouds: { group: Group; speed: number }[] = [];
   const puff = new SphereGeometry(1, 12, 8);
@@ -178,6 +262,14 @@ export function buildScenery(scene: Scene): Scenery {
         c.group.position.x += c.speed * delta;
         if (c.group.position.x > 100) c.group.position.x = -50;
       }
+      if (swamp.visible) {
+        for (let i = 0; i < FIREFLIES; i++) {
+          flyData[i * 3] = flyHome[i * 3] + Math.sin(elapsed * 0.5 + i * 1.7) * 1.2;
+          flyData[i * 3 + 1] = flyHome[i * 3 + 1] + Math.sin(elapsed * 0.8 + i * 2.3) * 0.7;
+          flyData[i * 3 + 2] = flyHome[i * 3 + 2] + Math.cos(elapsed * 0.4 + i) * 0.8;
+        }
+        flyGeometry.attributes.position.needsUpdate = true;
+      }
       if (snowfall.visible) {
         for (let i = 0; i < SNOWFLAKES; i++) {
           let y = flakeData[i * 3 + 1] - SNOW_FALL * delta;
@@ -197,6 +289,10 @@ export function buildScenery(scene: Scene): Scenery {
       for (const cap of caps) cap.visible = theme.extras === 'snow';
       snowfall.visible = theme.extras === 'snow';
       desert.visible = isDesert;
+      swamp.visible = theme.extras === 'swamp';
+      // A soft grey-green mist in the swamp, and none anywhere else.
+      scene.fog =
+        theme.extras === 'swamp' ? new Fog(SWAMP_FOG.color, SWAMP_FOG.near, SWAMP_FOG.far) : null;
       hillList.forEach((hill) => hill.scale.set(...(isDesert ? DUNE_SCALE : HILL_SCALE)));
       // A big pale sun disc in the desert.
       sunDisc.scale.setScalar(isDesert ? 2.2 : 1);

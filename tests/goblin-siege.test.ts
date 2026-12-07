@@ -17,6 +17,8 @@ import {
   fortBounds,
   goblinSize,
   goblinY,
+  isHung,
+  HOOK_TRUNK_W,
   type BlockSpec,
 } from '../src/games/goblin-siege/forts';
 import {
@@ -303,7 +305,6 @@ describe('the Desert Dunes forts', () => {
   it('complete world 3: fort 30 is the world fort, where ?king=1 goes', () => {
     expect(isWorldFort(29)).toBe(true);
     expect(FORTS[29].goblins.some((g) => g.kind === 'king')).toBe(true);
-    expect(kingFort(FORTS.length - 1)).toBe(29);
     expect(kingFort(24)).toBe(29);
     expect(kingFort(12)).toBe(19);
     const call = callFor({
@@ -376,6 +377,130 @@ describe('the Desert Dunes forts', () => {
   });
 });
 
+describe('the Spooky Swamp forts', () => {
+  const count = (i: number, kind: string) => FORTS[i].goblins.filter((g) => g.kind === kind).length;
+  const tnt = (i: number) => FORTS[i].blocks.filter((b) => b.kind === 'tnt').length;
+  /** The block a goblin stands on. */
+  const under = (i: number, g: (typeof FORTS)[number]['goblins'][number]): number => {
+    const f = FORTS[i];
+    const y = goblinY(f, g) - goblinSize(g).h / 2;
+    return f.blocks.findIndex(
+      (b) => Math.abs(b.y + b.h / 2 - y) < 1e-6 && Math.abs(g.x - b.x) < b.w / 2,
+    );
+  };
+  const onRope = (i: number) =>
+    FORTS[i].goblins.filter((g) => g.kind !== 'balloon' && isHung(FORTS[i], under(i, g)));
+  const heights = (i: number) => {
+    const f = FORTS[i];
+    return new Set((f.ropes ?? []).map((r) => f.blocks[r.block].y));
+  };
+
+  it('complete world 4: fort 40 is the world fort, where ?king=1 goes', () => {
+    expect(FORTS).toHaveLength(40);
+    expect(isWorldFort(39)).toBe(true);
+    expect(FORTS[39].goblins.some((g) => g.kind === 'king')).toBe(true);
+    expect(kingFort(FORTS.length - 1)).toBe(39);
+    expect(kingFort(33)).toBe(39);
+    expect(kingFort(24)).toBe(29);
+    const call = callFor({
+      knocked: 1,
+      touchedFort: true,
+      fortCleared: true,
+      worldFort: true,
+      worldName: WORLDS[worldOf(39)].name,
+    });
+    expect(call.speech).toBe('You beat the Goblin King! Spooky Swamp cleared!');
+    expect(CALL_LINES).toContain(call.speech);
+  });
+
+  it('brings ropes in alone: the first hanging platform is fort 32', () => {
+    FORTS.slice(0, 31).forEach((f) => expect(f.ropes).toBeUndefined());
+    const hollow = FORTS[31];
+    expect(hollow.ropes).toHaveLength(2);
+    expect(new Set(hollow.ropes!.map((r) => r.block)).size).toBe(1);
+    expect(hollow.ropes!.map((r) => r.end).sort()).toEqual(['left', 'right']);
+    expect(onRope(31)).toHaveLength(2);
+    // Stilt Hut: a hut on tall thin posts.
+    const posts = FORTS[30].blocks.filter((b) => b.w <= 0.5 && b.h >= 3);
+    expect(posts.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('has a rope bridge between two towers with goblins on it', () => {
+    const bridge = FORTS[32];
+    expect(bridge.links!.length).toBeGreaterThanOrEqual(3);
+    const planks = new Set(bridge.links!.flat());
+    expect(planks.size).toBeGreaterThanOrEqual(4);
+    expect(planks.size).toBeLessThanOrEqual(6);
+    for (const n of planks) {
+      expect([bridge.blocks[n].w, bridge.blocks[n].h, bridge.blocks[n].kind]).toEqual([
+        0.9,
+        0.15,
+        'wood',
+      ]);
+    }
+    expect(onRope(32).length).toBeGreaterThanOrEqual(2);
+    // Two towers, one on each side of the bridge.
+    const xsOfPlanks = [...planks].map((n) => bridge.blocks[n].x);
+    const towers = bridge.blocks.filter((b, n) => !planks.has(n) && b.w >= 2);
+    expect(towers.some((b) => b.x < Math.min(...xsOfPlanks))).toBe(true);
+    expect(towers.some((b) => b.x > Math.max(...xsOfPlanks))).toBe(true);
+  });
+
+  it('has the other things the doc names', () => {
+    const kinds = (i: number) => new Set(FORTS[i].blocks.map((b) => b.kind));
+    // Mossy Mill: jelly, TNT and a hanging platform.
+    expect(kinds(33).has('jelly')).toBe(true);
+    expect(tnt(33)).toBe(1);
+    expect(FORTS[33].ropes!.length).toBeGreaterThan(0);
+    // Hanging Gardens: three platforms at three heights.
+    expect(heights(34).size).toBe(3);
+    expect(new Set(FORTS[34].ropes!.map((r) => r.block)).size).toBe(3);
+    // Bog Tower: a tall tower and two balloons.
+    expect(count(35, 'balloon')).toBe(2);
+    expect(FORTS[35].blocks.reduce((m, b) => Math.max(m, b.y + b.h / 2), 0)).toBeGreaterThanOrEqual(
+      10,
+    );
+    // Croaker Keep: a stone keep, helmets and a bridge.
+    expect(count(36, 'helmet')).toBeGreaterThan(0);
+    expect(FORTS[36].links!.length).toBeGreaterThan(0);
+    expect(FORTS[36].blocks.filter((b) => b.kind === 'stone').length).toBeGreaterThan(4);
+    // Willow Watch: one platform on one rope.
+    expect(FORTS[37].ropes).toHaveLength(1);
+    expect(FORTS[37].ropes![0].end).toBe('centre');
+    expect(onRope(37).length).toBeGreaterThanOrEqual(1);
+    // Mire Manor: every element so far.
+    for (const k of ['ice', 'tnt', 'jelly', 'stone', 'wood'])
+      expect(kinds(38).has(k as 'ice'), k).toBe(true);
+    expect(count(38, 'balloon')).toBeGreaterThan(0);
+    expect(count(38, 'helmet')).toBeGreaterThan(0);
+    expect(FORTS[38].ropes!.length).toBeGreaterThan(0);
+    expect(FORTS[38].links!.length).toBeGreaterThan(0);
+    // The Bog King: on a hanging platform, with a bridge and two TNT.
+    const f = FORTS[39];
+    const king = f.goblins.find((g) => g.kind === 'king')!;
+    expect(isHung(f, under(39, king))).toBe(true);
+    expect(f.links!.length).toBeGreaterThan(0);
+    expect(tnt(39)).toBe(2);
+  });
+
+  it('puts ropes in the swamp only', () => {
+    FORTS.forEach((f, i) => {
+      if (worldOf(i) !== 3) expect(f.hooks, f.name).toBeUndefined();
+    });
+    expect(WORLDS.filter((w) => w.extras === 'swamp').map((w) => w.name)).toEqual(['Spooky Swamp']);
+  });
+
+  it('keeps every fort within the goblin counts of its place in the world', () => {
+    const world = FORTS.slice(30);
+    world.forEach((f, n) => {
+      const goblins = f.goblins.length;
+      const [lo, hi] = n < 3 ? [3, 4] : n < 7 ? [4, 5] : n < 9 ? [5, 6] : [5, 7];
+      expect(goblins, f.name).toBeGreaterThanOrEqual(lo);
+      expect(goblins, f.name).toBeLessThanOrEqual(hi);
+    });
+  });
+});
+
 describe('nextFort', () => {
   it('goes in order and the last built fort loops to the first', () => {
     expect(nextFort(0, 16)).toBe(1);
@@ -401,8 +526,8 @@ const ys = (b: BlockSpec): [number, number] => [b.y - b.h / 2, b.y + b.h / 2];
 const EPS = 1e-6;
 
 describe('forts', () => {
-  it('are the thirty agreed ones, the old six first', () => {
-    expect(FORTS).toHaveLength(30);
+  it('are the forty agreed ones, the old six first', () => {
+    expect(FORTS).toHaveLength(40);
     expect(FORTS.map((f) => f.name)).toEqual([
       'Hut',
       'Watchtower',
@@ -434,13 +559,29 @@ describe('forts', () => {
       'Scorpion Spire',
       'Mirage Palace',
       "Sand King's Pyramid",
+      'Stilt Hut',
+      'Lantern Hollow',
+      'Rope Bridge',
+      'Mossy Mill',
+      'Hanging Gardens',
+      'Bog Tower',
+      'Croaker Keep',
+      'Willow Watch',
+      'Mire Manor',
+      "Bog King's Tree Fort",
     ]);
     expect(FORTS.slice(0, 6).map((f) => f.goblins.length)).toEqual([2, 2, 3, 4, 4, 5]);
-    // Progress stores only the fort index, so the layouts were rebuilt on purpose here (no thick
+    // Progress stores only the fort index, so the first thirty layouts were rebuilt on purpose here (no thick
     // blocks, see MAX_THICK): this checksum is of the rebuilt data. Change a fort on purpose, and
     // change the checksum with it.
+    expect(
+      createHash('sha256')
+        .update(JSON.stringify(FORTS.slice(0, 30)))
+        .digest('hex'),
+    ).toBe('1121c603dc3d764e4cf9a5a4a47f7f0ddcba2af87138549629feb37a4aca20fc');
+    // And all forty, with the swamp (ropes and hooks included).
     expect(createHash('sha256').update(JSON.stringify(FORTS)).digest('hex')).toBe(
-      '1121c603dc3d764e4cf9a5a4a47f7f0ddcba2af87138549629feb37a4aca20fc',
+      'e4b4754236a712e15bc8c0efc6c4b2b730b256934a8615c3688aabc917ffd675',
     );
     // The old six never use the new kinds.
     for (const f of FORTS.slice(0, 6)) {
@@ -549,7 +690,7 @@ describe('forts', () => {
   });
 
   it('has every complete world at exactly ten forts with one King on its tenth', () => {
-    for (let w = 0; w < 3; w++) {
+    for (let w = 0; w < 4; w++) {
       const world = FORTS.slice(w * 10, w * 10 + 10);
       expect(world, WORLDS[w].name).toHaveLength(10);
       world.forEach((f, i) => {
@@ -590,14 +731,63 @@ describe('forts', () => {
   describe.each(FORTS.map((f, i) => [i, f.name] as const))('fort %i (%s)', (i) => {
     const fort = FORTS[i];
 
-    it('rests every block on the ground or on a block it overlaps by 0.2 m', () => {
-      for (const b of fort.blocks) {
+    it('rests every block on the ground or on a block it overlaps by 0.2 m (a hung block need not)', () => {
+      fort.blocks.forEach((b, n) => {
+        if (isHung(fort, n)) return;
         const bottom = b.y - b.h / 2;
         const onGround = Math.abs(bottom) < EPS;
         const onBlock = fort.blocks.some(
           (o) => o !== b && Math.abs(ys(o)[1] - bottom) < EPS && overlap(xs(o), xs(b)) >= 0.2 - EPS,
         );
         expect(onGround || onBlock, `block at ${b.x},${b.y}`).toBe(true);
+      });
+    });
+
+    it('ties every rope to a real block and hook, and keeps the hook trees clear of everything', () => {
+      for (const r of fort.ropes ?? []) {
+        expect(fort.blocks[r.block], 'rope block').toBeDefined();
+        expect(fort.hooks?.[r.hook], 'rope hook').toBeDefined();
+      }
+      for (const [a, b] of fort.links ?? []) {
+        expect(fort.blocks[a] && fort.blocks[b], 'link planks').toBeTruthy();
+        // The right end of the first meets the left end of the next, a little apart.
+        const gap =
+          fort.blocks[b].x - fort.blocks[b].w / 2 - (fort.blocks[a].x + fort.blocks[a].w / 2);
+        expect(gap).toBeGreaterThan(0);
+        expect(gap).toBeLessThan(0.5);
+        expect(fort.blocks[a].y).toBeCloseTo(fort.blocks[b].y, 6);
+      }
+      // A hung block really is held: it has a rope, or a chain of links that reaches one.
+      fort.blocks.forEach((_, n) => {
+        if (!isHung(fort, n)) return;
+        const held = new Set((fort.ropes ?? []).map((r) => r.block));
+        let grew = true;
+        while (grew) {
+          grew = false;
+          for (const [a, b] of fort.links ?? []) {
+            if (held.has(a) !== held.has(b)) {
+              held.add(a);
+              held.add(b);
+              grew = true;
+            }
+          }
+        }
+        expect(held.has(n), `block ${n} hangs on nothing`).toBe(true);
+      });
+      for (const h of fort.hooks ?? []) {
+        const base = h.base ?? h.x;
+        const trunk: [number, number] = [base - HOOK_TRUNK_W / 2, base + HOOK_TRUNK_W / 2];
+        for (const b of fort.blocks) {
+          const clash = overlap(trunk, xs(b)) > EPS && b.y - b.h / 2 < h.y - EPS;
+          expect(clash, `hook tree at ${base} in block ${JSON.stringify(b)}`).toBe(false);
+        }
+        for (const g of fort.goblins) {
+          const size = goblinSize(g);
+          const clash =
+            overlap(trunk, [g.x - size.w / 2, g.x + size.w / 2]) > EPS &&
+            goblinY(fort, g) - size.h / 2 < h.y - EPS;
+          expect(clash, `hook tree at ${base} in goblin at ${g.x}`).toBe(false);
+        }
       }
     });
 

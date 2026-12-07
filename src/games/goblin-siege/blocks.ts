@@ -18,13 +18,23 @@ import {
   SRGBColorSpace,
   type Scene,
 } from 'three';
-import { BLOCK_DEPTH, type BlockKind, type BlockSpec, type Fort } from './forts';
+import {
+  BLOCK_DEPTH,
+  HOOK_TOP,
+  HOOK_TRUNK_W,
+  hookTreeTop,
+  type BlockKind,
+  type BlockSpec,
+  type Fort,
+} from './forts';
 import { createGoblin, type Goblin } from './goblins';
 import { goblinY } from './forts';
 import type { WorldTheme } from './worlds';
 import { MEGA_R, ROCK_R, TNT_RADIUS, type Physics, type PhysicsEvent } from './physics';
 
 const SHARDS = 8;
+const ROPE_VISUAL_R = 0.045; // m, the thickness of a drawn rope
+const SNAP_SECONDS = 0.3; // s the frayed ends flick
 const JELLY_WOBBLE = 0.4; // s
 
 /** 0 until t = 0, a little over 1 near the end, and exactly 1 from t = 1. */
@@ -146,6 +156,8 @@ export interface FortView {
   jeer(seconds: number, out: readonly boolean[]): void;
   /** The squash wobble of a jelly block (by block index). */
   wobble(index: number): void;
+  /** Two frayed rope ends flicking apart at a point (a rope snapped). */
+  fray(x: number, y: number): void;
   /** A burst of ice shards at a point. */
   shards(x: number, y: number): void;
   /** A cartoon explosion at a point: a fireball, smoke and splinters. */
@@ -326,6 +338,9 @@ export function createFortView(scene: Scene): FortView {
     opacity: 0.85,
     roughness: 0.3,
   });
+  const ropeMaterial = new MeshStandardMaterial({ color: 0x8a6a3c, roughness: 1 });
+  const ropeGeometry = new CylinderGeometry(ROPE_VISUAL_R, ROPE_VISUAL_R, 1, 6);
+  const trunkMaterial = new MeshStandardMaterial({ color: 0x3f2c1e, roughness: 1 });
   const label = tntLabel();
   const edge = new LineBasicMaterial({ color: 0xffffff });
   const shardMaterial = new MeshStandardMaterial({
@@ -339,6 +354,9 @@ export function createFortView(scene: Scene): FortView {
   scene.add(holder);
 
   let blockMeshes: (Object3D | null)[] = [];
+  /** The hook trees and the rope meshes (one per rope, hidden once it snaps). */
+  let trees: Group[] = [];
+  let ropeMeshes: Mesh[] = [];
   let specs: BlockSpec[] = [];
   let goblinList: Goblin[] = [];
   let fortSpec: Fort | null = null;
@@ -357,6 +375,8 @@ export function createFortView(scene: Scene): FortView {
     for (const child of [...holder.children]) holder.remove(child);
     blockMeshes = [];
     goblinList = [];
+    trees = [];
+    ropeMeshes = [];
   };
 
   const view: FortView = {
@@ -388,6 +408,41 @@ export function createFortView(scene: Scene): FortView {
         holder.add(mesh);
         return mesh;
       });
+      // Dead-tree gallows: a dark trunk from the ground up to each hook, with a short branch.
+      trees = (fort.hooks ?? []).map((h) => {
+        const tree = new Group();
+        const base = h.base ?? h.x;
+        const top = hookTreeTop(h) - (h.base === undefined ? HOOK_TOP : 0);
+        const trunk = new Mesh(
+          new CylinderGeometry(HOOK_TRUNK_W * 0.35, HOOK_TRUNK_W * 0.55, top, 7),
+          trunkMaterial,
+        );
+        trunk.position.set(base - h.x, top / 2, 0);
+        // A short twig by the hook, or a long branch reaching over from a leaning tree.
+        const lean = h.base !== undefined;
+        const from = lean ? { x: base - h.x, y: top } : { x: 0, y: h.y - 0.3 };
+        const to = lean ? { x: 0, y: h.y } : { x: 0.5, y: h.y + 0.2 };
+        const dx = to.x - from.x;
+        const dy = to.y - from.y;
+        const branch = new Mesh(
+          new CylinderGeometry(0.06, 0.12, Math.hypot(dx, dy), 6),
+          trunkMaterial,
+        );
+        branch.position.set(from.x + dx / 2, from.y + dy / 2, 0);
+        branch.rotation.z = Math.atan2(dy, dx) - Math.PI / 2;
+        const knob = new Mesh(new SphereGeometry(0.1, 8, 6), ropeMaterial);
+        knob.position.set(0, h.y, 0.05);
+        tree.add(trunk, branch, knob);
+        tree.position.set(h.x, 0, -0.3);
+        holder.add(tree);
+        return tree;
+      });
+      ropeMeshes = [...(fort.ropes ?? []), ...(fort.links ?? [])].map(() => {
+        const rope = new Mesh(ropeGeometry, ropeMaterial);
+        rope.visible = false;
+        holder.add(rope);
+        return rope;
+      });
       goblinList = fort.goblins.map((g) => {
         const goblin = createGoblin(g.kind, theme);
         goblin.object.position.set(0, goblinY(fort, g), 0);
@@ -408,6 +463,16 @@ export function createFortView(scene: Scene): FortView {
         mesh.position.set(pose.x, pose.y, 0);
         mesh.rotation.z = pose.angle;
       });
+      physics.ropes().forEach((r, i) => {
+        const mesh = ropeMeshes[i];
+        if (!mesh) return;
+        mesh.visible = !r.snapped && (!popIn || age > POP_IN);
+        const dx = r.b.x - r.a.x;
+        const dy = r.b.y - r.a.y;
+        mesh.position.set((r.a.x + r.b.x) / 2, (r.a.y + r.b.y) / 2, 0.05);
+        mesh.scale.set(1, Math.max(0.001, Math.hypot(dx, dy)), 1);
+        mesh.rotation.z = Math.atan2(dy, dx) - Math.PI / 2;
+      });
       const out = physics.goblinsOut();
       goblinList.forEach((g, i) => {
         if (out[i]) return;
@@ -425,6 +490,8 @@ export function createFortView(scene: Scene): FortView {
           view.blast(e.x, e.y);
         } else if (e.type === 'jellyBoing') {
           view.wobble(e.index);
+        } else if (e.type === 'ropeSnap') {
+          view.fray(e.x, e.y);
         } else if (e.type === 'balloonPop') {
           goblinList[e.index]?.balloonPop();
         } else if (e.type === 'helmetOff') {
@@ -465,6 +532,38 @@ export function createFortView(scene: Scene): FortView {
       };
       wobbles.set(index, effect);
       effects.push(effect);
+    },
+
+    fray(x, y) {
+      for (const side of [-1, 1]) {
+        const material = new MeshStandardMaterial({
+          color: 0x8a6a3c,
+          transparent: true,
+          opacity: 1,
+        });
+        const end = new Mesh(new CylinderGeometry(0.06, 0.03, 0.5, 5), material);
+        end.position.set(x + side * 0.1, y, 0.1);
+        holder.add(end);
+        let t = 0;
+        effects.push({
+          step(delta) {
+            t += delta;
+            const f = Math.min(1, t / SNAP_SECONDS);
+            // The frayed end whips out and flicks about its tied end.
+            end.rotation.z = side * (0.4 + 2.2 * f) + Math.sin(f * 24) * 0.3;
+            end.position.x = x + side * (0.1 + 0.25 * f);
+            end.position.y = y - 0.5 * f * f;
+            material.opacity = 1 - f * f;
+            if (f >= 1) {
+              holder.remove(end);
+              end.geometry.dispose();
+              material.dispose();
+              return true;
+            }
+            return false;
+          },
+        });
+      }
     },
 
     shards(x, y) {
@@ -578,6 +677,7 @@ export function createFortView(scene: Scene): FortView {
         // Everything grows into place from the ground up, with a small overshoot.
         const grow = (bottom: number) => easeOutBack((age - bottom * 0.06) / POP_IN);
         blockMeshes.forEach((mesh, i) => mesh?.scale.setScalar(grow(specs[i].y - specs[i].h / 2)));
+        trees.forEach((tree) => tree.scale.setScalar(grow(0)));
         const fort = fortSpec;
         goblinList.forEach((g, i) =>
           g.object.scale.setScalar(grow(goblinY(fort, fort.goblins[i]))),

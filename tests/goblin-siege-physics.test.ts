@@ -3,6 +3,7 @@ import {
   BALLOON_UP,
   FORT_X,
   FORTS,
+  isHung,
   type Fort,
   type GoblinSpec,
 } from '../src/games/goblin-siege/forts';
@@ -56,7 +57,9 @@ describe('forts at rest', () => {
       const fort = FORTS[i];
       const physics = createPhysics();
       physics.build(fort);
-      run(physics, 5);
+      run(physics, 4.5);
+      const before = fort.blocks.map((_, b) => physics.block(b)!);
+      run(physics, 0.5);
       expect(physics.takeEvents().filter((e) => e.type !== 'thud')).toEqual([]);
       expect(physics.goblinsOut().every((o) => !o)).toBe(true);
       fort.goblins.forEach((g, n) => {
@@ -64,8 +67,12 @@ describe('forts at rest', () => {
       });
       fort.blocks.forEach((spec, b) => {
         const pose = physics.block(b)!;
-        expect(Math.abs(pose.x - (FORT_X + spec.x))).toBeLessThan(0.05);
-        expect(Math.abs(pose.y - spec.y)).toBeLessThan(0.05);
+        // A hung block (a rope bridge sags a little) settles within 0.25 m of its place, but still.
+        const tol = isHung(fort, b) ? 0.25 : 0.05;
+        expect(Math.abs(pose.x - (FORT_X + spec.x))).toBeLessThan(tol);
+        expect(Math.abs(pose.y - spec.y)).toBeLessThan(tol);
+        expect(Math.abs(pose.angle)).toBeLessThan(0.3);
+        expect(Math.hypot(pose.x - before[b].x, pose.y - before[b].y)).toBeLessThan(0.02);
       });
     },
   );
@@ -563,6 +570,7 @@ describe('snapshot and restore', () => {
       helmetsOff: 0,
       kingHits: 0,
       balloonsPopped: 0,
+      ropesSnapped: 0,
       blasts: 0,
     });
     expect(physics.goblinsOut().every((o) => !o)).toBe(true);
@@ -639,6 +647,227 @@ describe('the Mega Boulder', () => {
       };
       expect(popped(false)).toBe(false);
       expect(popped(true)).toBe(true);
+    },
+  );
+});
+
+describe('ropes', () => {
+  const hooks = [
+    { x: -3.2, y: 6.5 },
+    { x: 3.2, y: 6.5 },
+    { x: 0, y: 7 },
+  ];
+  /** A wooden platform on two ropes with two goblins on it. */
+  const platform: Fort = {
+    name: 'Test',
+    blocks: [{ kind: 'wood', x: 0, y: 4, w: 3, h: 0.4 }],
+    goblins: [{ x: -0.8 }, { x: 0.8 }],
+    hooks,
+    ropes: [
+      { block: 0, end: 'left', hook: 0 },
+      { block: 0, end: 'right', hook: 1 },
+    ],
+  };
+  /** The same platform on one rope at its centre. */
+  const single: Fort = {
+    ...platform,
+    ropes: [{ block: 0, end: 'centre', hook: 2 }],
+  };
+  /** Two stone towers with a rope bridge of six planks between them, hung from two outer hooks. */
+  const bridge: Fort = {
+    name: 'Test',
+    blocks: [
+      { kind: 'stone', x: -3.3, y: 2.4, w: 2, h: 4.8 },
+      { kind: 'stone', x: 3.3, y: 2.4, w: 2, h: 4.8 },
+      ...[0, 1, 2, 3, 4, 5].map((i) => ({
+        kind: 'wood' as const,
+        x: -2.75 + i * 1.1,
+        y: 4.875,
+        w: 0.9,
+        h: 0.15,
+      })),
+    ],
+    goblins: [{ x: -1.65 }, { x: 1.65 }],
+    hooks: [
+      { x: -5.2, y: 4.95 },
+      { x: 5.2, y: 4.95 },
+    ],
+    ropes: [
+      { block: 2, end: 'left', hook: 0 },
+      { block: 7, end: 'right', hook: 1 },
+    ],
+    links: [
+      [2, 3],
+      [3, 4],
+      [4, 5],
+      [5, 6],
+      [6, 7],
+    ],
+  };
+
+  it(
+    'hangs a roped block still for 5 s, goblins on it, with no rope snapping',
+    { timeout: LONG },
+    () => {
+      for (const fort of [platform, single]) {
+        const physics = createPhysics();
+        physics.build(fort);
+        run(physics, 5);
+        expect(physics.takeEvents().filter((e) => e.type !== 'thud')).toEqual([]);
+        const pose = physics.block(0)!;
+        expect(Math.abs(pose.x - FORT_X)).toBeLessThan(0.05);
+        expect(Math.abs(pose.y - 4)).toBeLessThan(0.05);
+        expect(physics.goblinsOut()).toEqual([false, false]);
+        expect(physics.ropes().every((r) => !r.snapped)).toBe(true);
+      }
+    },
+  );
+
+  it('lists the ropes with both ends for drawing', { timeout: LONG }, () => {
+    const physics = createPhysics();
+    physics.build(platform);
+    run(physics, 0.5);
+    const ropes = physics.ropes();
+    expect(ropes).toHaveLength(2);
+    expect(ropes[0].a.x).toBeCloseTo(FORT_X - 1.5, 1);
+    expect(ropes[0].a.y).toBeCloseTo(4.2, 1);
+    expect(ropes[0].b).toEqual({ x: FORT_X - 3.2, y: 6.5 });
+  });
+
+  it('counts a snap in progress and puts the rope back with restore', { timeout: LONG }, () => {
+    const physics = createPhysics();
+    physics.build(single);
+    run(physics, 0.5);
+    const start = physics.snapshot();
+    const aim = aimThrough(FORT_X, 5.6, 30)!;
+    const fire = () => {
+      physics.restore(start);
+      physics.launch(aim);
+      run(physics, 3);
+      return { ropes: physics.ropes().map((r) => r.snapped), block: physics.block(0)! };
+    };
+    const first = fire();
+    expect(first.ropes).toEqual([true]);
+    expect(physics.progress().ropesSnapped).toBe(1);
+    physics.restore(start);
+    expect(physics.progress().ropesSnapped).toBe(0);
+    expect(physics.ropes().map((r) => r.snapped)).toEqual([false]);
+    run(physics, 1);
+    expect(physics.block(0)!.y).toBeGreaterThan(3.8);
+    // The same shot after a restore gives the same result.
+    expect(fire()).toEqual(first);
+  });
+
+  it(
+    'lets the Mega Boulder snap a rope a normal rock passes too far from',
+    { timeout: LONG },
+    () => {
+      const snaps = (mega: boolean) => {
+        const physics = createPhysics();
+        physics.build(single);
+        run(physics, 0.5);
+        // The rope ends at the hook (0, 7): the rock flies 0.7 m over it, past a rock's reach (0.52 m)
+        // but within the Mega Boulder's (0.92 m).
+        const aim = aimThrough(FORT_X, 7.7, 45)!;
+        physics.launch(aim, mega);
+        run(physics, 3);
+        return physics.ropes()[0].snapped;
+      };
+      expect(snaps(false)).toBe(false);
+      expect(snaps(true)).toBe(true);
+    },
+  );
+
+  it('snaps when the rock passes through it, and the block falls', { timeout: LONG }, () => {
+    const physics = createPhysics();
+    physics.build(single);
+    run(physics, 0.5);
+    const aim = aimThrough(FORT_X, 5.6, 30);
+    expect(aim).toBeTruthy();
+    physics.launch(aim!);
+    const events = until(physics, 'ropeSnap', 3);
+    expect(events.some((e) => e.type === 'ropeSnap' && e.index === 0)).toBe(true);
+    expect(physics.ropes()[0].snapped).toBe(true);
+    const y = physics.block(0)!.y;
+    run(physics, 0.6);
+    expect(y - physics.block(0)!.y).toBeGreaterThan(1);
+    // The rock pulled one rope of the platform only: the other still holds.
+  });
+
+  it('keeps the other rope of a platform when one snaps, so it swings', { timeout: LONG }, () => {
+    const physics = createPhysics();
+    physics.build(platform);
+    run(physics, 0.5);
+    // The rock skims the rope from the left end of the platform up to its hook.
+    const aim = aimThrough(FORT_X - 2.35, 5.35, 30);
+    expect(aim).toBeTruthy();
+    physics.launch(aim!);
+    const events = until(physics, 'ropeSnap', 3);
+    expect(events.filter((e) => e.type === 'ropeSnap').map((e) => e.index)).toEqual([0]);
+    expect(physics.ropes().map((r) => r.snapped)).toEqual([true, false]);
+    run(physics, 1);
+    // It now hangs from one end and swings down, but is not on the ground yet.
+    expect(physics.block(0)!.y).toBeLessThan(3.5);
+  });
+
+  it('snaps when a blast goes off in range', { timeout: LONG }, () => {
+    const withTnt: Fort = {
+      ...single,
+      blocks: [
+        ...single.blocks,
+        { kind: 'stone', x: 2.6, y: 1.75, w: 1.4, h: 3.5 },
+        { kind: 'tnt', x: 2.6, y: 4.0, w: 1, h: 1 },
+      ],
+      goblins: [{ x: -0.8 }],
+    };
+    const physics = createPhysics();
+    physics.build(withTnt);
+    run(physics, 0.5);
+    const aim = aimThrough(FORT_X + 2.6 - 0.5 - 0.4, 4.0, 30);
+    expect(aim).toBeTruthy();
+    physics.launch(aim!);
+    const events = collect(physics, 3);
+    expect(events.some((e) => e.type === 'blast')).toBe(true);
+    expect(events.some((e) => e.type === 'ropeSnap')).toBe(true);
+  });
+
+  it('does not snap a rope a blast is too far from', { timeout: LONG }, () => {
+    const far: Fort = {
+      ...single,
+      blocks: [...single.blocks, { kind: 'tnt', x: 6, y: 0.5, w: 1, h: 1 }],
+      goblins: [{ x: -0.8 }],
+    };
+    const physics = createPhysics();
+    physics.build(far);
+    run(physics, 0.5);
+    throwAtBlock(physics, 6, 0.5, 20);
+    const events = collect(physics, 3);
+    expect(events.some((e) => e.type === 'blast')).toBe(true);
+    expect(events.some((e) => e.type === 'ropeSnap')).toBe(false);
+  });
+
+  it(
+    'holds a rope bridge for 5 s with goblins on it, and snaps a link to the rock',
+    { timeout: LONG },
+    () => {
+      const physics = createPhysics();
+      physics.build(bridge);
+      run(physics, 5);
+      expect(physics.takeEvents().filter((e) => e.type !== 'thud')).toEqual([]);
+      expect(physics.goblinsOut()).toEqual([false, false]);
+      bridge.blocks.slice(2).forEach((spec, i) => {
+        const pose = physics.block(i + 2)!;
+        expect(Math.abs(pose.x - (FORT_X + spec.x))).toBeLessThan(0.1);
+        expect(Math.abs(pose.y - spec.y)).toBeLessThan(0.25);
+        expect(Math.abs(pose.angle)).toBeLessThan(0.3);
+      });
+      // Through the middle of the bridge.
+      const aim = aimThrough(FORT_X - 0.65, 4.9, 30);
+      expect(aim).toBeTruthy();
+      physics.launch(aim!);
+      const events = until(physics, 'ropeSnap', 3);
+      // Ropes come first in the list, then the links.
+      expect(events.some((e) => e.type === 'ropeSnap' && e.index >= 2)).toBe(true);
     },
   );
 });

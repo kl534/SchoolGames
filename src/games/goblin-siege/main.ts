@@ -24,6 +24,8 @@ import {
   devAim,
   devBalloon,
   devJelly,
+  devRope,
+  ropeAim,
   devBlast,
   devCleared,
   devFling,
@@ -46,6 +48,7 @@ import {
   MEGA_LINE,
   nextDuds,
   POP_BANNER,
+  SNAP_BANNER,
   KING_WOBBLE_BANNER,
   LAUNCH_POINT,
   loopBanner,
@@ -210,6 +213,7 @@ function run(session: GameSession): void {
   let devBlastPending = devBlast();
   let devBalloonPending = devBalloon();
   let devJellyPending = devJelly();
+  let devRopePending = devRope();
 
   // Fling state.
   let flingReady = false;
@@ -563,7 +567,10 @@ function run(session: GameSession): void {
     // `?jelly=1` aims the first fling at the fort's first jelly block.
     const jelly = devJellyPending ? jellyAim(playedFort) : null;
     devJellyPending = false;
-    const shot = devShot() ?? blast ?? pop ?? jelly;
+    // `?rope=1` aims the first fling at the middle of the fort's first rope.
+    const rope = devRopePending ? ropeAim(playedFort) : null;
+    devRopePending = false;
+    const shot = devShot() ?? blast ?? pop ?? jelly ?? rope;
     if (shot) {
       const thisTurn = turn;
       after(0.5, () => {
@@ -787,7 +794,10 @@ function run(session: GameSession): void {
       else if (e.type === 'iceBreak') sfx.crash();
       else if (e.type === 'blast') sfx.boom();
       else if (e.type === 'jellyBoing') sfx.boing();
-      else if (e.type === 'balloonPop') {
+      else if (e.type === 'ropeSnap') {
+        sfx.slap();
+        showBanner(SNAP_BANNER, '', 'good');
+      } else if (e.type === 'balloonPop') {
         sfx.zap();
         showBanner(POP_BANNER, '', 'good');
       } else if (e.type === 'helmetOff') {

@@ -11,22 +11,37 @@ import {
 } from '../src/games/goblin-siege/audit';
 import { FORTS_PER_WORLD } from '../src/games/goblin-siege/worlds';
 
-const none = { goblinsOut: 0, helmetsOff: 0, kingHits: 0, balloonsPopped: 0, blasts: 0 };
+const none = {
+  goblinsOut: 0,
+  helmetsOff: 0,
+  kingHits: 0,
+  balloonsPopped: 0,
+  ropesSnapped: 0,
+  blasts: 0,
+};
 
 describe('the audit rules', () => {
-  it('scores 10 a goblin, 3 a helmet, King hit or balloon, 1 a blast', () => {
+  it('scores 10 a goblin, 3 a helmet, King hit, balloon or rope snap, 1 a blast', () => {
     expect(progressScore(none, none)).toBe(0);
     expect(progressScore(none, { ...none, goblinsOut: 2 })).toBe(20);
     expect(progressScore(none, { ...none, helmetsOff: 1 })).toBe(3);
     expect(progressScore(none, { ...none, kingHits: 1 })).toBe(3);
     expect(progressScore(none, { ...none, balloonsPopped: 1 })).toBe(3);
+    expect(progressScore(none, { ...none, ropesSnapped: 1 })).toBe(3);
     expect(progressScore(none, { ...none, blasts: 2 })).toBe(2);
     expect(
       progressScore(
         { ...none, goblinsOut: 1, blasts: 1 },
-        { goblinsOut: 2, helmetsOff: 1, kingHits: 1, balloonsPopped: 1, blasts: 2 },
+        {
+          goblinsOut: 2,
+          helmetsOff: 1,
+          kingHits: 1,
+          balloonsPopped: 1,
+          ropesSnapped: 1,
+          blasts: 2,
+        },
       ),
-    ).toBe(10 + 9 + 1);
+    ).toBe(10 + 12 + 1);
   });
 
   it('gives goblins plus four rocks, the King counting two', () => {
