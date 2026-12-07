@@ -13,6 +13,7 @@ import {
   KING_W,
   MAX_FORT_H,
   MAX_FORT_W,
+  MAX_THICK,
   fortBounds,
   goblinSize,
   goblinY,
@@ -435,28 +436,30 @@ describe('forts', () => {
       "Sand King's Pyramid",
     ]);
     expect(FORTS.slice(0, 6).map((f) => f.goblins.length)).toEqual([2, 2, 3, 4, 4, 5]);
-    // Progress depends on their order and shape: a checksum of their data from before the worlds.
-    expect(
-      createHash('sha256')
-        .update(JSON.stringify(FORTS.slice(0, 6)))
-        .digest('hex'),
-    ).toBe('18d8747dab4a01381dfbdab941365513ae2edd7462e2c0e398f0c25db6fcc956');
-    // And the sixteen that existed before the balloons.
-    expect(
-      createHash('sha256')
-        .update(JSON.stringify(FORTS.slice(0, 16)))
-        .digest('hex'),
-    ).toBe('f9f085d51468ad4ea3311eaaba5f8a0efc5ef142a4bff566a8a18cd6c389fdfe');
-    // And the twenty that existed before the desert.
-    expect(
-      createHash('sha256')
-        .update(JSON.stringify(FORTS.slice(0, 20)))
-        .digest('hex'),
-    ).toBe('8ba5b0f9aa46e18dd33cf97126e622a965059e50b5b5dd60bcae4d3754baed7a');
+    // Progress stores only the fort index, so the layouts were rebuilt on purpose here (no thick
+    // blocks, see MAX_THICK): this checksum is of the rebuilt data. Change a fort on purpose, and
+    // change the checksum with it.
+    expect(createHash('sha256').update(JSON.stringify(FORTS)).digest('hex')).toBe(
+      '8407888c92ee172625b4e9b57e26d23385af37288897fc3a382dffd8a40fe61a',
+    );
     // The old six never use the new kinds.
     for (const f of FORTS.slice(0, 6)) {
       expect(f.blocks.some((b) => b.kind === 'tnt')).toBe(false);
       expect(f.goblins.every((g) => g.kind === undefined)).toBe(true);
+    }
+  });
+
+  it('has no block thicker than its kind allows (thin posts, planks and small cubes)', () => {
+    expect(MAX_THICK).toEqual({ wood: 0.5, stone: 0.5, ice: 1.0, tnt: 1.0, jelly: 1.2 });
+    for (const f of FORTS) {
+      for (const b of f.blocks) {
+        expect(Math.min(b.w, b.h), `${f.name}: ${JSON.stringify(b)}`).toBeLessThanOrEqual(
+          MAX_THICK[b.kind] + 1e-9,
+        );
+        // Ice cubes stay at most 1 x 1 and TNT is exactly 1 x 1.
+        if (b.kind === 'ice') expect(Math.min(b.w, b.h)).toBeLessThanOrEqual(1);
+        if (b.kind === 'tnt') expect([b.w, b.h]).toEqual([1, 1]);
+      }
     }
   });
 
@@ -524,7 +527,8 @@ describe('forts', () => {
       fort.blocks.filter((b) => b.kind === kind).reduce((n, b) => n + b.w * b.h, 0);
     expect(area(FORTS[9], 'stone')).toBeGreaterThan(0);
     expect(area(FORTS[10], 'ice')).toBeGreaterThan(area(FORTS[10], 'wood') * 2);
-    expect(area(FORTS[12], 'stone')).toBeGreaterThan(8 * 3 - 1);
+    // Frozen Wall: a wide stone wall (one 8 m plank on slim posts, not a thick base).
+    expect(FORTS[12].blocks.some((b) => b.kind === 'stone' && b.w >= 8)).toBe(true);
     for (const kind of ['wood', 'stone', 'ice', 'tnt']) {
       expect(area(FORTS[15], kind), kind).toBeGreaterThan(0);
     }
