@@ -24,6 +24,8 @@ import {
   BALLOON_UP,
   BLOCK_DEPTH,
   FORT_X,
+  PAD_H,
+  PAD_W,
   goblinSize,
   goblinY,
   type BlockKind,
@@ -65,6 +67,9 @@ export const KING_MASS = 20;
 export const KING_HITS = 2;
 export const KNOCK_GAP = 0.3; // s; a goblin cannot take two knocks closer together than this
 export const GOBLIN_MASS = 8;
+export const PAD_LAUNCH = 11; // m/s upward speed a bounce pad gives the rock
+export const PAD_KEEP_X = 0.9; // share of the rock's horizontal speed it keeps
+export const PAD_GAP = 0.25; // s before the same pad can launch again
 export const ROPE_R = 0.12; // m, a rope's thickness for the rock's snap
 const BRIDGE_SAG_STEPS = 180; // 1.5 s of silent settling for a rope bridge
 export const ROPE_STIFFNESS = 1e12;
@@ -101,6 +106,7 @@ export type PhysicsEvent =
   | { type: 'balloonPop'; index: number; x: number; y: number }
   | { type: 'jellyBoing'; index: number; x: number; y: number }
   | { type: 'ropeSnap'; index: number; x: number; y: number }
+  | { type: 'padBoing'; index: number; x: number; y: number }
   | { type: 'thud'; speed: number; x: number; y: number };
 
 /** Opaque: made by `snapshot()`, given back to `restore()`. */
@@ -135,6 +141,8 @@ export interface Physics {
   /** The block's pose, or null once it has broken. */
   block(i: number): BodyPose | null;
   goblin(i: number): BodyPose;
+  /** A bounce pad's pose (it never moves). */
+  pad(i: number): BodyPose;
   /** A helmeted goblin that has not yet lost its helmet. */
   helmetOn(i: number): boolean;
   /** Hard knocks the King can still take (0 for any other goblin, and for a King who is out). */
@@ -160,6 +168,7 @@ type Tag =
   | { type: 'block'; index: number; kind: BlockKind }
   | { type: 'goblin'; index: number }
   | { type: 'rock' }
+  | { type: 'pad'; index: number }
   | { type: 'ground' };
 
 const poseOf = (body: Body): BodyPose => ({
@@ -180,6 +189,7 @@ export function createPhysics(): Physics {
   const goblinMat = new Material('goblin');
   const rockMat = new Material('rock');
   const jellyMat = new Material('jelly');
+  const padMat = new Material('pad');
   const contact = (
     a: Material,
     b: Material,
@@ -204,6 +214,11 @@ export function createPhysics(): Physics {
   contact(jellyMat, jellyMat, 0.4, 0.4);
   contact(jellyMat, goblinMat, 0.4, 0.4);
   contact(jellyMat, groundMat, 0.4, 0.3);
+  // Blocks and goblins that fall on a bounce pad just bounce; the rock is launched by hand.
+  contact(padMat, blockMat, 0.6, 0.5);
+  contact(padMat, goblinMat, 0.8, 0.5);
+  contact(padMat, jellyMat, 0.4, 0.5);
+  contact(padMat, rockMat, 0, 0.2);
 
   const ground = new Body({ mass: 0, shape: new Plane(), material: groundMat });
   ground.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
@@ -225,6 +240,11 @@ export function createPhysics(): Physics {
   let lastKnock: number[] = [];
   /** Per block: the clock time of its last jelly wobble. */
   let lastBoing: number[] = [];
+  /** Per bounce pad: the clock time of its last launch. */
+  let lastPad: number[] = [];
+  let padBodies: Body[] = [];
+  /** Rocks that landed on a pad this step: launched when the step is done. */
+  let padLaunches: { body: Body; vx: number; vy: number }[] = [];
   let sizes: { w: number; h: number }[] = [];
   /** Per goblin: the balloon tie, or null for a goblin without a balloon (or a popped one). */
   let stringCuts: { rope: DistanceConstraint; anchor: Body | null }[] = [];
@@ -290,6 +310,25 @@ export function createPhysics(): Physics {
       if (impact >= THUD_SPEED && thudWait <= 0 && tag.type !== 'goblin') {
         thudWait = THUD_GAP;
         events.push({ type: 'thud', speed: impact, x: self.position.x, y: self.position.y });
+      }
+      if (tag.type === 'rock' && other?.type === 'pad') {
+        const pad = e.body;
+        const onTop = self.position.y > pad.position.y + PAD_H / 2 - 0.05;
+        if (onTop && clock - (lastPad[other.index] ?? -Infinity) >= PAD_GAP) {
+          lastPad[other.index] = clock;
+          // Set once the step is done: the contact solver would otherwise eat part of it.
+          padLaunches.push({
+            body: self,
+            vx: self.velocity.x * PAD_KEEP_X,
+            vy: Math.max(PAD_LAUNCH, Math.abs(self.velocity.y)),
+          });
+          events.push({
+            type: 'padBoing',
+            index: other.index,
+            x: self.position.x,
+            y: self.position.y,
+          });
+        }
       }
       if (guard > 0 || dropping) return;
       if (
@@ -486,6 +525,9 @@ export function createPhysics(): Physics {
     kingLeft = [];
     lastKnock = [];
     lastBoing = [];
+    lastPad = [];
+    padBodies = [];
+    padLaunches = [];
     sizes = [];
     balloons = [];
     popped = [];
@@ -553,6 +595,8 @@ export function createPhysics(): Physics {
       if (balloons[i]) body.force.y += body.mass * GRAVITY;
     });
     world.step(FIXED_STEP);
+    for (const l of padLaunches) l.body.velocity.set(l.vx, l.vy, 0);
+    padLaunches = [];
     flushStrings();
     for (const rope of ropeList) if (!rope.snapped) rope.last = rope.ends();
     time += FIXED_STEP;
@@ -670,6 +714,7 @@ export function createPhysics(): Physics {
     kingLeft: number[];
     lastKnock: number[];
     lastBoing: number[];
+    lastPad: number[];
     balloons: typeof balloons;
     popped: boolean[];
     softUntil: number[];
@@ -711,6 +756,7 @@ export function createPhysics(): Physics {
       kingLeft: kingLeft.slice(),
       lastKnock: lastKnock.slice(),
       lastBoing: lastBoing.slice(),
+      lastPad: lastPad.slice(),
       balloons: balloons.slice(),
       popped: popped.slice(),
       softUntil: softUntil.slice(),
@@ -764,6 +810,7 @@ export function createPhysics(): Physics {
     kingLeft = snap.kingLeft.slice();
     lastKnock = snap.lastKnock.slice();
     lastBoing = snap.lastBoing.slice();
+    lastPad = snap.lastPad.slice();
     balloons = snap.balloons.slice();
     popped = snap.popped.slice();
     softUntil = snap.softUntil.slice();
@@ -816,6 +863,18 @@ export function createPhysics(): Physics {
         setup(body);
         blocks.push(body);
         blockBodies.push(body);
+      });
+      // Bounce pads: static boxes on the ground (never blocks: they never move or break).
+      (fort.pads ?? []).forEach((spec, index) => {
+        const body = new Body({
+          mass: 0,
+          shape: new Box(new Vec3(PAD_W / 2, PAD_H / 2, BLOCK_DEPTH / 2)),
+          material: padMat,
+          position: new Vec3(FORT_X + spec.x, PAD_H / 2, 0),
+        });
+        tags.set(body, { type: 'pad', index });
+        world.addBody(body);
+        padBodies.push(body);
       });
       // Ropes: a knot body is pinned to the block's end (the distance constraint only joins
       // centres) and a distance constraint ties the knot to a static hook body.
@@ -1012,6 +1071,7 @@ export function createPhysics(): Physics {
     },
     block: (i) => (blocks[i] ? poseOf(blocks[i]!) : null),
     goblin: (i) => poseOf(goblins[i]),
+    pad: (i) => poseOf(padBodies[i]),
     helmetOn: (i) => !!helmets[i] && !out[i],
     kingHits: (i) => (out[i] ? 0 : (kingLeft[i] ?? 0)),
     balloonOn: (i) => !!balloons[i] && !out[i],

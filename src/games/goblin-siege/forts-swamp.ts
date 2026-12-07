@@ -1,6 +1,6 @@
 /** World 4, Spooky Swamp: forts 31 to 40 (the tenth, the Bog King's Tree Fort, is the world fort). */
 import { column, frame, tower } from './fort-column';
-import type { BlockKind, BlockSpec, Fort, GoblinSpec, HookSpec, RopeSpec } from './forts';
+import type { BlockKind, BlockSpec, Fort, GoblinSpec, HookSpec, PadSpec, RopeSpec } from './forts';
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
@@ -10,11 +10,17 @@ export class Parts {
   hooks: HookSpec[] = [];
   ropes: RopeSpec[] = [];
   links: [number, number][] = [];
+  pads: PadSpec[] = [];
 
   /** Adds blocks and returns the index of the first. */
   add(blocks: BlockSpec[]): number {
     this.blocks.push(...blocks);
     return this.blocks.length - blocks.length;
+  }
+
+  /** A bounce pad on the ground at fort-local x. */
+  pad(x: number): void {
+    this.pads.push({ x });
   }
 
   hook(x: number, y: number, base?: number): number {
@@ -56,6 +62,7 @@ export class Parts {
       ...(this.hooks.length ? { hooks: this.hooks } : {}),
       ...(this.ropes.length ? { ropes: this.ropes } : {}),
       ...(this.links.length ? { links: this.links } : {}),
+      ...(this.pads.length ? { pads: this.pads } : {}),
     };
   }
 }
