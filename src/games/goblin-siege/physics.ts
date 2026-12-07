@@ -11,6 +11,7 @@ import {
   ContactMaterial,
   DistanceConstraint,
   GSSolver,
+  PointToPointConstraint,
   Material,
   Plane,
   Sphere,
@@ -27,6 +28,7 @@ import {
   goblinY,
   type BlockKind,
   type Fort,
+  ropeEnd,
 } from './forts';
 import { GRAVITY, LAUNCH_POINT, launchVelocity, type Aim } from './rules';
 
@@ -63,6 +65,12 @@ export const KING_MASS = 20;
 export const KING_HITS = 2;
 export const KNOCK_GAP = 0.3; // s; a goblin cannot take two knocks closer together than this
 export const GOBLIN_MASS = 8;
+export const ROPE_R = 0.12; // m, a rope's thickness for the rock's snap
+const BRIDGE_SAG_STEPS = 180; // 1.5 s of silent settling for a rope bridge
+export const ROPE_STIFFNESS = 1e12;
+export const ROPE_RELAXATION = 1;
+const ROPE_KNOT_MASS = 2; // kg, the little knot where a rope ties on to a block
+const ROPE_BLOCK_DAMPING = 0.3; // a hanging block's swing dies away
 export const BALLOON_LINEAR_DAMPING = 0.6; // a floating goblin drifts slowly
 export const BALLOON_ANGULAR_DAMPING = 0.9;
 /** A popped goblin's first soft landing on a block that is nearly still does not knock it out. */
@@ -88,6 +96,7 @@ export type PhysicsEvent =
   | { type: 'kingHit'; index: number; hitsLeft: number; x: number; y: number }
   | { type: 'balloonPop'; index: number; x: number; y: number }
   | { type: 'jellyBoing'; index: number; x: number; y: number }
+  | { type: 'ropeSnap'; index: number; x: number; y: number }
   | { type: 'thud'; speed: number; x: number; y: number };
 
 /** Opaque: made by `snapshot()`, given back to `restore()`. */
@@ -129,6 +138,8 @@ export interface Physics {
   balloonOn(i: number): boolean;
   /** Where a floating goblin's string is tied now (fort-world metres), or null when not floating. */
   balloonTie(i: number): { x: number; y: number } | null;
+  /** The ropes (the fort's `ropes`, then its `links`) with their two ends now, for drawing. */
+  ropes(): { a: { x: number; y: number }; b: { x: number; y: number }; snapped: boolean }[];
   rock(): BodyPose | null;
   /** Sticky: once out, always out until the next build. */
   goblinsOut(): boolean[];
@@ -220,6 +231,16 @@ export function createPhysics(): Physics {
   /** Balloon goblins whose balloon has popped, and the clock time their soft landing ends. */
   let popped: boolean[] = [];
   let softUntil: number[] = [];
+  /** The ropes of the fort (then its plank links): constraints, the knot body and both ends. */
+  let ropeList: {
+    cons: (DistanceConstraint | PointToPointConstraint)[];
+    knot: Body | null;
+    snapped: boolean;
+    blocks: number[];
+    /** The ends as of the last step, kept for drawing the stubs of a snapped rope. */
+    last: { a: { x: number; y: number }; b: { x: number; y: number } };
+    ends(): { a: { x: number; y: number }; b: { x: number; y: number } };
+  }[] = [];
   /** Blasts waiting to go off: the TNT block and the clock time it explodes at. */
   let pendingBlasts: { body: Body; at: number }[] = [];
   /** Runs for ever (never reset by a launch), so knock gaps and chain delays stay true. */
@@ -365,20 +386,52 @@ export function createPhysics(): Physics {
     });
   };
 
+  const snapRope = (index: number, x?: number, y?: number) => {
+    const rope = ropeList[index];
+    if (!rope || rope.snapped) return;
+    rope.snapped = true;
+    for (const c of rope.cons) world.removeConstraint(c);
+    if (rope.knot) world.removeBody(rope.knot);
+    const { a, b } = rope.ends();
+    events.push({
+      type: 'ropeSnap',
+      index,
+      x: x ?? (a.x + b.x) / 2,
+      y: y ?? (a.y + b.y) / 2,
+    });
+  };
+
+  /** A block that breaks or blows up lets go of its ropes, quietly. */
+  const dropRopesOf = (block: number) => {
+    ropeList.forEach((rope) => {
+      if (rope.snapped || !rope.blocks.includes(block)) return;
+      rope.snapped = true;
+      for (const c of rope.cons) world.removeConstraint(c);
+      if (rope.knot) world.removeBody(rope.knot);
+    });
+  };
+
   const explode = (tnt: Body) => {
     const tag = tags.get(tnt);
     if (tag?.type !== 'block' || blocks[tag.index] !== tnt) return;
     const { x: cx, y: cy } = tnt.position;
     world.removeBody(tnt);
     blocks[tag.index] = null;
+    dropRopesOf(tag.index);
     balloons.forEach((b, i) => b && b.block === tag.index && popBalloon(i));
     touched = true;
     blastCount++;
+    ropeList.forEach((r, i) => {
+      if (r.snapped) return;
+      const { a, b } = r.ends();
+      if (Math.hypot((a.x + b.x) / 2 - cx, (a.y + b.y) / 2 - cy) < TNT_RADIUS) snapRope(i);
+    });
     events.push({ type: 'blast', index: tag.index, x: cx, y: cy });
     for (const body of world.bodies) {
       if (body === ground || body === tnt || removals.includes(body)) continue;
       const other = tags.get(body);
-      if (other?.type === 'goblin' && out[other.index]) continue;
+      if (!other) continue; // hooks, knots and string anchors
+      if (other.type === 'goblin' && out[other.index]) continue;
       const dx = body.position.x - cx;
       const dy = body.position.y - cy;
       const d = Math.hypot(dx, dy);
@@ -411,6 +464,7 @@ export function createPhysics(): Physics {
     for (const c of world.constraints.slice()) world.removeConstraint(c);
     stringCuts = [];
     for (const body of world.bodies.slice()) if (body !== ground) world.removeBody(body);
+    ropeList = [];
     tags.clear();
     blocks = [];
     blockBodies = [];
@@ -454,6 +508,7 @@ export function createPhysics(): Physics {
     });
     world.step(FIXED_STEP);
     flushStrings();
+    for (const rope of ropeList) if (!rope.snapped) rope.last = rope.ends();
     time += FIXED_STEP;
     clock += FIXED_STEP;
     sinceBuild += FIXED_STEP;
@@ -465,6 +520,7 @@ export function createPhysics(): Physics {
       const tag = tags.get(body);
       if (tag?.type === 'block') {
         blocks[tag.index] = null;
+        dropRopesOf(tag.index);
         // A balloon tied to a block that breaks loses its string.
         balloons.forEach((b, i) => b && b.block === tag.index && popBalloon(i));
       }
@@ -482,6 +538,22 @@ export function createPhysics(): Physics {
         ) {
           popBalloon(i);
         }
+      });
+    }
+
+    // The rock cuts a rope it passes through.
+    if (rockBody && guard <= 0 && !dropping) {
+      const { x: rx, y: ry } = rockBody.position;
+      ropeList.forEach((rope, i) => {
+        if (rope.snapped) return;
+        const { a, b } = rope.ends();
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len2 = dx * dx + dy * dy || 1;
+        const t = Math.min(1, Math.max(0, ((rx - a.x) * dx + (ry - a.y) * dy) / len2));
+        const px = a.x + dx * t;
+        const py = a.y + dy * t;
+        if (Math.hypot(rx - px, ry - py) <= ROCK_R + ROPE_R) snapRope(i, px, py);
       });
     }
 
@@ -687,6 +759,93 @@ export function createPhysics(): Physics {
         blocks.push(body);
         blockBodies.push(body);
       });
+      // Ropes: a knot body is pinned to the block's end (the distance constraint only joins
+      // centres) and a distance constraint ties the knot to a static hook body.
+      const hookBodies = (fort.hooks ?? []).map((h) => {
+        const hook = new Body({ mass: 0, position: new Vec3(FORT_X + h.x, h.y, 0) });
+        world.addBody(hook);
+        return hook;
+      });
+      // Stiff, quick constraints, so a loaded rope bridge hardly sags.
+      const stiffen = (c: DistanceConstraint | PointToPointConstraint) => {
+        for (const eq of c.equations) eq.setSpookParams(ROPE_STIFFNESS, ROPE_RELAXATION, FIXED_STEP);
+      };
+      const hang = (i: number) => {
+        const body = blocks[i]!;
+        body.allowSleep = false;
+        body.linearDamping = ROPE_BLOCK_DAMPING / 3;
+        body.angularDamping = ROPE_BLOCK_DAMPING;
+      };
+      const worldOfPivot = (body: Body, local: Vec3) => {
+        const a = 2 * Math.atan2(body.quaternion.z, body.quaternion.w);
+        const c = Math.cos(a);
+        const sn = Math.sin(a);
+        return {
+          x: body.position.x + local.x * c - local.y * sn,
+          y: body.position.y + local.x * sn + local.y * c,
+        };
+      };
+      (fort.ropes ?? []).forEach((r) => {
+        const spec = fort.blocks[r.block];
+        const hookSpec = fort.hooks![r.hook];
+        const body = blocks[r.block]!;
+        const end = ropeEnd(spec, r.end);
+        const local = new Vec3(end.x - spec.x, end.y - spec.y, 0);
+        const knot = new Body({
+          mass: ROPE_KNOT_MASS,
+          position: new Vec3(FORT_X + end.x, end.y + dropHeight, 0),
+          linearDamping: ROPE_BLOCK_DAMPING,
+        });
+        knot.linearFactor.set(1, 1, 0);
+        knot.angularFactor.set(0, 0, 0);
+        knot.allowSleep = false;
+        world.addBody(knot);
+        const pin = new PointToPointConstraint(body, local, knot, new Vec3(0, 0, 0));
+        const tie = new DistanceConstraint(
+          knot,
+          hookBodies[r.hook],
+          Math.hypot(end.x - hookSpec.x, end.y - hookSpec.y),
+        );
+        stiffen(pin);
+        stiffen(tie);
+        world.addConstraint(pin);
+        world.addConstraint(tie);
+        hang(r.block);
+        ropeList.push({
+          cons: [pin, tie],
+          knot,
+          snapped: false,
+          blocks: [r.block],
+          last: { a: { x: 0, y: 0 }, b: { x: 0, y: 0 } },
+          ends: () => ({
+            a: { x: knot.position.x, y: knot.position.y },
+            b: { x: hookBodies[r.hook].position.x, y: hookBodies[r.hook].position.y },
+          }),
+        });
+      });
+      (fort.links ?? []).forEach(([ia, ib]) => {
+        const a = fort.blocks[ia];
+        const b = fort.blocks[ib];
+        const gap = b.x - b.w / 2 - (a.x + a.w / 2);
+        const pa = new Vec3(a.w / 2 + gap / 2, a.h / 2, 0);
+        const pb = new Vec3(-b.w / 2 - gap / 2, b.h / 2, 0);
+        const pin = new PointToPointConstraint(blocks[ia]!, pa, blocks[ib]!, pb);
+        stiffen(pin);
+        world.addConstraint(pin);
+        hang(ia);
+        hang(ib);
+        ropeList.push({
+          cons: [pin],
+          knot: null,
+          snapped: false,
+          blocks: [ia, ib],
+          last: { a: { x: 0, y: 0 }, b: { x: 0, y: 0 } },
+          ends: () => ({
+            a: worldOfPivot(blocks[ia]!, new Vec3(a.w / 2, a.h / 2, 0)),
+            b: worldOfPivot(blocks[ib]!, new Vec3(-b.w / 2, b.h / 2, 0)),
+          }),
+        });
+      });
       fort.goblins.forEach((spec, index) => {
         const size = goblinSize(spec);
         const king = spec.kind === 'king';
@@ -737,6 +896,11 @@ export function createPhysics(): Physics {
           balloons[index] = { rope, anchor, block: tie.block, x: tie.x };
         }
       });
+      if (!dropping && (fort.links?.length ?? 0) > 0) {
+        // A rope bridge sags a little under its load: let it settle before the fort shows.
+        for (let i = 0; i < BRIDGE_SAG_STEPS; i++) world.step(FIXED_STEP);
+        events = [];
+      }
       if (!dropping) {
         for (const body of world.bodies) if (body !== ground && body.allowSleep) body.sleep();
       }
@@ -804,6 +968,11 @@ export function createPhysics(): Physics {
       const sn = Math.sin(pose.angle);
       return { x: pose.x + dx * c - half * sn, y: pose.y + dx * sn + half * c };
     },
+    ropes: () =>
+      ropeList.map((r) => {
+        const { a, b } = r.snapped ? r.last : r.ends();
+        return { a, b, snapped: r.snapped };
+      }),
     rock: () => (rockBody ? poseOf(rockBody) : null),
     goblinsOut: () => [...out],
     takeEvents() {

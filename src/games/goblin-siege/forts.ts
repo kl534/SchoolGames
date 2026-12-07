@@ -2,6 +2,7 @@
 import { MEADOW_FORTS } from './forts-meadow';
 import { DESERT_FORTS } from './forts-desert';
 import { SNOWY_FORTS } from './forts-snowy';
+import { SWAMP_FORTS } from './forts-swamp';
 
 export type BlockKind = 'wood' | 'stone' | 'ice' | 'tnt' | 'jelly';
 /** An axis-aligned box: centre in fort-local metres (x = 0 is the fort's middle, y = 0 the ground). */
@@ -32,10 +33,27 @@ export interface GoblinSpec {
   /** A balloon goblin's centre height (required for `balloon`; the others stand on a block). */
   y?: number;
 }
+/** A static anchor for a rope: the top of a dead-tree gallows (fort-local x, y). */
+export interface HookSpec {
+  x: number;
+  y: number;
+}
+/** A rope from a block's top point (left end, right end or centre) up to a hook. */
+export interface RopeSpec {
+  block: number;
+  end: 'left' | 'right' | 'centre';
+  hook: number;
+}
 export interface Fort {
   name: string;
   blocks: BlockSpec[];
   goblins: GoblinSpec[];
+  /** Where ropes tie on (scenery trees; the trunk runs from the ground up to the hook). */
+  hooks?: HookSpec[];
+  /** Ropes holding blocks up. A roped block need not rest on anything. */
+  ropes?: RopeSpec[];
+  /** Plank pairs joined end to end (the right end of the first to the left end of the second). */
+  links?: [number, number][];
 }
 
 export const FORT_X = 26; // world x of fort-local x = 0
@@ -46,6 +64,8 @@ export const KING_W = 1.1;
 export const KING_H = 1.4;
 export const BALLOON_R = 0.45; // m, the red balloon
 export const BALLOON_UP = 0.95; // m from the goblin's centre to the balloon's centre
+export const HOOK_TRUNK_W = 0.4; // m, a hook tree's trunk
+export const HOOK_TOP = 0.3; // m a hook tree's branch rises over the hook
 export const MAX_FORT_W = 12;
 export const MAX_FORT_H = 12;
 
@@ -57,7 +77,20 @@ export function goblinSize(g: GoblinSpec): { w: number; h: number } {
 export { column } from './fort-column';
 
 /** Every fort in order; a world's forts are in its own file. */
-export const FORTS: Fort[] = [...MEADOW_FORTS, ...SNOWY_FORTS, ...DESERT_FORTS];
+export const FORTS: Fort[] = [...MEADOW_FORTS, ...SNOWY_FORTS, ...DESERT_FORTS, ...SWAMP_FORTS];
+
+/** Where a rope ties on a block: its top at the left end, the right end or the centre (fort-local). */
+export function ropeEnd(b: BlockSpec, end: RopeSpec['end']): { x: number; y: number } {
+  const dx = end === 'left' ? -b.w / 2 : end === 'right' ? b.w / 2 : 0;
+  return { x: b.x + dx, y: b.y + b.h / 2 };
+}
+
+/** Whether a block hangs from a rope or a plank link, so it need not rest on anything. */
+export function isHung(fort: Fort, block: number): boolean {
+  return (
+    !!fort.ropes?.some((r) => r.block === block) || !!fort.links?.some((l) => l.includes(block))
+  );
+}
 
 /**
  * The tie point of a balloon goblin: the top of the highest block under its x (or the ground),
@@ -101,6 +134,11 @@ export function fortBounds(fort: Fort): { minX: number; maxX: number; maxY: numb
         ? goblinY(fort, g) + BALLOON_UP + BALLOON_R
         : goblinY(fort, g) + size.h / 2,
     );
+  }
+  for (const h of fort.hooks ?? []) {
+    minX = Math.min(minX, h.x - HOOK_TRUNK_W / 2);
+    maxX = Math.max(maxX, h.x + HOOK_TRUNK_W / 2);
+    maxY = Math.max(maxY, h.y + HOOK_TOP);
   }
   return { minX, maxX, maxY };
 }
