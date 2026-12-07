@@ -79,6 +79,10 @@ const SOFT_LANDING_TIME = 0.25; // s
 
 /** A goblin whose lowest point is under this height is on the ground, and out. */
 const GROUND_OUT = 0.25;
+/** How often (in steps) sleeping bodies are checked for lost support, and how far below a body's
+ * bottom another body still counts as holding it up (m). */
+const SUPPORT_EVERY = 4;
+const SUPPORT_GAP = 0.06;
 const THUD_SPEED = 2;
 const THUD_GAP = 0.08;
 
@@ -504,6 +508,44 @@ export function createPhysics(): Physics {
     body.sleepState === Body.SLEEPING ||
     (body.velocity.length() < STILL_SPEED && body.angularVelocity.length() < STILL_ANGULAR);
 
+  /**
+   * cannon-es never wakes a sleeping body whose support went away (broken ice, exploded TNT, a
+   * goblin taken out, a block knocked out from under it), so it would hang in the air. Every few
+   * steps a sleeping body with nothing under its bottom edge is woken, and falls.
+   */
+  let supportCheck = 0;
+  const wakeUnsupported = () => {
+    if (++supportCheck < SUPPORT_EVERY) return;
+    supportCheck = 0;
+    for (const body of world.bodies) {
+      if (body.sleepState !== Body.SLEEPING || body.type !== Body.DYNAMIC) continue;
+      if (body.aabbNeedsUpdate) body.updateAABB();
+      const { lowerBound: lo, upperBound: hi } = body.aabb;
+      if (lo.y < SUPPORT_GAP) continue; // on the ground
+      const inset = Math.min(0.05, (hi.x - lo.x) / 4);
+      const left = lo.x + inset;
+      const right = hi.x - inset;
+      let held = false;
+      for (const other of world.bodies) {
+        if (other === body || other === ground) continue;
+        if (other.aabbNeedsUpdate) other.updateAABB();
+        const o = other.aabb;
+        if (
+          o.lowerBound.x < right &&
+          o.upperBound.x > left &&
+          o.upperBound.y >= lo.y - SUPPORT_GAP &&
+          o.lowerBound.y <= lo.y + SUPPORT_GAP
+        ) {
+          held = true;
+          break;
+        }
+      }
+      // A body hung on a rope or a string is held by it.
+      if (!held && world.constraints.some((c) => c.bodyA === body || c.bodyB === body)) held = true;
+      if (!held) body.wakeUp();
+    }
+  };
+
   const fixedStep = () => {
     flushStrings();
     // A balloon lifts its goblin by exactly his weight, so he floats where he is tied.
@@ -590,6 +632,8 @@ export function createPhysics(): Physics {
       world.removeBody(rockBody);
       rockBody = null;
     }
+
+    wakeUnsupported();
 
     let still = true;
     for (const body of world.bodies) {
