@@ -28,6 +28,9 @@ const HILLS = 12;
 const HILL_SCALE: [number, number, number] = [1.6, 0.55, 1];
 const DUNE_SCALE: [number, number, number] = [2.4, 0.32, 1]; // wider and lower
 const FIREFLIES = 20;
+const SMOKE_PUFFS = 9;
+const EMBERS = 28;
+const VOLCANO = { x: 30, z: -46, height: 24 };
 const SWAMP_FOG = { color: 0x7a8f9e, near: 30, far: 90 };
 const SNOWFLAKES = 150;
 const SNOW_FALL = 1.1; // m/s
@@ -232,6 +235,91 @@ export function buildScenery(scene: Scene): Scenery {
   swamp.visible = false;
   scene.add(swamp);
 
+  // Volcano extras: a big dark cone behind the forts with a glowing crater and a slow smoke plume,
+  // glowing cracks in the ground and a few drifting embers.
+  const volcano = new Group();
+  const cone = new Mesh(
+    new CylinderGeometry(3.2, 22, VOLCANO.height, 22),
+    new MeshLambertMaterial({ color: 0x2b2326, flatShading: true }),
+  );
+  cone.position.set(VOLCANO.x, VOLCANO.height / 2, VOLCANO.z);
+  volcano.add(cone);
+  const lavaMaterial = new MeshBasicMaterial({ color: 0xff7a1a });
+  const crater = new Mesh(new CircleGeometry(3.2, 22), lavaMaterial);
+  crater.rotation.x = -Math.PI / 2;
+  crater.position.set(VOLCANO.x, VOLCANO.height + 0.05, VOLCANO.z);
+  volcano.add(crater);
+  const glow = new Mesh(
+    new SphereGeometry(3.6, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+    new MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.35, depthWrite: false }),
+  );
+  glow.position.set(VOLCANO.x, VOLCANO.height, VOLCANO.z);
+  volcano.add(glow);
+  // Two lava runs down the cone's front.
+  [-0.5, 0.45].forEach((lean, k) => {
+    const run = new Mesh(new PlaneGeometry(0.9, 11), lavaMaterial);
+    run.position.set(VOLCANO.x + lean * 5.5, VOLCANO.height - 6.2 - k, VOLCANO.z + 8.6 - k * 0.4);
+    run.rotation.set(-0.38, 0, -lean * 0.45);
+    volcano.add(run);
+  });
+  // The plume: grey puffs that rise from the crater, grow and fade, one after another.
+  const smokeMaterials: MeshBasicMaterial[] = [];
+  const smoke: Mesh[] = [];
+  const smokeGeometry = new SphereGeometry(1, 10, 8);
+  for (let i = 0; i < SMOKE_PUFFS; i++) {
+    const material = new MeshBasicMaterial({
+      color: 0x5c5658,
+      transparent: true,
+      depthWrite: false,
+    });
+    const puff = new Mesh(smokeGeometry, material);
+    smokeMaterials.push(material);
+    smoke.push(puff);
+    volcano.add(puff);
+  }
+  // Glowing cracks: thin emissive strips lying in the dark ground.
+  [
+    [2, 4.5, 3.2, 0.3],
+    [9, 6.5, 2.4, -0.5],
+    [-3, 3.2, 2.0, 0.8],
+    [15, 4.0, 2.8, -0.2],
+    [40, 4.8, 3.0, 0.4],
+    [47, 3.4, 2.2, -0.7],
+    [54, 6.0, 2.6, 0.1],
+    [33, -4.5, 3.5, 0.6],
+    [22, -6.0, 3.0, -0.3],
+  ].forEach(([x, z, length, turn]) => {
+    const crack = new Mesh(new PlaneGeometry(length, 0.14), lavaMaterial);
+    crack.rotation.set(-Math.PI / 2, 0, turn);
+    crack.position.set(x, 0.03, z);
+    volcano.add(crack);
+  });
+  const emberData = new Float32Array(EMBERS * 3);
+  const emberHome = new Float32Array(EMBERS * 3);
+  for (let i = 0; i < EMBERS; i++) {
+    emberHome[i * 3] = -4 + ((i * 37) % 100) * 0.01 * 62;
+    emberHome[i * 3 + 1] = ((i * 53) % 100) * 0.01 * 14;
+    emberHome[i * 3 + 2] = -9 + ((i * 71) % 100) * 0.01 * 14;
+  }
+  emberData.set(emberHome);
+  const emberGeometry = new BufferGeometry();
+  emberGeometry.setAttribute('position', new BufferAttribute(emberData, 3));
+  const embers = new Points(
+    emberGeometry,
+    new PointsMaterial({
+      color: 0xff9a3c,
+      size: 0.3,
+      sizeAttenuation: true,
+      blending: AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  embers.frustumCulled = false;
+  volcano.add(embers);
+  volcano.visible = false;
+  scene.add(volcano);
+
   // Five puffy clouds drifting slowly to the right, and round again.
   const clouds: { group: Group; speed: number }[] = [];
   const puff = new SphereGeometry(1, 12, 8);
@@ -270,6 +358,25 @@ export function buildScenery(scene: Scene): Scenery {
         }
         flyGeometry.attributes.position.needsUpdate = true;
       }
+      if (volcano.visible) {
+        smoke.forEach((puff, i) => {
+          // Each puff lives 9 s: it rises from the crater, swells and fades; they are spread evenly.
+          const age = ((elapsed + (i * 9) / SMOKE_PUFFS) % 9) / 9;
+          puff.position.set(
+            VOLCANO.x + Math.sin(age * 3 + i) * 1.5 + age * 6,
+            VOLCANO.height + 2 + age * 16,
+            VOLCANO.z + 1,
+          );
+          puff.scale.setScalar(1.6 + age * 3.4);
+          smokeMaterials[i].opacity = 0.7 * Math.sin(Math.PI * Math.min(1, age * 1.15)) ** 1.2;
+        });
+        for (let i = 0; i < EMBERS; i++) {
+          emberData[i * 3] = emberHome[i * 3] + Math.sin(elapsed * 0.4 + i * 1.3) * 1.0;
+          emberData[i * 3 + 1] = (emberHome[i * 3 + 1] + elapsed * (0.8 + (i % 5) * 0.15)) % 15;
+          emberData[i * 3 + 2] = emberHome[i * 3 + 2];
+        }
+        emberGeometry.attributes.position.needsUpdate = true;
+      }
       if (snowfall.visible) {
         for (let i = 0; i < SNOWFLAKES; i++) {
           let y = flakeData[i * 3 + 1] - SNOW_FALL * delta;
@@ -290,6 +397,7 @@ export function buildScenery(scene: Scene): Scenery {
       snowfall.visible = theme.extras === 'snow';
       desert.visible = isDesert;
       swamp.visible = theme.extras === 'swamp';
+      volcano.visible = theme.extras === 'volcano';
       // A soft grey-green mist in the swamp, and none anywhere else.
       scene.fog =
         theme.extras === 'swamp' ? new Fog(SWAMP_FOG.color, SWAMP_FOG.near, SWAMP_FOG.far) : null;
@@ -297,6 +405,8 @@ export function buildScenery(scene: Scene): Scenery {
       // A big pale sun disc in the desert.
       sunDisc.scale.setScalar(isDesert ? 2.2 : 1);
       sunMaterial.color.set(isDesert ? 0xfff8dc : 0xfff3b0);
+      // Grey ash clouds in the Volcano.
+      white.color.set(theme.extras === 'volcano' ? 0x8c7b7a : 0xffffff);
     },
   };
 }

@@ -15,7 +15,12 @@ export interface WorldTheme {
   kingTrim: number;
   /** What else he wears: a fur collar, a headscarf instead of the beard, moss or an iron crown. */
   kingGear: 'crown' | 'fur' | 'scarf' | 'moss' | 'iron';
+  /** The colour of stone blocks here (a dark obsidian in the Volcano). */
+  stoneTint: number;
 }
+
+/** The usual grey of stone blocks. */
+export const STONE_GREY = 0x8d8f94;
 
 export const WORLDS: WorldTheme[] = [
   {
@@ -28,6 +33,7 @@ export const WORLDS: WorldTheme[] = [
     kingCape: 0x7b3fb5,
     kingTrim: 0xffcc33,
     kingGear: 'crown',
+    stoneTint: STONE_GREY,
   },
   {
     name: 'Snowy Peaks',
@@ -39,6 +45,7 @@ export const WORLDS: WorldTheme[] = [
     kingCape: 0x5fb6e8,
     kingTrim: 0xffffff,
     kingGear: 'fur',
+    stoneTint: STONE_GREY,
   },
   {
     name: 'Desert Dunes',
@@ -50,6 +57,7 @@ export const WORLDS: WorldTheme[] = [
     kingCape: 0xe0a526,
     kingTrim: 0xc0392b,
     kingGear: 'scarf',
+    stoneTint: STONE_GREY,
   },
   {
     name: 'Spooky Swamp',
@@ -61,6 +69,7 @@ export const WORLDS: WorldTheme[] = [
     kingCape: 0x4b6b2f,
     kingTrim: 0x9b59b6,
     kingGear: 'moss',
+    stoneTint: STONE_GREY,
   },
   {
     name: 'Volcano',
@@ -72,6 +81,7 @@ export const WORLDS: WorldTheme[] = [
     kingCape: 0xb3261e,
     kingTrim: 0x222222,
     kingGear: 'iron',
+    stoneTint: 0x3a3340,
   },
 ];
 
