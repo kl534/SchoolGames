@@ -3,6 +3,7 @@ import {
   BALLOON_UP,
   FORT_X,
   FORTS,
+  isHung,
   type Fort,
   type GoblinSpec,
 } from '../src/games/goblin-siege/forts';
@@ -56,7 +57,9 @@ describe('forts at rest', () => {
       const fort = FORTS[i];
       const physics = createPhysics();
       physics.build(fort);
-      run(physics, 5);
+      run(physics, 4.5);
+      const before = fort.blocks.map((_, b) => physics.block(b)!);
+      run(physics, 0.5);
       expect(physics.takeEvents().filter((e) => e.type !== 'thud')).toEqual([]);
       expect(physics.goblinsOut().every((o) => !o)).toBe(true);
       fort.goblins.forEach((g, n) => {
@@ -64,8 +67,12 @@ describe('forts at rest', () => {
       });
       fort.blocks.forEach((spec, b) => {
         const pose = physics.block(b)!;
-        expect(Math.abs(pose.x - (FORT_X + spec.x))).toBeLessThan(0.05);
-        expect(Math.abs(pose.y - spec.y)).toBeLessThan(0.05);
+        // A hung block (a rope bridge sags a little) settles within 0.25 m of its place, but still.
+        const tol = isHung(fort, b) ? 0.25 : 0.05;
+        expect(Math.abs(pose.x - (FORT_X + spec.x))).toBeLessThan(tol);
+        expect(Math.abs(pose.y - spec.y)).toBeLessThan(tol);
+        expect(Math.abs(pose.angle)).toBeLessThan(0.3);
+        expect(Math.hypot(pose.x - before[b].x, pose.y - before[b].y)).toBeLessThan(0.02);
       });
     },
   );
@@ -563,6 +570,7 @@ describe('snapshot and restore', () => {
       helmetsOff: 0,
       kingHits: 0,
       balloonsPopped: 0,
+      ropesSnapped: 0,
       blasts: 0,
     });
     expect(physics.goblinsOut().every((o) => !o)).toBe(true);
@@ -725,6 +733,50 @@ describe('ropes', () => {
     expect(ropes[0].a.y).toBeCloseTo(4.2, 1);
     expect(ropes[0].b).toEqual({ x: FORT_X - 3.2, y: 6.5 });
   });
+
+  it('counts a snap in progress and puts the rope back with restore', { timeout: LONG }, () => {
+    const physics = createPhysics();
+    physics.build(single);
+    run(physics, 0.5);
+    const start = physics.snapshot();
+    const aim = aimThrough(FORT_X, 5.6, 30)!;
+    const fire = () => {
+      physics.restore(start);
+      physics.launch(aim);
+      run(physics, 3);
+      return { ropes: physics.ropes().map((r) => r.snapped), block: physics.block(0)! };
+    };
+    const first = fire();
+    expect(first.ropes).toEqual([true]);
+    expect(physics.progress().ropesSnapped).toBe(1);
+    physics.restore(start);
+    expect(physics.progress().ropesSnapped).toBe(0);
+    expect(physics.ropes().map((r) => r.snapped)).toEqual([false]);
+    run(physics, 1);
+    expect(physics.block(0)!.y).toBeGreaterThan(3.8);
+    // The same shot after a restore gives the same result.
+    expect(fire()).toEqual(first);
+  });
+
+  it(
+    'lets the Mega Boulder snap a rope a normal rock passes too far from',
+    { timeout: LONG },
+    () => {
+      const snaps = (mega: boolean) => {
+        const physics = createPhysics();
+        physics.build(single);
+        run(physics, 0.5);
+        // The rope ends at the hook (0, 7): the rock flies 0.7 m over it, past a rock's reach (0.52 m)
+        // but within the Mega Boulder's (0.92 m).
+        const aim = aimThrough(FORT_X, 7.7, 45)!;
+        physics.launch(aim, mega);
+        run(physics, 3);
+        return physics.ropes()[0].snapped;
+      };
+      expect(snaps(false)).toBe(false);
+      expect(snaps(true)).toBe(true);
+    },
+  );
 
   it('snaps when the rock passes through it, and the block falls', { timeout: LONG }, () => {
     const physics = createPhysics();

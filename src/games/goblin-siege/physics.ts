@@ -110,6 +110,7 @@ export interface ProgressState {
   helmetsOff: number;
   kingHits: number;
   balloonsPopped: number;
+  ropesSnapped: number;
   blasts: number;
 }
 
@@ -212,6 +213,7 @@ export function createPhysics(): Physics {
   let helmetsLost = 0;
   let kingHitsTaken = 0;
   let balloonsPopped = 0;
+  let ropeSnaps = 0;
   let goblins: Body[] = [];
   let out: boolean[] = [];
   let helmets: boolean[] = [];
@@ -390,6 +392,7 @@ export function createPhysics(): Physics {
     const rope = ropeList[index];
     if (!rope || rope.snapped) return;
     rope.snapped = true;
+    ropeSnaps++;
     for (const c of rope.cons) world.removeConstraint(c);
     if (rope.knot) world.removeBody(rope.knot);
     const { a, b } = rope.ends();
@@ -472,6 +475,7 @@ export function createPhysics(): Physics {
     helmetsLost = 0;
     kingHitsTaken = 0;
     balloonsPopped = 0;
+    ropeSnaps = 0;
     goblins = [];
     out = [];
     helmets = [];
@@ -553,7 +557,7 @@ export function createPhysics(): Physics {
         const t = Math.min(1, Math.max(0, ((rx - a.x) * dx + (ry - a.y) * dy) / len2));
         const px = a.x + dx * t;
         const py = a.y + dy * t;
-        if (Math.hypot(rx - px, ry - py) <= ROCK_R + ROPE_R) snapRope(i, px, py);
+        if (Math.hypot(rx - px, ry - py) <= rockRadius + ROPE_R) snapRope(i, px, py);
       });
     }
 
@@ -630,6 +634,10 @@ export function createPhysics(): Physics {
     events: PhysicsEvent[];
     removals: Body[];
     counts: [number, number, number, number, number];
+    ropeStates: {
+      snapped: boolean;
+      last: { a: { x: number; y: number }; b: { x: number; y: number } };
+    }[];
     rockBody: Body | null;
     rockRadius: number;
     scalars: [number, number, number, number, number, number, number, boolean, boolean];
@@ -666,7 +674,8 @@ export function createPhysics(): Physics {
       stringCuts: stringCuts.slice(),
       events: events.slice(),
       removals: removals.slice(),
-      counts: [blastCount, helmetsLost, kingHitsTaken, balloonsPopped, 0],
+      counts: [blastCount, helmetsLost, kingHitsTaken, balloonsPopped, ropeSnaps],
+      ropeStates: ropeList.map((r) => ({ snapped: r.snapped, last: r.last })),
       rockBody,
       rockRadius,
       scalars: [clock, time, acc, stillFor, thudWait, guard, sinceBuild, dropping, touched],
@@ -718,7 +727,11 @@ export function createPhysics(): Physics {
     stringCuts = snap.stringCuts.slice();
     events = snap.events.slice();
     removals = snap.removals.slice();
-    [blastCount, helmetsLost, kingHitsTaken, balloonsPopped] = snap.counts;
+    [blastCount, helmetsLost, kingHitsTaken, balloonsPopped, ropeSnaps] = snap.counts;
+    snap.ropeStates.forEach((st, i) => {
+      ropeList[i].snapped = st.snapped;
+      ropeList[i].last = st.last;
+    });
     rockBody = snap.rockBody;
     rockRadius = snap.rockRadius;
     [clock, time, acc, stillFor, thudWait, guard, sinceBuild] = snap.scalars as unknown as number[];
@@ -734,6 +747,7 @@ export function createPhysics(): Physics {
       helmetsOff: helmetsLost,
       kingHits: kingHitsTaken,
       balloonsPopped,
+      ropesSnapped: ropeSnaps,
       blasts: blastCount,
     }),
     build(fort, dropHeight = 0) {

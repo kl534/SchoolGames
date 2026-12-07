@@ -35,7 +35,7 @@ export function shotBudget(fort: Fort): number {
   return fort.goblins.reduce((n, g) => n + (g.kind === 'king' ? 2 : 1), 0) + 4;
 }
 
-/** 10 per goblin out, 3 per helmet off, King hit or balloon pop, 1 per TNT blast. */
+/** 10 per goblin out, 3 per helmet off, King hit or balloon pop or rope snap, 1 per TNT blast. */
 export function progressScore(before: ProgressState, after: ProgressState): number {
   return (
     10 * (after.goblinsOut - before.goblinsOut) +
@@ -43,7 +43,8 @@ export function progressScore(before: ProgressState, after: ProgressState): numb
       (after.helmetsOff -
         before.helmetsOff +
         (after.kingHits - before.kingHits) +
-        (after.balloonsPopped - before.balloonsPopped)) +
+        (after.balloonsPopped - before.balloonsPopped) +
+        (after.ropesSnapped - before.ropesSnapped)) +
     (after.blasts - before.blasts)
   );
 }
