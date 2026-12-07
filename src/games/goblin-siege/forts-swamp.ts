@@ -5,7 +5,7 @@ import type { BlockKind, BlockSpec, Fort, GoblinSpec, HookSpec, RopeSpec } from 
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
 /** Collects a fort's blocks, hooks, ropes and plank links, so ropes can name block indices. */
-class Parts {
+export class Parts {
   blocks: BlockSpec[] = [];
   hooks: HookSpec[] = [];
   ropes: RopeSpec[] = [];
@@ -60,10 +60,10 @@ class Parts {
   }
 }
 
-const topOf = (blocks: BlockSpec[]) => Math.max(...blocks.map((b) => round(b.y + b.h / 2)));
+export const topOf = (blocks: BlockSpec[]) => Math.max(...blocks.map((b) => round(b.y + b.h / 2)));
 
 /** A tower on each side of a gap with a rope bridge between, hung from a tree beyond each tower. */
-const bridgeFort = (
+export const bridgeFort = (
   name: string,
   leftTower: (x: number) => BlockSpec[],
   rightTower: (x: number) => BlockSpec[],

@@ -16,6 +16,7 @@ import { createTimers } from '../../shared/timers';
 import { answerOptions, promptSpeech, type Fact } from '../../shared/topics';
 import { createBackButton, createMuteButton, createPauseOverlay, menuUrl } from '../../shared/ui';
 import { createFortView, createMegaRock, createRock } from './blocks';
+import { createFireworks, FIREWORK_SECONDS } from './fireworks';
 import { createCatapult } from './catapult';
 import {
   balloonAim,
@@ -31,6 +32,7 @@ import {
   devFling,
   devFort,
   devJeer,
+  devFinale,
   devKing,
   devMega,
   devShot,
@@ -53,6 +55,8 @@ import {
   LAUNCH_POINT,
   loopBanner,
   nextFort,
+  finalOutcomeLine,
+  isFinalFort,
   outcomeLine,
   PREVIEW_DOTS,
   previewPath,
@@ -124,6 +128,7 @@ function run(session: GameSession): void {
   const catapult = createCatapult();
   scene.add(catapult.object);
   const fortView = createFortView(scene);
+  const fireworks = createFireworks(scene, () => sfx.firework());
   const rockMesh = createRock();
   rockMesh.visible = false;
   scene.add(rockMesh);
@@ -209,7 +214,7 @@ function run(session: GameSession): void {
   let devFlingPending = devFling();
   let devJeerPending = devJeer();
   let devClearedPending = devCleared();
-  let devKingPending = devKing();
+  let devKingPending = devKing() || devFinale();
   let devBlastPending = devBlast();
   let devBalloonPending = devBalloon();
   let devJellyPending = devJelly();
@@ -386,7 +391,11 @@ function run(session: GameSession): void {
     catapult.setGlow(false);
     const start = devFort() ?? Math.min(session.ladderRung(), FORTS.length - 1);
     // `?king=1` goes to the latest world fort that exists (or the world of `?fort=`).
-    const first = devKingPending ? kingFort(devFort() ?? FORTS.length - 1) : start;
+    const first = devFinale()
+      ? FORTS.length - 1
+      : devKingPending
+        ? kingFort(devFort() ?? FORTS.length - 1)
+        : start;
     scenery.setWorld(themeOf(first));
     buildFort(first, false);
     goTo(FORT_Q, 0);
@@ -647,7 +656,16 @@ function run(session: GameSession): void {
         // The Goblin King is down: the world is cleared and the run is over; the next visit opens
         // on the next world.
         sfx.bigCheer();
-        after(3, () => turn === thisTurn && finishRound(worldName));
+        if (isFinalFort(fortIndex)) {
+          // The grand finish: a firework show over the fort, then the results for the whole run.
+          fireworks.start();
+          after(
+            FIREWORK_SECONDS,
+            () => turn === thisTurn && finishRound(finalOutcomeLine(feed.correct)),
+          );
+          return;
+        }
+        after(3, () => turn === thisTurn && finishRound(outcomeLine(worldName, feed.correct)));
         return;
       }
       sfx.cheer();
@@ -698,7 +716,7 @@ function run(session: GameSession): void {
     });
   };
 
-  const finishRound = (worldName: string) => {
+  const finishRound = (outcome: string) => {
     hideFactMap();
     tapFlow.disarm();
     phase = 'done';
@@ -718,7 +736,7 @@ function run(session: GameSession): void {
       newBest,
       missed: feed.missed(),
       playerName: session.player?.name,
-      outcome: outcomeLine(worldName, feed.correct),
+      outcome,
       playAgainLabel: 'Play again 🪨',
       onPlayAgain: startRound,
     });
@@ -815,6 +833,7 @@ function run(session: GameSession): void {
     fortView.update(delta, elapsed);
     catapult.update(delta);
     scenery.update(delta, elapsed);
+    fireworks.update(delta);
 
     // The rock rides in the bucket until it is thrown, then follows its body.
     const rock = launched ? physics.rock() : null;
@@ -891,6 +910,7 @@ function run(session: GameSession): void {
     mute.dispose();
     fortView.dispose();
     megaRock.dispose();
+    fireworks.dispose();
     ctx.dispose();
   });
 }

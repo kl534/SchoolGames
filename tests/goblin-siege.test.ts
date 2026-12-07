@@ -36,6 +36,8 @@ import {
   MIN_ANGLE,
   MIN_SPEED,
   nextDuds,
+  finalOutcomeLine,
+  isFinalFort,
   nextFort,
   outcomeLine,
   pathPoint,
@@ -46,7 +48,18 @@ import {
   type ShotOutcome,
 } from '../src/games/goblin-siege/rules';
 import { kingFort } from '../src/games/goblin-siege/dev';
-import { isWorldFort, isWorldStart, WORLDS, worldOf } from '../src/games/goblin-siege/worlds';
+import {
+  fireworkBursts,
+  FIREWORK_LIFE,
+  FIREWORK_SECONDS,
+} from '../src/games/goblin-siege/fireworks';
+import {
+  isWorldFort,
+  isWorldStart,
+  STONE_GREY,
+  WORLDS,
+  worldOf,
+} from '../src/games/goblin-siege/worlds';
 import {
   ACTION_PAD,
   CAMERA_FOV,
@@ -227,6 +240,8 @@ describe('calls', () => {
     expect(outcomeLine('Meadow', 1)).toBe('You cleared the Meadow with 1 rock!');
     expect(outcomeLine('Meadow', 23)).toBe('You cleared the Meadow with 23 rocks!');
     expect(outcomeLine('Snowy Peaks', 2)).toBe('You cleared the Snowy Peaks with 2 rocks!');
+    expect(finalOutcomeLine(1)).toBe('You beat all 50 goblin forts with 1 rock!');
+    expect(finalOutcomeLine(63)).toBe('You beat all 50 goblin forts with 63 rocks!');
     expect(worldStartSpeech(0)).toBe('World 1: Meadow!');
     expect(worldStartSpeech(4)).toBe('World 5: Volcano!');
   });
@@ -396,10 +411,8 @@ describe('the Spooky Swamp forts', () => {
   };
 
   it('complete world 4: fort 40 is the world fort, where ?king=1 goes', () => {
-    expect(FORTS).toHaveLength(40);
     expect(isWorldFort(39)).toBe(true);
     expect(FORTS[39].goblins.some((g) => g.kind === 'king')).toBe(true);
-    expect(kingFort(FORTS.length - 1)).toBe(39);
     expect(kingFort(33)).toBe(39);
     expect(kingFort(24)).toBe(29);
     const call = callFor({
@@ -485,19 +498,167 @@ describe('the Spooky Swamp forts', () => {
 
   it('puts ropes in the swamp only', () => {
     FORTS.forEach((f, i) => {
-      if (worldOf(i) !== 3) expect(f.hooks, f.name).toBeUndefined();
+      if (worldOf(i) !== 3 && worldOf(i) !== 4) expect(f.hooks, f.name).toBeUndefined();
     });
     expect(WORLDS.filter((w) => w.extras === 'swamp').map((w) => w.name)).toEqual(['Spooky Swamp']);
   });
 
   it('keeps every fort within the goblin counts of its place in the world', () => {
-    const world = FORTS.slice(30);
+    const world = FORTS.slice(30, 40);
     world.forEach((f, n) => {
       const goblins = f.goblins.length;
       const [lo, hi] = n < 3 ? [3, 4] : n < 7 ? [4, 5] : n < 9 ? [5, 6] : [5, 7];
       expect(goblins, f.name).toBeGreaterThanOrEqual(lo);
       expect(goblins, f.name).toBeLessThanOrEqual(hi);
     });
+  });
+});
+
+describe('the Volcano forts', () => {
+  const count = (i: number, kind: string) =>
+    FORTS[i].goblins.filter((g) => (g.kind ?? 'plain') === kind).length;
+  const blocks = (i: number, kind: string) => FORTS[i].blocks.filter((b) => b.kind === kind).length;
+  const area = (i: number) => {
+    const b = fortBounds(FORTS[i]);
+    return (b.maxX - b.minX) * b.maxY;
+  };
+
+  it('completes world 5: fort 50 is the last fort and the grand finish, where ?king=1 goes', () => {
+    expect(FORTS).toHaveLength(50);
+    expect(WORLDS).toHaveLength(5);
+    expect(FORTS.slice(40)).toHaveLength(10);
+    expect(isWorldFort(49)).toBe(true);
+    expect(FORTS[49].goblins.some((g) => g.kind === 'king')).toBe(true);
+    expect(kingFort(FORTS.length - 1)).toBe(49);
+    expect(kingFort(41)).toBe(49);
+    const call = callFor({
+      knocked: 1,
+      touchedFort: true,
+      fortCleared: true,
+      worldFort: true,
+      worldName: WORLDS[worldOf(49)].name,
+    });
+    expect(call.speech).toBe('You beat the Goblin King! Volcano cleared!');
+    expect(CALL_LINES).toContain(call.speech);
+  });
+
+  it('picks the finale line for the last fort only, and the next visit starts at the Hut', () => {
+    FORTS.forEach((_, i) => expect(isFinalFort(i), `fort ${i}`).toBe(i === 49));
+    expect(isFinalFort(15, 16)).toBe(true);
+    expect(isFinalFort(14, 16)).toBe(false);
+    expect(nextFort(49)).toBe(0);
+    expect(finalOutcomeLine(50)).toContain('all 50 goblin forts');
+    expect(finalOutcomeLine(1)).toBe('You beat all 50 goblin forts with 1 rock!');
+    expect(finalOutcomeLine(9, 3)).toBe('You beat all 3 goblin forts with 9 rocks!');
+  });
+
+  it('makes the stone dark obsidian in the Volcano only', () => {
+    expect(WORLDS.map((w) => w.stoneTint)).toEqual([
+      STONE_GREY,
+      STONE_GREY,
+      STONE_GREY,
+      STONE_GREY,
+      0x3a3340,
+    ]);
+    expect(STONE_GREY).toBe(0x8d8f94);
+    expect(WORLDS.filter((w) => w.extras === 'volcano').map((w) => w.name)).toEqual(['Volcano']);
+  });
+
+  it('has each fort as the table says', () => {
+    expect(FORTS[40].goblins).toHaveLength(4); // Ash Hut: the warm-up
+    // Cinder Steps: stepped stone, each step higher, with helmets.
+    const steps = FORTS[41];
+    expect(count(41, 'helmet')).toBeGreaterThanOrEqual(2);
+    const stoneTops = steps.blocks
+      .filter((b) => b.kind === 'stone')
+      .map((b) => b.y + b.h / 2)
+      .sort((a, b) => a - b);
+    expect(new Set(stoneTops).size).toBeGreaterThanOrEqual(3);
+    // Lava Bridge: a rope bridge (six planks, links) with TNT under it.
+    const lava = FORTS[42];
+    expect(lava.links).toHaveLength(5);
+    expect(lava.ropes!.length).toBeGreaterThan(0);
+    const planks = lava.links!.flat().map((n) => lava.blocks[n]);
+    const lowestPlank = Math.min(...planks.map((b) => b.y - b.h / 2));
+    const tnt = lava.blocks.filter((b) => b.kind === 'tnt');
+    expect(tnt.length).toBeGreaterThan(0);
+    for (const t of tnt) {
+      expect(t.y + t.h / 2).toBeLessThan(lowestPlank);
+      expect(planks.some((p) => Math.abs(p.x - t.x) < p.w / 2 + 0.5)).toBe(true);
+    }
+    // Magma Mill: jelly and balloons.
+    expect(blocks(43, 'jelly')).toBeGreaterThan(0);
+    expect(count(43, 'balloon')).toBeGreaterThan(0);
+    // Obsidian Spire: the tallest single tower, 11 to 12 m.
+    expect(fortBounds(FORTS[44]).maxY).toBeGreaterThanOrEqual(11);
+    expect(fortBounds(FORTS[44]).maxY).toBeLessThanOrEqual(12);
+    // Ember Barracks: four helmets.
+    expect(count(45, 'helmet')).toBe(4);
+    // Smoke Stack: three TNT crates that touch or nearly, so they chain.
+    expect(blocks(46, 'tnt')).toBe(3);
+    const crates = FORTS[46].blocks.filter((b) => b.kind === 'tnt');
+    crates.forEach((a) =>
+      expect(crates.some((b) => b !== a && Math.hypot(a.x - b.x, a.y - b.y) < 1.2)).toBe(true),
+    );
+    // Firefall Fort: hanging platforms and balloons.
+    expect(FORTS[47].ropes!.length).toBeGreaterThanOrEqual(4);
+    expect(count(47, 'balloon')).toBeGreaterThan(0);
+    // Molten Gate: every element.
+    for (const kind of ['wood', 'stone', 'ice', 'tnt', 'jelly']) {
+      expect(blocks(48, kind), kind).toBeGreaterThan(0);
+    }
+    expect(count(48, 'helmet')).toBeGreaterThan(0);
+    expect(count(48, 'balloon')).toBeGreaterThan(0);
+    expect(FORTS[48].links!.length).toBeGreaterThan(0);
+  });
+
+  it('makes the last fort the biggest, with seven goblins and every element', () => {
+    const castle = FORTS[49];
+    expect(castle.goblins).toHaveLength(7);
+    expect(count(49, 'king')).toBe(1);
+    expect(count(49, 'helmet')).toBeGreaterThan(0);
+    expect(count(49, 'balloon')).toBeGreaterThan(0);
+    for (const kind of ['wood', 'stone', 'ice', 'tnt', 'jelly']) {
+      expect(blocks(49, kind), kind).toBeGreaterThan(0);
+    }
+    expect(castle.ropes!.length).toBeGreaterThan(0);
+    const b = fortBounds(castle);
+    expect(b.maxX - b.minX).toBeGreaterThan(11);
+    expect(b.maxY).toBeGreaterThan(11);
+    FORTS.slice(0, 49).forEach((f, i) => expect(area(49), f.name).toBeGreaterThan(area(i)));
+  });
+
+  it('keeps every fort within the goblin counts of its place in the world', () => {
+    FORTS.slice(40).forEach((f, n) => {
+      const goblins = f.goblins.length;
+      const [lo, hi] = n < 3 ? [3, 4] : n < 7 ? [4, 5] : n < 9 ? [5, 6] : [5, 7];
+      expect(goblins, f.name).toBeGreaterThanOrEqual(lo);
+      expect(goblins, f.name).toBeLessThanOrEqual(hi);
+    });
+  });
+
+  it('is the hardest: every fort has at least two helmet or balloon goblins', () => {
+    // Helmets and balloons each cost a rock of their own, so no Volcano fort is a one-rock fort.
+    FORTS.slice(40).forEach((f) => {
+      const hard = f.goblins.filter((g) => g.kind && g.kind !== 'plain').length;
+      expect(hard, f.name).toBeGreaterThanOrEqual(2);
+    });
+  });
+});
+
+describe('the firework show', () => {
+  it('has nine bursts over the fort inside the three seconds, none too low', () => {
+    const bursts = fireworkBursts();
+    expect(FIREWORK_SECONDS).toBe(3);
+    expect(bursts).toHaveLength(9);
+    for (const b of bursts) {
+      expect(b.at).toBeGreaterThanOrEqual(0);
+      expect(b.at + FIREWORK_LIFE).toBeLessThanOrEqual(FIREWORK_SECONDS);
+      expect(Math.abs(b.x)).toBeLessThanOrEqual(6);
+      expect(b.y).toBeGreaterThanOrEqual(5);
+    }
+    expect(new Set(bursts.map((b) => b.color)).size).toBeGreaterThanOrEqual(4);
+    expect(new Set(bursts.map((b) => b.at)).size).toBe(9);
   });
 });
 
@@ -526,8 +687,8 @@ const ys = (b: BlockSpec): [number, number] => [b.y - b.h / 2, b.y + b.h / 2];
 const EPS = 1e-6;
 
 describe('forts', () => {
-  it('are the forty agreed ones, the old six first', () => {
-    expect(FORTS).toHaveLength(40);
+  it('are the fifty agreed ones, the old six first', () => {
+    expect(FORTS).toHaveLength(50);
     expect(FORTS.map((f) => f.name)).toEqual([
       'Hut',
       'Watchtower',
@@ -569,6 +730,16 @@ describe('forts', () => {
       'Willow Watch',
       'Mire Manor',
       "Bog King's Tree Fort",
+      'Ash Hut',
+      'Cinder Steps',
+      'Lava Bridge',
+      'Magma Mill',
+      'Obsidian Spire',
+      'Ember Barracks',
+      'Smoke Stack',
+      'Firefall Fort',
+      'Molten Gate',
+      "Goblin King's Volcano Castle",
     ]);
     expect(FORTS.slice(0, 6).map((f) => f.goblins.length)).toEqual([2, 2, 3, 4, 4, 5]);
     // Progress stores only the fort index, so the first thirty layouts were rebuilt on purpose here (no thick
@@ -579,9 +750,15 @@ describe('forts', () => {
         .update(JSON.stringify(FORTS.slice(0, 30)))
         .digest('hex'),
     ).toBe('1121c603dc3d764e4cf9a5a4a47f7f0ddcba2af87138549629feb37a4aca20fc');
-    // And all forty, with the swamp (ropes and hooks included).
+    // The first forty, with the swamp (ropes and hooks included).
+    expect(
+      createHash('sha256')
+        .update(JSON.stringify(FORTS.slice(0, 40)))
+        .digest('hex'),
+    ).toBe('e4b4754236a712e15bc8c0efc6c4b2b730b256934a8615c3688aabc917ffd675');
+    // And all fifty, with the volcano.
     expect(createHash('sha256').update(JSON.stringify(FORTS)).digest('hex')).toBe(
-      'e4b4754236a712e15bc8c0efc6c4b2b730b256934a8615c3688aabc917ffd675',
+      '43650fceb54440af0dbb7dd534986f421bf8b4784245040ec2c2836841c450c0',
     );
     // The old six never use the new kinds.
     for (const f of FORTS.slice(0, 6)) {

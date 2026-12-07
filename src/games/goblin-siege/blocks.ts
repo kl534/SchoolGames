@@ -28,8 +28,8 @@ import {
   type Fort,
 } from './forts';
 import { createGoblin, type Goblin } from './goblins';
-import { goblinY } from './forts';
-import type { WorldTheme } from './worlds';
+import { FORT_X, goblinY } from './forts';
+import { STONE_GREY, type WorldTheme } from './worlds';
 import { MEGA_R, ROCK_R, TNT_RADIUS, type Physics, type PhysicsEvent } from './physics';
 
 const SHARDS = 8;
@@ -79,13 +79,21 @@ const woodTexture = () =>
     }
   });
 
-/** Stone: grey with dark and light speckles. */
-const stoneTexture = () =>
+/** Stone: the world's stone colour (grey, or dark obsidian) with dark and light speckles. */
+const stoneTexture = (tint: number) =>
   canvas((g) => {
-    g.fillStyle = '#8d8f94';
+    const mix = (to: number, k: number) => {
+      const c = [16, 8, 0].map((sh) => {
+        const a = (tint >> sh) & 255;
+        const b = (to >> sh) & 255;
+        return Math.round(a + (b - a) * k);
+      });
+      return `rgb(${c[2]},${c[1]},${c[0]})`;
+    };
+    g.fillStyle = mix(tint, 0);
     g.fillRect(0, 0, 128, 128);
     for (let i = 0; i < 220; i++) {
-      g.fillStyle = i % 2 ? 'rgba(60,62,68,0.45)' : 'rgba(205,207,212,0.4)';
+      g.fillStyle = i % 2 ? mix(0x101014, 0.45) : mix(0xffffff, 0.4);
       const x = (i * 53) % 128;
       const y = (i * 91) % 128;
       g.fillRect(x, y, 2 + (i % 3), 2 + ((i >> 1) % 3));
@@ -316,7 +324,7 @@ export function createMegaRock(scene: Scene): MegaRock {
 export function createFortView(scene: Scene): FortView {
   const materials: Record<BlockKind, MeshStandardMaterial> = {
     wood: new MeshStandardMaterial({ map: woodTexture(), roughness: 0.9 }),
-    stone: new MeshStandardMaterial({ map: stoneTexture(), roughness: 1 }),
+    stone: new MeshStandardMaterial({ map: stoneTexture(STONE_GREY), roughness: 1 }),
     ice: new MeshStandardMaterial({
       color: 0xbfe9ff,
       transparent: true,
@@ -331,6 +339,16 @@ export function createFortView(scene: Scene): FortView {
       opacity: 0.8,
       roughness: 0.3,
     }),
+  };
+  // One stone material per colour (the Volcano's is dark obsidian), made when first needed.
+  const stoneByTint = new Map<number, MeshStandardMaterial>();
+  const stoneMaterial = (tint: number): MeshStandardMaterial => {
+    let m = stoneByTint.get(tint);
+    if (!m) {
+      m = new MeshStandardMaterial({ map: stoneTexture(tint), roughness: 0.8 });
+      stoneByTint.set(tint, m);
+    }
+    return m;
   };
   const jellyTop = new MeshStandardMaterial({
     color: 0xb9f59a,
@@ -403,7 +421,11 @@ export function createFortView(scene: Scene): FortView {
           holder.add(group);
           return group;
         }
-        const mesh = new Mesh(new BoxGeometry(spec.w, spec.h, BLOCK_DEPTH), materials[spec.kind]);
+        const material =
+          spec.kind === 'stone' && theme && theme.stoneTint !== STONE_GREY
+            ? stoneMaterial(theme.stoneTint)
+            : materials[spec.kind];
+        const mesh = new Mesh(new BoxGeometry(spec.w, spec.h, BLOCK_DEPTH), material);
         if (spec.kind === 'ice') mesh.add(new LineSegments(new EdgesGeometry(mesh.geometry), edge));
         holder.add(mesh);
         return mesh;
@@ -433,7 +455,7 @@ export function createFortView(scene: Scene): FortView {
         const knob = new Mesh(new SphereGeometry(0.1, 8, 6), ropeMaterial);
         knob.position.set(0, h.y, 0.05);
         tree.add(trunk, branch, knob);
-        tree.position.set(h.x, 0, -0.3);
+        tree.position.set(FORT_X + h.x, 0, -0.3);
         holder.add(tree);
         return tree;
       });

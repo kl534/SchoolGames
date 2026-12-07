@@ -121,6 +121,16 @@ export function outcomeLine(world: string, rocks: number): string {
   return `You cleared the ${world} with ${rocks} ${rocks === 1 ? 'rock' : 'rocks'}!`;
 }
 
+/** The grand finish's results subtitle (shown, not spoken): all the forts, and how many rocks. */
+export function finalOutcomeLine(rocks: number, forts = FORTS.length): string {
+  return `You beat all ${forts} goblin forts with ${rocks} ${rocks === 1 ? 'rock' : 'rocks'}!`;
+}
+
+/** Whether this fort is the last one: clearing it is the grand finish (fireworks, then the results). */
+export function isFinalFort(index: number, count = FORTS.length): boolean {
+  return index === count - 1;
+}
+
 /** The fort after `current` (they go in order); the last one that exists loops to the first. */
 export function nextFort(current: number, count = FORTS.length): number {
   return (current + 1) % count;
