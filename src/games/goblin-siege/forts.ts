@@ -3,6 +3,7 @@ import { MEADOW_FORTS } from './forts-meadow';
 import { DESERT_FORTS } from './forts-desert';
 import { SNOWY_FORTS } from './forts-snowy';
 import { SWAMP_FORTS } from './forts-swamp';
+import { SKY_FORTS } from './forts-sky';
 import { VOLCANO_FORTS } from './forts-volcano';
 
 export type BlockKind = 'wood' | 'stone' | 'ice' | 'tnt' | 'jelly';
@@ -47,6 +48,11 @@ export interface RopeSpec {
   end: 'left' | 'right' | 'centre';
   hook: number;
 }
+/** A bounce pad (a red mushroom) on the ground: a static box that launches the rock up. */
+export interface PadSpec {
+  /** Fort-local centre x. */
+  x: number;
+}
 export interface Fort {
   name: string;
   blocks: BlockSpec[];
@@ -57,6 +63,8 @@ export interface Fort {
   ropes?: RopeSpec[];
   /** Plank pairs joined end to end (the right end of the first to the left end of the second). */
   links?: [number, number][];
+  /** Bounce pads on the ground (not blocks: they never move or break). */
+  pads?: PadSpec[];
 }
 
 export const FORT_X = 26; // world x of fort-local x = 0
@@ -70,6 +78,8 @@ export const BALLOON_UP = 0.95; // m from the goblin's centre to the balloon's c
 export const HOOK_TRUNK_W = 0.4; // m, a hook tree's trunk
 export const HOOK_TREE_LEAN = 0.7; // m a leaning tree's trunk rises over its hook
 export const HOOK_TOP = 0.3; // m a hook tree's branch rises over the hook
+export const PAD_W = 1.4; // m
+export const PAD_H = 0.5; // m, the cap's top above the ground
 export const MAX_FORT_W = 12;
 export const MAX_FORT_H = 12;
 
@@ -87,6 +97,7 @@ export const FORTS: Fort[] = [
   ...DESERT_FORTS,
   ...SWAMP_FORTS,
   ...VOLCANO_FORTS,
+  ...SKY_FORTS,
 ];
 
 /** The top of a hook's tree: a little over the hook, or the top of its leaning trunk. */
@@ -148,6 +159,10 @@ export function fortBounds(fort: Fort): { minX: number; maxX: number; maxY: numb
         ? goblinY(fort, g) + BALLOON_UP + BALLOON_R
         : goblinY(fort, g) + size.h / 2,
     );
+  }
+  for (const p of fort.pads ?? []) {
+    minX = Math.min(minX, p.x - PAD_W / 2);
+    maxX = Math.max(maxX, p.x + PAD_W / 2);
   }
   for (const h of fort.hooks ?? []) {
     const base = h.base ?? h.x;

@@ -9,12 +9,12 @@ export interface WorldTheme {
   dirt: number;
   hills: [number, number, number];
   /** The world's own scenery on top of the hills: snow, desert dunes and cacti, and so on. */
-  extras: 'none' | 'snow' | 'desert' | 'swamp' | 'volcano';
+  extras: 'none' | 'snow' | 'desert' | 'swamp' | 'volcano' | 'sky';
   /** The Goblin King's cape and crown trim in this world. */
   kingCape: number;
   kingTrim: number;
   /** What else he wears: a fur collar, a headscarf instead of the beard, moss or an iron crown. */
-  kingGear: 'crown' | 'fur' | 'scarf' | 'moss' | 'iron';
+  kingGear: 'crown' | 'fur' | 'scarf' | 'moss' | 'iron' | 'wings';
   /** The colour of stone blocks here (a dark obsidian in the Volcano). */
   stoneTint: number;
 }
@@ -82,6 +82,18 @@ export const WORLDS: WorldTheme[] = [
     kingTrim: 0x222222,
     kingGear: 'iron',
     stoneTint: 0x3a3340,
+  },
+  {
+    name: 'Sky Castle',
+    sky: 0xffb38a,
+    ground: 0xfdf6ff,
+    dirt: 0xf3e6f7,
+    hills: [0xffe0ec, 0xf6d0e8, 0xfff2f8],
+    extras: 'sky',
+    kingCape: 0x8ec9ff,
+    kingTrim: 0xffcc33,
+    kingGear: 'wings',
+    stoneTint: 0xe9e4f2,
   },
 ];
 

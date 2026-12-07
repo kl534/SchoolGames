@@ -9,6 +9,7 @@ import {
   Group,
   HemisphereLight,
   BufferAttribute,
+  BoxGeometry,
   BufferGeometry,
   Mesh,
   MeshBasicMaterial,
@@ -32,6 +33,8 @@ const SMOKE_PUFFS = 9;
 const EMBERS = 28;
 const VOLCANO = { x: 30, z: -46, height: 24 };
 const SWAMP_FOG = { color: 0x7a8f9e, near: 30, far: 90 };
+const ISLANDS = 5;
+const BIRDS = 4;
 const SNOWFLAKES = 150;
 const SNOW_FALL = 1.1; // m/s
 const SNOW_BOX = { x0: -8, x1: 60, y1: 22, z0: -14, z1: 9 };
@@ -320,14 +323,83 @@ export function buildScenery(scene: Scene): Scenery {
   volcano.visible = false;
   scene.add(volcano);
 
+  // Sky Castle extras: the ground is a soft white cloud bank (the plane plus a row of big
+  // overlapping spheres along its back edge and a few in front, below the play line), five
+  // floating islands far behind that bob slowly, and a few birds gliding across.
+  const sky = new Group();
+  const bankMaterial = new MeshLambertMaterial({ color: 0xffffff });
+  const bank = new SphereGeometry(1, 14, 8);
+  for (let i = 0; i < 34; i++) {
+    const ball = new Mesh(bank, bankMaterial);
+    const r = 2 + ((i * 7) % 5) * 0.35;
+    ball.scale.set(1.5, 0.7, 1);
+    ball.position.set(-30 + i * 3.4, -0.3 - ((i * 3) % 3) * 0.15, -5.5 - ((i * 5) % 4) * 0.8);
+    ball.scale.multiplyScalar(r / 2);
+    sky.add(ball);
+  }
+  for (let i = 0; i < 7; i++) {
+    const ball = new Mesh(bank, bankMaterial);
+    ball.scale.set(3.4, 1.4, 2);
+    ball.position.set(-4 + i * 11, -1.3 - (i % 2) * 0.4, 9 + (i % 3) * 1.5);
+    sky.add(ball);
+  }
+  const rockMaterial = new MeshLambertMaterial({ color: 0x8a6a4a, flatShading: true });
+  const grassTop = new MeshLambertMaterial({ color: 0x7ccf5a });
+  const stoneMaterial = new MeshLambertMaterial({ color: 0xece6f3 });
+  const roofMaterial = new MeshLambertMaterial({ color: 0xe55a5a });
+  const islands: { group: Group; home: number; speed: number }[] = [];
+  for (let i = 0; i < ISLANDS; i++) {
+    const group = new Group();
+    const r = 4.5 + ((i * 3) % 4) * 1.2;
+    const under = new Mesh(new ConeGeometry(r, r * 1.4, 9), rockMaterial);
+    under.rotation.x = Math.PI;
+    under.position.y = -r * 0.7;
+    group.add(under);
+    const top = new Mesh(new CylinderGeometry(r, r * 0.95, 0.5, 12), grassTop);
+    group.add(top);
+    if (i === 2) {
+      // The one with a tiny tower.
+      const tower = new Mesh(new CylinderGeometry(0.7, 0.8, 3, 8), stoneMaterial);
+      tower.position.set(0.5, 1.7, 0);
+      group.add(tower);
+      const roof = new Mesh(new ConeGeometry(1.0, 1.4, 8), roofMaterial);
+      roof.position.set(0.5, 3.9, 0);
+      group.add(roof);
+    }
+    const home = 7 + ((i * 5) % 4) * 3.5;
+    group.position.set(-6 + i * 17, home, -30 - i * 6);
+    islands.push({ group, home, speed: 0.4 + i * 0.13 });
+    sky.add(group);
+  }
+  const birdMaterial = new MeshBasicMaterial({ color: 0x6a4a5a });
+  const birds: { group: Group; wings: Mesh[]; speed: number }[] = [];
+  for (let i = 0; i < BIRDS; i++) {
+    const group = new Group();
+    const wings = [-1, 1].map((side) => {
+      const wing = new Mesh(new BoxGeometry(0.9, 0.1, 0.1), birdMaterial);
+      wing.position.x = side * 0.42;
+      wing.rotation.z = side * -0.4;
+      group.add(wing);
+      return wing;
+    });
+    group.position.set(-10 + i * 22, 13 + (i % 3) * 3, -18 - (i % 2) * 6);
+    group.scale.setScalar(1.3);
+    birds.push({ group, wings, speed: 1.6 + i * 0.4 });
+    sky.add(group);
+  }
+  sky.visible = false;
+  scene.add(sky);
+
   // Five puffy clouds drifting slowly to the right, and round again.
   const clouds: { group: Group; speed: number }[] = [];
   const puff = new SphereGeometry(1, 12, 8);
   const white = new MeshBasicMaterial({ color: 0xffffff });
+  /** Every other cloud: the same white, except pink and gold at sunset in the sky. */
+  const whiteAlt = new MeshBasicMaterial({ color: 0xffffff });
   for (let i = 0; i < CLOUDS; i++) {
     const group = new Group();
     for (let k = 0; k < 4; k++) {
-      const ball = new Mesh(puff, white);
+      const ball = new Mesh(puff, i % 2 === 0 ? white : whiteAlt);
       ball.position.set((k - 1.5) * 1.6, k % 2 === 0 ? 0 : 0.5, 0);
       ball.scale.set(1.5, 1.1, 0.8);
       group.add(ball);
@@ -349,6 +421,19 @@ export function buildScenery(scene: Scene): Scenery {
       for (const c of clouds) {
         c.group.position.x += c.speed * delta;
         if (c.group.position.x > 100) c.group.position.x = -50;
+      }
+      if (sky.visible) {
+        for (const isle of islands) {
+          isle.group.position.y = isle.home + Math.sin(elapsed * isle.speed) * 0.6;
+        }
+        birds.forEach((b, i) => {
+          b.group.position.x += b.speed * delta;
+          if (b.group.position.x > 90) b.group.position.x = -20;
+          b.group.position.y += Math.sin(elapsed * 0.6 + i) * 0.4 * delta;
+          const flap = Math.sin(elapsed * 5 + i * 2) * 0.35;
+          b.wings[0].rotation.z = -0.4 + flap;
+          b.wings[1].rotation.z = 0.4 - flap;
+        });
       }
       if (swamp.visible) {
         for (let i = 0; i < FIREFLIES; i++) {
@@ -398,15 +483,23 @@ export function buildScenery(scene: Scene): Scenery {
       desert.visible = isDesert;
       swamp.visible = theme.extras === 'swamp';
       volcano.visible = theme.extras === 'volcano';
+      const isSky = theme.extras === 'sky';
+      sky.visible = isSky;
       // A soft grey-green mist in the swamp, and none anywhere else.
       scene.fog =
         theme.extras === 'swamp' ? new Fog(SWAMP_FOG.color, SWAMP_FOG.near, SWAMP_FOG.far) : null;
       hillList.forEach((hill) => hill.scale.set(...(isDesert ? DUNE_SCALE : HILL_SCALE)));
       // A big pale sun disc in the desert.
-      sunDisc.scale.setScalar(isDesert ? 2.2 : 1);
-      sunMaterial.color.set(isDesert ? 0xfff8dc : 0xfff3b0);
-      // Grey ash clouds in the Volcano.
-      white.color.set(theme.extras === 'volcano' ? 0x8c7b7a : 0xffffff);
+      sunDisc.scale.setScalar(isDesert ? 2.2 : isSky ? 3.4 : 1);
+      sunDisc.position.set(isSky ? 14 : -10, isSky ? 9 : 28, -60);
+      sunMaterial.color.set(isDesert ? 0xfff8dc : isSky ? 0xff8f3d : 0xfff3b0);
+      // Grey ash clouds in the Volcano, pink and gold ones at sunset in the sky.
+      white.color.set(
+        theme.extras === 'volcano' ? 0x8c7b7a : theme.extras === 'sky' ? 0xffc2d8 : 0xffffff,
+      );
+      whiteAlt.color.set(
+        theme.extras === 'volcano' ? 0x8c7b7a : theme.extras === 'sky' ? 0xffe0a0 : 0xffffff,
+      );
     },
   };
 }

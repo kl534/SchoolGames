@@ -9,7 +9,7 @@ import {
   progressScore,
   shotBudget,
 } from '../src/games/goblin-siege/audit';
-import { FORTS_PER_WORLD } from '../src/games/goblin-siege/worlds';
+import { FORTS_PER_WORLD, WORLDS } from '../src/games/goblin-siege/worlds';
 
 const none = {
   goblinsOut: 0,
@@ -76,10 +76,13 @@ describe('the audit rules', () => {
   });
 });
 
+/** Rocks the sloppy player used, by fort index and seed (for the Sky Castle average below). */
+const used = new Map<string, number>();
+
 describe('every fort can be cleared with sloppy shots', () => {
   // Quick: fort 9 (the owner's bug) and one random fort per world; full: all of them, three seeds.
   const picks: number[] = [8];
-  for (let w = 0; w < 5; w++) {
+  for (let w = 0; w < WORLDS.length; w++) {
     const first = w * FORTS_PER_WORLD;
     if (first >= FORTS.length) break;
     const last = Math.min(FORTS.length, first + FORTS_PER_WORLD);
@@ -95,10 +98,22 @@ describe('every fort can be cleared with sloppy shots', () => {
     (i, name, seed) => {
       const fort = FORTS[i];
       const result = auditFort(fort, seed);
+      used.set(`${i}:${seed}`, result.shots);
       const report = `${name} (index ${i}, seed ${seed}) took ${result.shots} of ${shotBudget(fort)} rocks, stuck at ${result.stuckAt}\n${result.log.join('\n')}`;
       expect(result.stuckAt, report).toBeNull();
       expect(result.cleared, report).toBe(true);
       expect(result.shots, report).toBeLessThanOrEqual(shotBudget(fort));
     },
   );
+});
+
+describe('the Sky Castle needs a few rocks', () => {
+  // Like the Volcano, no fort is a one-rock fort: forts 51 to 60 average at least 3 rocks (over
+  // seeds 1 to 3). It reads what the full run above recorded, so it only runs in full mode.
+  it.runIf(FULL)('takes the sloppy player 3 rocks or more a fort on average', () => {
+    const shots = [...used].filter(([key]) => Number(key.split(':')[0]) >= 50).map(([, n]) => n);
+    expect(shots).toHaveLength(30);
+    const average = shots.reduce((a, b) => a + b, 0) / shots.length;
+    expect(average, `rocks per run ${shots.join(' ')}`).toBeGreaterThanOrEqual(3);
+  });
 });

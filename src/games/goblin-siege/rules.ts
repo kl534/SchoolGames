@@ -140,6 +140,7 @@ export function nextFort(current: number, count = FORTS.length): number {
 export const HELMET_OFF_BANNER = 'Clang! Helmet off!';
 export const POP_BANNER = 'Pop!';
 export const SNAP_BANNER = 'Snap!';
+export const BOING_BANNER = 'Boing!';
 export const KING_WOBBLE_BANNER = 'The King is wobbling!';
 /** Shown after the clear banner when the last built fort loops round to fort 1. */
 export function loopBanner(worldName: string): string {

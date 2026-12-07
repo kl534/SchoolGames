@@ -177,6 +177,8 @@ export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WOR
   // The King: the same figure, scaled up, with a cape, a beard and a crown.
   const crown = new Group();
   const flashers: MeshStandardMaterial[] = [];
+  /** The Sky Castle King's two feathered wings, flapping gently. */
+  const wings: Group[] = [];
   if (kind === 'king') {
     const back = new Mesh(new BoxGeometry(0.62, 0.8, 0.04), cape);
     back.position.set(0, -0.08, -0.24);
@@ -240,6 +242,26 @@ export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WOR
       }
     }
     head.add(crown);
+    if (theme.kingGear === 'wings') {
+      // Two small white feathered wings on his back, hinged at the shoulder.
+      const feather = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+      for (const side of [-1, 1]) {
+        const wing = new Group();
+        wing.position.set(side * 0.12, 0.0, -0.3);
+        for (let i = 0; i < 3; i++) {
+          const f = ball(
+            feather,
+            [0.22 - i * 0.03, 0.06, 0.03],
+            [side * (0.2 + i * 0.07), 0.14 - i * 0.1, 0],
+          );
+          f.rotation.z = side * (0.35 - i * 0.35);
+          wing.add(f);
+        }
+        wing.userData.side = side;
+        visual.add(wing);
+        wings.push(wing);
+      }
+    }
     visual.scale.setScalar(KING_H / GOBLIN_H);
     // The King has his own materials, so a hit can flash him white without every goblin flashing.
     visual.traverse((o) => {
@@ -418,6 +440,9 @@ export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WOR
       }
     },
     update(delta, elapsed) {
+      for (const wing of wings) {
+        wing.rotation.y = -wing.userData.side * (0.5 + Math.sin(elapsed * 4) * 0.25);
+      }
       for (let i = scraps.length - 1; i >= 0; i--) {
         const sc = scraps[i];
         sc.vy -= 9 * delta;

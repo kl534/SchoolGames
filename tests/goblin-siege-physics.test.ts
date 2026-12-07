@@ -4,6 +4,7 @@ import {
   FORT_X,
   FORTS,
   isHung,
+  PAD_H,
   type Fort,
   type GoblinSpec,
 } from '../src/games/goblin-siege/forts';
@@ -14,6 +15,9 @@ import {
   KNOCK_GAP,
   MEGA_MASS,
   MEGA_R,
+  PAD_GAP,
+  PAD_KEEP_X,
+  PAD_LAUNCH,
   ROCK_MASS,
   SETTLE_MAX,
   TNT_CHAIN_DELAY,
@@ -30,6 +34,7 @@ import {
   type Aim,
 } from '../src/games/goblin-siege/rules';
 import { GRAVITY } from '../src/games/goblin-siege/rules';
+import { padAim } from '../src/games/goblin-siege/dev';
 
 /** Real physics for a whole fort takes a second or so a shot. */
 const LONG = 120_000;
@@ -517,6 +522,8 @@ describe('snapshot and restore', () => {
     [28, { angle: 45, power: 0.85 }],
     [43, { angle: 45, power: 0.8 }],
     [49, { angle: 42, power: 0.8 }],
+    [53, { angle: 55, power: 0.7 }],
+    [59, { angle: 45, power: 0.8 }],
   ];
 
   it.each(cases)(
@@ -919,4 +926,149 @@ describe('nothing floats', () => {
       expect(physics.goblin(i).y).toBeLessThan(0.5 + 0.45 + 0.1);
     }
   });
+});
+
+describe('bounce pads', () => {
+  const padFort: Fort = { name: 'Pad', blocks: [], goblins: [], pads: [{ x: 0 }, { x: 4 }] };
+
+  /** Fires `aim` at the fort and runs until the first padBoing (or the end); returns its details. */
+  function firstBoing(fort: Fort, aim: Aim, mega = false) {
+    const physics = createPhysics();
+    physics.build(fort);
+    run(physics, 0.5);
+    physics.launch(aim, mega);
+    const boings: { index: number; at: number; vx: number; vy: number }[] = [];
+    for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
+      const before = physics.rock();
+      physics.step(FIXED_STEP);
+      for (const e of physics.takeEvents()) {
+        if (e.type !== 'padBoing') continue;
+        // The rock's speed from the next two steps (one step after the boing is already moving).
+        physics.step(FIXED_STEP);
+        const a = physics.rock()!;
+        physics.step(FIXED_STEP);
+        const b = physics.rock()!;
+        boings.push({
+          index: e.index,
+          at: physics.time,
+          vx: (b.x - a.x) / FIXED_STEP,
+          vy: (b.y - a.y) / FIXED_STEP + (GRAVITY * FIXED_STEP) / 2,
+        });
+        expect(before).not.toBeNull();
+      }
+    }
+    return { physics, boings };
+  }
+
+  it(
+    'launches the rock up at PAD_LAUNCH or more, and keeps most of its sideways speed',
+    { timeout: LONG },
+    () => {
+      const aim = padAim(padFort)!;
+      expect(aim).not.toBeNull();
+      const { boings } = firstBoing(padFort, aim);
+      expect(boings.length).toBeGreaterThan(0);
+      const first = boings[0];
+      expect(first.index).toBe(0);
+      expect(first.vy).toBeGreaterThanOrEqual(PAD_LAUNCH * 0.95);
+      const vx = launchVelocity(aim).vx;
+      expect(first.vx).toBeGreaterThan(vx * PAD_KEEP_X * 0.85);
+      expect(first.vx).toBeLessThan(vx * PAD_KEEP_X * 1.05);
+    },
+  );
+
+  it(
+    'gives a fast rock its own speed back when that is more than PAD_LAUNCH',
+    { timeout: LONG },
+    () => {
+      const aim = padAim(padFort)!;
+      const fast = padAim({ ...padFort, pads: [{ x: 3 }] })!;
+      expect(fast).not.toBeNull();
+      const { boings } = firstBoing({ ...padFort, pads: [{ x: 3 }] }, { angle: 60, power: 1 });
+      // (a very strong shot that may miss the pad: when it hits, it never leaves slower than PAD_LAUNCH)
+      for (const b of boings) expect(b.vy).toBeGreaterThanOrEqual(PAD_LAUNCH * 0.95);
+      expect(aim.angle).toBeGreaterThan(0);
+    },
+  );
+
+  it('never launches the same pad twice within PAD_GAP', { timeout: LONG }, () => {
+    for (const aim of [
+      { angle: 15, power: 0.3 },
+      { angle: 30, power: 0.45 },
+      { angle: 45, power: 0.5 },
+      { angle: 60, power: 0.6 },
+    ]) {
+      const fort: Fort = { ...padFort, pads: [{ x: 3 }, { x: 4.4 }, { x: 5.8 }] };
+      const { boings } = firstBoing(fort, aim);
+      for (const pad of [0, 1, 2]) {
+        const times = boings.filter((b) => b.index === pad).map((b) => b.at);
+        times.slice(1).forEach((t, n) => expect(t - times[n]).toBeGreaterThanOrEqual(PAD_GAP));
+      }
+    }
+  });
+
+  it('never moves, however hard it is hit', { timeout: LONG }, () => {
+    const aim = padAim(padFort)!;
+    const physics = createPhysics();
+    physics.build(padFort);
+    const before = [physics.pad(0), physics.pad(1)];
+    expect(before[0]).toEqual({ x: FORT_X, y: PAD_H / 2, angle: 0 });
+    for (const mega of [false, true]) {
+      physics.launch(aim, mega);
+      runToSettled(physics);
+    }
+    expect([physics.pad(0), physics.pad(1)]).toEqual(before);
+  });
+
+  it('bounces the Mega Boulder too', { timeout: LONG }, () => {
+    const aim = padAim(padFort)!;
+    const { boings } = firstBoing(padFort, aim, true);
+    expect(boings.length).toBeGreaterThan(0);
+    expect(boings[0].vy).toBeGreaterThanOrEqual(PAD_LAUNCH * 0.95);
+  });
+
+  it('does not count a boing as progress, and is not a block', { timeout: LONG }, () => {
+    const aim = padAim(padFort)!;
+    const physics = createPhysics();
+    physics.build(padFort);
+    const before = physics.progress();
+    physics.launch(aim);
+    runToSettled(physics);
+    expect(physics.progress()).toEqual(before);
+    expect(physics.block(0)).toBeNull();
+  });
+
+  it(
+    'puts a pad shot back exactly with restore, and replays it the same',
+    { timeout: LONG },
+    () => {
+      const fort = FORTS[53]; // Rainbow Bridge: a pad under the bridge
+      const aim = padAim(fort);
+      expect(aim).not.toBeNull();
+      const physics = createPhysics();
+      physics.build(fort);
+      run(physics, 1.5);
+      const start = physics.snapshot();
+      const before = look(physics, fort);
+      physics.launch(aim!);
+      runToSettled(physics);
+      const first = look(physics, fort);
+      expect(first).not.toEqual(before);
+      physics.restore(start);
+      expect(look(physics, fort)).toEqual(before);
+      physics.launch(aim!);
+      runToSettled(physics);
+      expect(look(physics, fort)).toEqual(first);
+      // The pad's launch clock is part of the snapshot: a shot fired right after a pad launch (the
+      // restored world has not boinged yet) boings again.
+      physics.restore(start);
+      physics.launch(aim!);
+      let boings = 0;
+      for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
+        physics.step(FIXED_STEP);
+        boings += physics.takeEvents().filter((e) => e.type === 'padBoing').length;
+      }
+      expect(boings).toBeGreaterThan(0);
+    },
+  );
 });

@@ -1,7 +1,7 @@
 /**
  * Dev-only hooks for checking every state by eye. They compile away in production builds.
  *
- * - `?fort=<0-15>`: the round starts on that fort (later forts follow `nextFort`).
+ * - `?fort=<0-59>`: the round starts on that fort (later forts follow `nextFort`).
  * - `?fling=1`: the first turn skips its question and opens straight on the fling (nothing recorded).
  * - `?aim=<deg>,<power>`: in the fling phase, hold the catapult wound to that aim with its arc shown.
  * - `?shot=<deg>,<power>`: every fling fires by itself with that aim 0.5 s after it opens.
@@ -9,17 +9,18 @@
  *   in the clear sequence.
  * - `?king=1`: start on the current world's world fort with only the Goblin King left (for the
  *   world-cleared call and the results). Replaces `?castle=1`.
- * - `?finale=1`: start on the last fort (50) with only the Goblin King left, for the grand finish
- *   (the world-cleared call, the firework show and the "all 50 forts" results).
- * - `?world=<1-5>`: show that world's scenery on whatever fort (for checking the themes).
+ * - `?finale=1`: start on the last fort (60) with only the Goblin King left, for the grand finish
+ *   (the world-cleared call, the firework show and the "all 60 forts" results).
+ * - `?world=<1-6>`: show that world's scenery on whatever fort (for checking the themes).
  * - `?blast=1`: the first fling's rock is aimed by itself at the first TNT crate of the fort.
  * - `?balloon=1`: the first fling's rock is aimed by itself at the fort's first balloon.
  * - `?jelly=1`: the first fling's rock is aimed by itself at the fort's first jelly block.
+ * - `?pad=1`: the first fling's rock is aimed by itself at the fort's first bounce pad.
  * - `?mega=1`: every rock is the Mega Boulder.
  * - `?rope=1`: the first fling's rock is aimed by itself at the middle of the fort's first rope.
  * - `?jeer=1`: after the intro, the first turn plays the jeer and reveal as if timed out.
  */
-import { BALLOON_UP, FORT_X, FORTS, goblinY, ropeEnd, type Fort } from './forts';
+import { BALLOON_UP, FORT_X, FORTS, goblinY, PAD_H, ropeEnd, type Fort } from './forts';
 import { createPhysics, FIXED_STEP, SETTLE_MAX } from './physics';
 import { GRAVITY, LAUNCH_POINT, MAX_SPEED, MIN_SPEED, type Aim } from './rules';
 import { FORTS_PER_WORLD, WORLDS, worldOf } from './worlds';
@@ -86,7 +87,7 @@ export function kingFort(from: number): number {
 
 const worldFortOf = (world: number) => world * FORTS_PER_WORLD + FORTS_PER_WORLD - 1;
 
-/** The world (0-4) whose scenery to show whatever the fort, if the address names one. */
+/** The world (0-5) whose scenery to show whatever the fort, if the address names one. */
 export function devWorld(): number | null {
   if (!import.meta.env.DEV) return null;
   const n = Number(params().get('world'));
@@ -186,6 +187,31 @@ export function jellyAim(fort: Fort): Aim | null {
       for (const e of physics.takeEvents()) {
         if (e.type === 'jellyBoing' && e.index === index) return aim;
       }
+    }
+  }
+  return null;
+}
+
+export function devPad(): boolean {
+  return import.meta.env.DEV && params().get('pad') === '1';
+}
+
+/**
+ * An aim that lands the rock on the fort's first bounce pad: the flight is solved to come down on
+ * the pad's top at a few launch angles, and each is tried in the physics until the pad boings.
+ */
+export function padAim(fort: Fort): Aim | null {
+  const pad = fort.pads?.[0];
+  if (!pad) return null;
+  for (const angle of [60, 65, 55, 50, 70, 45, 40, 35, 30, 25, 20, 15]) {
+    const aim = aimThrough(FORT_X + pad.x, PAD_H + 0.4, angle);
+    if (!aim) continue;
+    const physics = createPhysics();
+    physics.build(fort);
+    physics.launch(aim);
+    for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
+      physics.step(FIXED_STEP);
+      for (const e of physics.takeEvents()) if (e.type === 'padBoing' && e.index === 0) return aim;
     }
   }
   return null;
