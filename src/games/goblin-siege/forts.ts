@@ -3,6 +3,7 @@ import { MEADOW_FORTS } from './forts-meadow';
 import { DESERT_FORTS } from './forts-desert';
 import { SNOWY_FORTS } from './forts-snowy';
 import { SWAMP_FORTS } from './forts-swamp';
+import { VOLCANO_FORTS } from './forts-volcano';
 
 export type BlockKind = 'wood' | 'stone' | 'ice' | 'tnt' | 'jelly';
 /** An axis-aligned box: centre in fort-local metres (x = 0 is the fort's middle, y = 0 the ground). */
@@ -80,7 +81,13 @@ export function goblinSize(g: GoblinSpec): { w: number; h: number } {
 export { column } from './fort-column';
 
 /** Every fort in order; a world's forts are in its own file. */
-export const FORTS: Fort[] = [...MEADOW_FORTS, ...SNOWY_FORTS, ...DESERT_FORTS, ...SWAMP_FORTS];
+export const FORTS: Fort[] = [
+  ...MEADOW_FORTS,
+  ...SNOWY_FORTS,
+  ...DESERT_FORTS,
+  ...SWAMP_FORTS,
+  ...VOLCANO_FORTS,
+];
 
 /** The top of a hook's tree: a little over the hook, or the top of its leaning trunk. */
 export const hookTreeTop = (h: HookSpec): number =>
