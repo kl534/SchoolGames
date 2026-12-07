@@ -21,10 +21,12 @@ import { createCatapult } from './catapult';
 import {
   balloonAim,
   jellyAim,
+  glassAim,
   blastAim,
   devAim,
   devBalloon,
   devJelly,
+  devGlass,
   devRope,
   devPad,
   padAim,
@@ -53,6 +55,7 @@ import {
   nextDuds,
   POP_BANNER,
   BOING_BANNER,
+  SMASH_BANNER,
   SNAP_BANNER,
   KING_WOBBLE_BANNER,
   LAUNCH_POINT,
@@ -221,6 +224,10 @@ function run(session: GameSession): void {
   let devBlastPending = devBlast();
   let devBalloonPending = devBalloon();
   let devJellyPending = devJelly();
+  let devGlassPending = devGlass();
+  /** The last glass break's time, and whether this shot has shown its Smash! banner. */
+  let lastGlass = -1;
+  let smashShown = false;
   let devRopePending = devRope();
   let devPadPending = devPad();
 
@@ -580,13 +587,16 @@ function run(session: GameSession): void {
     // `?jelly=1` aims the first fling at the fort's first jelly block.
     const jelly = devJellyPending ? jellyAim(playedFort) : null;
     devJellyPending = false;
+    // `?glass=1` aims the first fling at the fort's first glass block.
+    const glass = devGlassPending ? glassAim(playedFort) : null;
+    devGlassPending = false;
     // `?rope=1` aims the first fling at the middle of the fort's first rope.
     const rope = devRopePending ? ropeAim(playedFort) : null;
     devRopePending = false;
     // `?pad=1` aims the first fling at the fort's first bounce pad.
     const pad = devPadPending ? padAim(playedFort) : null;
     devPadPending = false;
-    const shot = devShot() ?? blast ?? pop ?? jelly ?? rope ?? pad;
+    const shot = devShot() ?? blast ?? pop ?? jelly ?? glass ?? rope ?? pad;
     if (shot) {
       const thisTurn = turn;
       after(0.5, () => {
@@ -621,6 +631,7 @@ function run(session: GameSession): void {
     after(LAUNCH_DELAY, () => {
       if (turn !== thisTurn || phase !== 'flight') return;
       physics.launch(shot, firedMega);
+      smashShown = false;
       launched = true;
       following = true;
     });
@@ -817,7 +828,13 @@ function run(session: GameSession): void {
     for (const e of fortView.sync(physics)) {
       if (e.type === 'thud') sfx.thud();
       else if (e.type === 'iceBreak') sfx.crash();
-      else if (e.type === 'blast') sfx.boom();
+      else if (e.type === 'glassBreak') {
+        // A tinkly chime (at most one every 0.1 s in a cascade) and one Smash! banner per shot.
+        if (elapsed - lastGlass >= 0.1) sfx.chime();
+        lastGlass = elapsed;
+        if (!smashShown) showBanner(SMASH_BANNER, '', 'good');
+        smashShown = true;
+      } else if (e.type === 'blast') sfx.boom();
       else if (e.type === 'jellyBoing') sfx.boing();
       else if (e.type === 'padBoing') {
         sfx.boing();
