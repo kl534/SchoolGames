@@ -23,12 +23,16 @@ import {
   CALL_LINES,
   callFor,
   flightTime,
+  isMegaReady,
   launchVelocity,
   LAUNCH_POINT,
   MAX_ANGLE,
   MAX_SPEED,
+  MEGA_AFTER,
+  MEGA_LINE,
   MIN_ANGLE,
   MIN_SPEED,
+  nextDuds,
   nextFort,
   outcomeLine,
   pathPoint,
@@ -205,6 +209,8 @@ describe('calls', () => {
       }
     }
     WORLDS.forEach((_, i) => seen.add(worldStartSpeech(i)));
+    // The Mega Boulder's line is not an outcome: the game says it when the boulder is loaded.
+    seen.add(MEGA_LINE);
     expect([...seen].sort()).toEqual([...CALL_LINES].sort());
     expect(new Set(CALL_LINES).size).toBe(CALL_LINES.length);
     expect(CALL_LINES.some((l) => l.includes('Goblin Castle'))).toBe(false);
@@ -220,6 +226,31 @@ describe('calls', () => {
     expect(outcomeLine('Snowy Peaks', 2)).toBe('You cleared the Snowy Peaks with 2 rocks!');
     expect(worldStartSpeech(0)).toBe('World 1: Meadow!');
     expect(worldStartSpeech(4)).toBe('World 5: Volcano!');
+  });
+});
+
+describe('the Mega Boulder rule', () => {
+  it('counts rocks in a row that did nothing, and resets on progress or a new fort', () => {
+    expect(nextDuds(0, false, false)).toBe(1);
+    expect(nextDuds(2, false, false)).toBe(3);
+    expect(nextDuds(2, true, false)).toBe(0);
+    expect(nextDuds(5, true, false)).toBe(0);
+    expect(nextDuds(2, false, true)).toBe(0);
+    expect(nextDuds(2, true, true)).toBe(0);
+  });
+
+  it('is ready after exactly three duds', () => {
+    expect(MEGA_AFTER).toBe(3);
+    expect(isMegaReady(0)).toBe(false);
+    expect(isMegaReady(2)).toBe(false);
+    expect(isMegaReady(3)).toBe(true);
+    expect(isMegaReady(4)).toBe(true);
+  });
+
+  it('says its name, and the line is recorded', () => {
+    expect(MEGA_LINE).toBe('Mega Boulder!');
+    expect(CALL_LINES).toContain('Mega Boulder!');
+    expect(VOICE_LINES).toContain('Mega Boulder!');
   });
 });
 

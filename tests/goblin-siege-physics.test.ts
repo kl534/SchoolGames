@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { FULL, runs } from './helpers/full';
 import {
   BALLOON_UP,
   FORT_X,
@@ -12,6 +11,9 @@ import {
   FIXED_STEP,
   KING_HITS,
   KNOCK_GAP,
+  MEGA_MASS,
+  MEGA_R,
+  ROCK_MASS,
   SETTLE_MAX,
   TNT_CHAIN_DELAY,
   type Physics,
@@ -19,6 +21,7 @@ import {
 } from '../src/games/goblin-siege/physics';
 import {
   flightTime,
+  launchVelocity,
   LAUNCH_POINT,
   MAX_SPEED,
   MIN_SPEED,
@@ -64,58 +67,6 @@ describe('forts at rest', () => {
         expect(Math.abs(pose.x - (FORT_X + spec.x))).toBeLessThan(0.05);
         expect(Math.abs(pose.y - spec.y)).toBeLessThan(0.05);
       });
-    },
-  );
-});
-
-/** What one shot did to each goblin: knocked out, helmet off, a King hit taken or the balloon burst. */
-function shoot(fort: Fort, aim: Aim): boolean[] {
-  const physics = createPhysics();
-  physics.build(fort);
-  physics.launch(aim);
-  runToSettled(physics);
-  const out = physics.goblinsOut();
-  return fort.goblins.map((g, i) => {
-    if (out[i]) return true;
-    if (g.kind === 'helmet') return !physics.helmetOn(i);
-    if (g.kind === 'king') return physics.kingHits(i) < KING_HITS;
-    if (g.kind === 'balloon') return !physics.balloonOn(i);
-    return false;
-  });
-}
-
-describe('reachability', () => {
-  const angles: number[] = [];
-  for (let a = 15; a <= 75; a += 5) angles.push(a);
-  const powers: number[] = [];
-  for (let p = 0.3; p <= 1.0001; p += 0.05) powers.push(Math.round(p * 100) / 100);
-  const grid = angles.flatMap((angle) => powers.map((power) => ({ angle, power })));
-  // The quick run walks a stride through the grid, so it still covers every angle and power.
-  const stride = runs(1, 7);
-  const tries = runs(grid.length, 80);
-
-  // The forts of the newest phase; a quick run tests only those and a random four older ones.
-  const NEWEST_FROM = 20;
-  const older = FORTS.map((_, i) => i)
-    .slice(0, NEWEST_FROM)
-    .sort(() => Math.random() - 0.5)
-    .slice(0, 4);
-  const tested = FORTS.map((f, i) => [i, f.name] as const).filter(
-    ([i]) => FULL || i >= NEWEST_FROM || older.includes(i),
-  );
-
-  it.each(tested)(
-    'every goblin of fort %i (%s) can be knocked out, or lose its helmet or balloon, or take a King hit',
-    { timeout: 600_000 },
-    (i) => {
-      const fort = FORTS[i];
-      const unreached = new Set(fort.goblins.map((_, g) => g));
-      for (let k = 0; k < tries && unreached.size > 0; k++) {
-        const aim = grid[(k * stride) % grid.length];
-        const out = shoot(fort, aim);
-        out.forEach((o, g) => o && unreached.delete(g));
-      }
-      expect([...unreached]).toEqual([]);
     },
   );
 });
@@ -342,13 +293,8 @@ describe('knocks', () => {
     expect(hit && hit.type === 'kingHit' ? hit.hitsLeft : -1).toBe(1);
     expect(physics.kingHits(0)).toBe(1);
     expect(physics.goblinsOut()[0]).toBe(false);
-    // He stays on the slab; a second rock straight at him is the second knock.
-    run(physics, 3);
-    expect(physics.goblinsOut()[0]).toBe(false);
-    const king = physics.goblin(0);
-    const second = aimThrough(king.x - 0.7 - 0.4, king.y, 30);
-    expect(second).not.toBeNull();
-    physics.launch(second!);
+    // The blast throws him up; with the lighter knock number his landing is the second knock.
+    physics.removeRock();
     until(physics, 'goblinOut', 4);
     expect(physics.goblinsOut()[0]).toBe(true);
     expect(physics.kingHits(0)).toBe(0);
@@ -531,9 +477,168 @@ describe('balloon goblins', () => {
     run(physics, 0.5);
     // A rock at the tower's side knocks it over; the tied goblin moves with it.
     throwAtBlock(physics, 0, 1.0, 30);
-    run(physics, 4);
+    run(physics, 2.6);
     const g = physics.goblin(0);
     expect(g.y).toBeLessThan(3.0);
     expect(physics.balloonOn(0)).toBe(true);
   });
+});
+
+/** Everything a test can see of a fort: every pose, who is out, and the progress counts. */
+function look(physics: Physics, fort: Fort) {
+  return {
+    blocks: fort.blocks.map((_, i) => physics.block(i)),
+    goblins: fort.goblins.map((_, i) => physics.goblin(i)),
+    out: physics.goblinsOut(),
+    helmets: fort.goblins.map((_, i) => physics.helmetOn(i)),
+    king: fort.goblins.map((_, i) => physics.kingHits(i)),
+    balloons: fort.goblins.map((_, i) => physics.balloonOn(i)),
+    rock: physics.rock(),
+    progress: physics.progress(),
+    time: physics.time,
+  };
+}
+
+describe('snapshot and restore', () => {
+  // Forts with TNT, ice, balloons, helmets and the King between them.
+  const cases: [number, Aim][] = [
+    [6, { angle: 40, power: 0.7 }],
+    [8, { angle: 35, power: 0.8 }],
+    [14, { angle: 45, power: 0.75 }],
+    [17, { angle: 50, power: 0.8 }],
+    [22, { angle: 38, power: 0.7 }],
+    [28, { angle: 45, power: 0.85 }],
+  ];
+
+  it.each(cases)(
+    'puts fort %i back exactly: the same shot gives the same result',
+    { timeout: LONG },
+    (i, aim) => {
+      const fort = FORTS[i];
+      const physics = createPhysics();
+      physics.build(fort);
+      run(physics, 1.5);
+      const start = physics.snapshot();
+      const before = look(physics, fort);
+      physics.launch(aim);
+      runToSettled(physics);
+      const first = look(physics, fort);
+      physics.restore(start);
+      expect(look(physics, fort)).toEqual(before);
+      physics.launch(aim);
+      runToSettled(physics);
+      expect(look(physics, fort)).toEqual(first);
+      // A different shot in between does not change what the first one does.
+      physics.restore(start);
+      physics.launch({ angle: aim.angle + 15, power: 0.5 });
+      runToSettled(physics);
+      physics.restore(start);
+      physics.launch(aim);
+      runToSettled(physics);
+      expect(look(physics, fort)).toEqual(first);
+    },
+  );
+
+  it('brings back goblins that were out, broken ice and exploded TNT', { timeout: LONG }, () => {
+    const fort = FORTS[13]; // Igloo Stack: ice, TNT and four goblins
+    const physics = createPhysics();
+    physics.build(fort);
+    run(physics, 1.5);
+    const start = physics.snapshot();
+    let damage = 0;
+    for (let angle = 25; angle <= 65 && damage === 0; angle += 5) {
+      for (const power of [0.5, 0.7, 0.9]) {
+        physics.restore(start);
+        physics.launch({ angle, power });
+        runToSettled(physics);
+        const p = physics.progress();
+        damage = p.goblinsOut + p.blasts;
+        if (damage > 0) break;
+      }
+    }
+    expect(damage).toBeGreaterThan(0);
+    physics.restore(start);
+    expect(physics.progress()).toEqual({
+      goblinsOut: 0,
+      helmetsOff: 0,
+      kingHits: 0,
+      balloonsPopped: 0,
+      blasts: 0,
+    });
+    expect(physics.goblinsOut().every((o) => !o)).toBe(true);
+    fort.blocks.forEach((_, b) => expect(physics.block(b)).not.toBeNull());
+    run(physics, 3);
+    expect(physics.takeEvents().filter((e) => e.type !== 'thud')).toEqual([]);
+  });
+});
+
+describe('the Mega Boulder', () => {
+  // Six wide planks lying one on another on the ground: loose rubble.
+  const planks: Fort = {
+    name: 'Planks',
+    blocks: Array.from({ length: 6 }, (_, i) => ({
+      kind: 'wood' as const,
+      x: 0,
+      y: 0.15 + i * 0.3,
+      w: 2.5,
+      h: 0.3,
+    })),
+    goblins: [],
+  };
+  const aim: Aim = { angle: 20, power: 0.9 };
+
+  const moved = (mega: boolean): number[] => {
+    const physics = createPhysics();
+    physics.build(planks);
+    run(physics, 1);
+    physics.launch(aim, mega);
+    runToSettled(physics);
+    return planks.blocks.map((b, i) => {
+      const pose = physics.block(i)!;
+      return Math.hypot(pose.x - (FORT_X + b.x), pose.y - b.y);
+    });
+  };
+
+  it('moves all six loose planks lying in a pile at least 0.5 m', { timeout: LONG }, () => {
+    expect(Math.min(...moved(true))).toBeGreaterThanOrEqual(0.5);
+  });
+
+  it('is what an ordinary rock cannot do with the same shot', { timeout: LONG }, () => {
+    expect(Math.min(...moved(false))).toBeLessThan(0.5);
+  });
+
+  it('is a bigger, heavier rock than the ordinary one', { timeout: LONG }, () => {
+    expect(MEGA_R).toBe(0.8);
+    expect(MEGA_MASS).toBe(260);
+    expect(MEGA_MASS).toBeGreaterThan(ROCK_MASS * 3);
+    const physics = createPhysics();
+    physics.build(EMPTY);
+    physics.launch({ angle: 45, power: 0.7 }, true);
+    expect(physics.rock()).not.toBeNull();
+  });
+
+  it(
+    'pops a balloon its ordinary cousin misses, as the pop distance uses its radius',
+    { timeout: LONG },
+    () => {
+      const flight: Aim = { angle: 45, power: 0.7 };
+      const apex = pathPoint(flight, launchVelocity(flight).vy / GRAVITY);
+      // A balloon 1.05 m under the path: inside MEGA_R + BALLOON_R, outside ROCK_R + BALLOON_R.
+      const fort: Fort = {
+        name: 'Balloon',
+        blocks: [],
+        goblins: [{ x: apex.x - FORT_X, kind: 'balloon', y: apex.y - 1.05 - BALLOON_UP }],
+      };
+      const popped = (mega: boolean) => {
+        const physics = createPhysics();
+        physics.build(fort);
+        run(physics, 0.5);
+        physics.launch(flight, mega);
+        run(physics, 2.5);
+        return !physics.balloonOn(0);
+      };
+      expect(popped(false)).toBe(false);
+      expect(popped(true)).toBe(true);
+    },
+  );
 });

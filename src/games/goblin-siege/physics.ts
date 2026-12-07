@@ -37,22 +37,24 @@ export const SETTLE_MAX = 6;
 export const STILL_SPEED = 0.15; // m/s, linear, and 0.3 rad/s angular
 export const STILL_ANGULAR = 0.3;
 export const STILL_FOR = 0.5; // s everything must stay still
-export const GOBLIN_KNOCK = 3.5; // m/s impact along the normal
-export const ICE_BREAK = 5; // m/s impact along the normal
+export const GOBLIN_KNOCK = 2.6; // m/s impact along the normal
+export const ICE_BREAK = 4; // m/s impact along the normal
 export const FORT_GRACE = 0.3; // s after build with no knock-outs or breaks
 export const ROCK_R = 0.4;
-export const ROCK_MASS = 50;
+export const ROCK_MASS = 65;
+export const MEGA_R = 0.8; // the Mega Boulder
+export const MEGA_MASS = 260;
 export const DENSITY: Record<BlockKind, number> = {
-  wood: 60,
-  ice: 45,
-  stone: 180,
-  tnt: 50,
-  jelly: 30,
+  wood: 45,
+  ice: 35,
+  stone: 120,
+  tnt: 40,
+  jelly: 25,
 }; // kg per m3
-export const JELLY_BOUNCE = 0.95; // a rock's bounce off a jelly block (the solver eats some: a rock keeps about 57 %)
+export const JELLY_BOUNCE = 1; // a rock's bounce off a jelly block (the solver eats some: it keeps about half; 0.95 fell short once the rock got heavier)
 const JELLY_BOING_SPEED = 2; // m/s impact that makes a jelly block wobble
 const JELLY_BOING_GAP = 0.15; // s between wobbles of one block
-export const TNT_TRIGGER = 4; // m/s impact along the normal, from anything
+export const TNT_TRIGGER = 3; // m/s impact along the normal, from anything
 export const TNT_RADIUS = 3; // m
 export const TNT_PUSH = 12; // m/s velocity added at the centre, falling linearly to 0 at TNT_RADIUS
 export const TNT_KNOCK_R = 1.8; // goblins within this many m count one hard knock
@@ -88,11 +90,30 @@ export type PhysicsEvent =
   | { type: 'jellyBoing'; index: number; x: number; y: number }
   | { type: 'thud'; speed: number; x: number; y: number };
 
+/** Opaque: made by `snapshot()`, given back to `restore()`. */
+export interface PhysicsSnapshot {
+  readonly __snapshot: true;
+}
+
+/** Counts of what a shot can achieve (see `progressScore` in `audit.ts`). */
+export interface ProgressState {
+  goblinsOut: number;
+  helmetsOff: number;
+  kingHits: number;
+  balloonsPopped: number;
+  blasts: number;
+}
+
 export interface Physics {
   /** Removes everything but the ground and builds the fort (dropped from `dropHeight` m up). */
   build(fort: Fort, dropHeight?: number): void;
-  /** Removes any old rock and adds one at LAUNCH_POINT. */
-  launch(aim: Aim): void;
+  /** Removes any old rock and adds one at LAUNCH_POINT (the Mega Boulder when `mega`). */
+  launch(aim: Aim, mega?: boolean): void;
+  /** Everything that moves or counts, to put back later with `restore` (the audit's undo). */
+  snapshot(): PhysicsSnapshot;
+  restore(s: PhysicsSnapshot): void;
+  /** What has happened so far, for `progressScore`. */
+  progress(): ProgressState;
   step(delta: number): void;
   settled(): boolean;
   /** Seconds since launch (or build). */
@@ -151,7 +172,7 @@ export function createPhysics(): Physics {
     stiff?: { contactEquationStiffness: number; contactEquationRelaxation: number },
   ) => world.addContactMaterial(new ContactMaterial(a, b, { friction, restitution, ...stiff }));
   contact(groundMat, blockMat, 0.6, 0.05);
-  contact(blockMat, blockMat, 0.6, 0.05);
+  contact(blockMat, blockMat, 0.5, 0.05);
   contact(groundMat, goblinMat, 0.8, 0.05);
   contact(blockMat, goblinMat, 0.8, 0.05);
   contact(goblinMat, goblinMat, 0.8, 0.05);
@@ -173,6 +194,13 @@ export function createPhysics(): Physics {
   world.addBody(ground);
 
   let blocks: (Body | null)[] = [];
+  /** Every block body ever built for this fort (a broken block is null in `blocks`). */
+  let blockBodies: Body[] = [];
+  let blastCount = 0;
+  let rockRadius = ROCK_R;
+  let helmetsLost = 0;
+  let kingHitsTaken = 0;
+  let balloonsPopped = 0;
   let goblins: Body[] = [];
   let out: boolean[] = [];
   let helmets: boolean[] = [];
@@ -290,9 +318,11 @@ export function createPhysics(): Physics {
     popBalloon(i);
     if (helmets[i]) {
       helmets[i] = false;
+      helmetsLost++;
       events.push({ type: 'helmetOff', index: i, x, y });
     } else if (kingLeft[i] > 0) {
       kingLeft[i]--;
+      kingHitsTaken++;
       events.push({ type: 'kingHit', index: i, hitsLeft: kingLeft[i], x, y });
       if (kingLeft[i] === 0) knock(i);
     } else {
@@ -326,6 +356,7 @@ export function createPhysics(): Physics {
     body.angularDamping = 0.01;
     body.wakeUp();
     popped[i] = true;
+    balloonsPopped++;
     events.push({
       type: 'balloonPop',
       index: i,
@@ -342,6 +373,7 @@ export function createPhysics(): Physics {
     blocks[tag.index] = null;
     balloons.forEach((b, i) => b && b.block === tag.index && popBalloon(i));
     touched = true;
+    blastCount++;
     events.push({ type: 'blast', index: tag.index, x: cx, y: cy });
     for (const body of world.bodies) {
       if (body === ground || body === tnt || removals.includes(body)) continue;
@@ -381,6 +413,11 @@ export function createPhysics(): Physics {
     for (const body of world.bodies.slice()) if (body !== ground) world.removeBody(body);
     tags.clear();
     blocks = [];
+    blockBodies = [];
+    blastCount = 0;
+    helmetsLost = 0;
+    kingHitsTaken = 0;
+    balloonsPopped = 0;
     goblins = [];
     out = [];
     helmets = [];
@@ -441,7 +478,7 @@ export function createPhysics(): Physics {
         const g = goblins[i].position;
         if (
           Math.hypot(rockBody!.position.x - g.x, rockBody!.position.y - (g.y + BALLOON_UP)) <=
-          ROCK_R + BALLOON_R
+          rockRadius + BALLOON_R
         ) {
           popBalloon(i);
         }
@@ -469,7 +506,7 @@ export function createPhysics(): Physics {
 
     if (rockBody) {
       // On the grass the rock loses speed and comes to rest instead of rolling on for ever.
-      const onGrass = rockBody.position.y < ROCK_R + 0.05;
+      const onGrass = rockBody.position.y < rockRadius + 0.05;
       rockBody.linearDamping = onGrass ? 0.9 : 0;
       rockBody.angularDamping = onGrass ? 0.9 : 0;
     }
@@ -490,7 +527,143 @@ export function createPhysics(): Physics {
     if (dropping && sinceBuild > 0.3 && stillFor >= 0.2) dropping = false;
   };
 
+  interface BodyState {
+    body: Body;
+    position: [number, number, number];
+    quaternion: [number, number, number, number];
+    velocity: [number, number, number];
+    angularVelocity: [number, number, number];
+    sleepState: Body['sleepState'];
+    timeLastSleepy: number;
+    linearDamping: number;
+    angularDamping: number;
+    allowSleep: boolean;
+  }
+  interface Snap extends PhysicsSnapshot {
+    bodies: BodyState[];
+    constraints: DistanceConstraint[];
+    matrix: number[];
+    worldTime: number;
+    blocks: (Body | null)[];
+    out: boolean[];
+    helmets: boolean[];
+    kingLeft: number[];
+    lastKnock: number[];
+    lastBoing: number[];
+    balloons: typeof balloons;
+    popped: boolean[];
+    softUntil: number[];
+    pendingBlasts: { body: Body; at: number }[];
+    stringCuts: typeof stringCuts;
+    events: PhysicsEvent[];
+    removals: Body[];
+    counts: [number, number, number, number, number];
+    rockBody: Body | null;
+    rockRadius: number;
+    scalars: [number, number, number, number, number, number, number, boolean, boolean];
+  }
+
+  const takeSnapshot = (): PhysicsSnapshot => {
+    const snap: Snap = {
+      __snapshot: true,
+      bodies: world.bodies.map((body) => ({
+        body,
+        position: [body.position.x, body.position.y, body.position.z],
+        quaternion: [body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w],
+        velocity: [body.velocity.x, body.velocity.y, body.velocity.z],
+        angularVelocity: [body.angularVelocity.x, body.angularVelocity.y, body.angularVelocity.z],
+        sleepState: body.sleepState,
+        timeLastSleepy: body.timeLastSleepy,
+        linearDamping: body.linearDamping,
+        angularDamping: body.angularDamping,
+        allowSleep: body.allowSleep,
+      })),
+      constraints: world.constraints.slice() as DistanceConstraint[],
+      matrix: world.collisionMatrix.matrix.slice(),
+      worldTime: world.time,
+      blocks: blocks.slice(),
+      out: out.slice(),
+      helmets: helmets.slice(),
+      kingLeft: kingLeft.slice(),
+      lastKnock: lastKnock.slice(),
+      lastBoing: lastBoing.slice(),
+      balloons: balloons.slice(),
+      popped: popped.slice(),
+      softUntil: softUntil.slice(),
+      pendingBlasts: pendingBlasts.map((p) => ({ ...p })),
+      stringCuts: stringCuts.slice(),
+      events: events.slice(),
+      removals: removals.slice(),
+      counts: [blastCount, helmetsLost, kingHitsTaken, balloonsPopped, 0],
+      rockBody,
+      rockRadius,
+      scalars: [clock, time, acc, stillFor, thudWait, guard, sinceBuild, dropping, touched],
+    };
+    return snap;
+  };
+
+  const restoreSnapshot = (s: PhysicsSnapshot) => {
+    const snap = s as Snap;
+    for (const c of world.constraints.slice()) world.removeConstraint(c);
+    for (const body of world.bodies.slice()) if (body !== ground) world.removeBody(body);
+    for (const st of snap.bodies) {
+      if (st.body === ground) continue;
+      world.addBody(st.body);
+    }
+    for (const st of snap.bodies) {
+      const b = st.body;
+      b.position.set(...st.position);
+      b.quaternion.set(...st.quaternion);
+      b.velocity.set(...st.velocity);
+      b.angularVelocity.set(...st.angularVelocity);
+      b.force.setZero();
+      b.torque.setZero();
+      b.sleepState = st.sleepState;
+      b.timeLastSleepy = st.timeLastSleepy;
+      b.linearDamping = st.linearDamping;
+      b.angularDamping = st.angularDamping;
+      b.allowSleep = st.allowSleep;
+      b.wakeUpAfterNarrowphase = false;
+      b.aabbNeedsUpdate = true;
+      b.updateInertiaWorld(true);
+      b.previousPosition.copy(b.position);
+      b.interpolatedPosition.copy(b.position);
+    }
+    for (const c of snap.constraints) world.addConstraint(c);
+    world.time = snap.worldTime;
+    world.collisionMatrix.matrix = snap.matrix.slice();
+    world.collisionMatrixPrevious.matrix = snap.matrix.slice();
+    blocks = snap.blocks.slice();
+    out = snap.out.slice();
+    helmets = snap.helmets.slice();
+    kingLeft = snap.kingLeft.slice();
+    lastKnock = snap.lastKnock.slice();
+    lastBoing = snap.lastBoing.slice();
+    balloons = snap.balloons.slice();
+    popped = snap.popped.slice();
+    softUntil = snap.softUntil.slice();
+    pendingBlasts = snap.pendingBlasts.map((p) => ({ ...p }));
+    stringCuts = snap.stringCuts.slice();
+    events = snap.events.slice();
+    removals = snap.removals.slice();
+    [blastCount, helmetsLost, kingHitsTaken, balloonsPopped] = snap.counts;
+    rockBody = snap.rockBody;
+    rockRadius = snap.rockRadius;
+    [clock, time, acc, stillFor, thudWait, guard, sinceBuild] = snap.scalars as unknown as number[];
+    dropping = snap.scalars[7];
+    touched = snap.scalars[8];
+  };
+
   return {
+    snapshot: takeSnapshot,
+    restore: restoreSnapshot,
+    progress: () => ({
+      goblinsOut: out.filter(Boolean).length,
+      helmetsOff: helmetsLost,
+      kingHits: kingHitsTaken,
+      balloonsPopped,
+      blasts: blastCount,
+    }),
     build(fort, dropHeight = 0) {
       clear();
       time = 0;
@@ -512,6 +685,7 @@ export function createPhysics(): Physics {
         body.addEventListener('collide', onCollide(body, tag));
         setup(body);
         blocks.push(body);
+        blockBodies.push(body);
       });
       fort.goblins.forEach((spec, index) => {
         const size = goblinSize(spec);
@@ -568,12 +742,13 @@ export function createPhysics(): Physics {
       }
     },
 
-    launch(aim) {
+    launch(aim, mega = false) {
       if (rockBody) world.removeBody(rockBody);
       const { vx, vy } = launchVelocity(aim);
+      rockRadius = mega ? MEGA_R : ROCK_R;
       const body = new Body({
-        mass: ROCK_MASS,
-        shape: new Sphere(ROCK_R),
+        mass: mega ? MEGA_MASS : ROCK_MASS,
+        shape: new Sphere(rockRadius),
         material: rockMat,
         position: new Vec3(LAUNCH_POINT.x, LAUNCH_POINT.y, 0),
         velocity: new Vec3(vx, vy, 0),

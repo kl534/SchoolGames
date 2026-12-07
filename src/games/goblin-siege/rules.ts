@@ -68,6 +68,17 @@ export interface ShotOutcome {
   worldName: string;
 }
 
+/** After this many rocks in a row that did nothing, the next rock is the Mega Boulder. */
+export const MEGA_AFTER = 3;
+export const MEGA_LINE = 'Mega Boulder!';
+
+/** The dud count after a shot: back to 0 on progress or on a new fort, else one more. */
+export function nextDuds(duds: number, shotProgress: boolean, newFort: boolean): number {
+  return shotProgress || newFort ? 0 : duds + 1;
+}
+
+export const isMegaReady = (duds: number): boolean => duds >= MEGA_AFTER;
+
 export const CLEARED_NEW_SPEECH = 'Fort cleared! Here comes a new fort.';
 
 /** What the banner says and the voice calls after a shot settles. */
@@ -101,6 +112,7 @@ export const CALL_LINES: string[] = [
   'Bonk!',
   'So close!',
   'Missed!',
+  MEGA_LINE,
   ...WORLDS.map((_, i) => worldStartSpeech(i)),
 ];
 
