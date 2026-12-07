@@ -28,6 +28,7 @@ import {
   type Fort,
 } from './forts';
 import { createGoblin, type Goblin } from './goblins';
+import { createPad, type PadMesh } from './pads';
 import { FORT_X, goblinY } from './forts';
 import { STONE_GREY, type WorldTheme } from './worlds';
 import { MEGA_R, ROCK_R, TNT_RADIUS, type Physics, type PhysicsEvent } from './physics';
@@ -375,6 +376,7 @@ export function createFortView(scene: Scene): FortView {
   /** The hook trees and the rope meshes (one per rope, hidden once it snaps). */
   let trees: Group[] = [];
   let ropeMeshes: Mesh[] = [];
+  let padList: PadMesh[] = [];
   let specs: BlockSpec[] = [];
   let goblinList: Goblin[] = [];
   let fortSpec: Fort | null = null;
@@ -395,6 +397,8 @@ export function createFortView(scene: Scene): FortView {
     goblinList = [];
     trees = [];
     ropeMeshes = [];
+    for (const pad of padList) pad.dispose();
+    padList = [];
   };
 
   const view: FortView = {
@@ -459,6 +463,12 @@ export function createFortView(scene: Scene): FortView {
         holder.add(tree);
         return tree;
       });
+      padList = (fort.pads ?? []).map((spec) => {
+        const pad = createPad();
+        pad.object.position.set(FORT_X + spec.x, 0, 0);
+        holder.add(pad.object);
+        return pad;
+      });
       ropeMeshes = [...(fort.ropes ?? []), ...(fort.links ?? [])].map(() => {
         const rope = new Mesh(ropeGeometry, ropeMaterial);
         rope.visible = false;
@@ -512,6 +522,8 @@ export function createFortView(scene: Scene): FortView {
           view.blast(e.x, e.y);
         } else if (e.type === 'jellyBoing') {
           view.wobble(e.index);
+        } else if (e.type === 'padBoing') {
+          padList[e.index]?.boing();
         } else if (e.type === 'ropeSnap') {
           view.fray(e.x, e.y);
         } else if (e.type === 'balloonPop') {
@@ -695,11 +707,13 @@ export function createFortView(scene: Scene): FortView {
       for (let i = effects.length - 1; i >= 0; i--)
         if (effects[i].step(delta)) effects.splice(i, 1);
       goblinList.forEach((g) => g.update(delta, elapsed));
+      for (const pad of padList) pad.update(delta);
       if (popIn && fortSpec) {
         // Everything grows into place from the ground up, with a small overshoot.
         const grow = (bottom: number) => easeOutBack((age - bottom * 0.06) / POP_IN);
         blockMeshes.forEach((mesh, i) => mesh?.scale.setScalar(grow(specs[i].y - specs[i].h / 2)));
         trees.forEach((tree) => tree.scale.setScalar(grow(0)));
+        padList.forEach((pad) => pad.object.scale.setScalar(grow(0)));
         const fort = fortSpec;
         goblinList.forEach((g, i) =>
           g.object.scale.setScalar(grow(goblinY(fort, fort.goblins[i]))),
