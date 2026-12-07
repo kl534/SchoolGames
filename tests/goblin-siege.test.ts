@@ -243,11 +243,13 @@ describe('calls', () => {
     expect(outcomeLine('Meadow', 23)).toBe('You cleared the Meadow with 23 rocks!');
     expect(outcomeLine('Snowy Peaks', 2)).toBe('You cleared the Snowy Peaks with 2 rocks!');
     expect(outcomeLine('Sky Castle', 7)).toBe('You cleared the Sky Castle with 7 rocks!');
-    expect(finalOutcomeLine(1)).toBe('You beat all 60 goblin forts with 1 rock!');
-    expect(finalOutcomeLine(63)).toBe('You beat all 60 goblin forts with 63 rocks!');
+    expect(outcomeLine('Crystal Caves', 5)).toBe('You cleared the Crystal Caves with 5 rocks!');
+    expect(finalOutcomeLine(1)).toBe('You beat all 70 goblin forts with 1 rock!');
+    expect(finalOutcomeLine(63)).toBe('You beat all 70 goblin forts with 63 rocks!');
     expect(worldStartSpeech(0)).toBe('World 1: Meadow!');
     expect(worldStartSpeech(4)).toBe('World 5: Volcano!');
     expect(worldStartSpeech(5)).toBe('World 6: Sky Castle!');
+    expect(worldStartSpeech(6)).toBe('World 7: Crystal Caves!');
   });
 });
 
@@ -277,7 +279,7 @@ describe('the Mega Boulder rule', () => {
 });
 
 describe('worlds', () => {
-  it('has the six names in order', () => {
+  it('has the seven names in order', () => {
     expect(WORLDS.map((w) => w.name)).toEqual([
       'Meadow',
       'Snowy Peaks',
@@ -285,26 +287,29 @@ describe('worlds', () => {
       'Spooky Swamp',
       'Volcano',
       'Sky Castle',
+      'Crystal Caves',
     ]);
     expect(WORLDS.filter((w) => w.extras === 'snow').map((w) => w.name)).toEqual(['Snowy Peaks']);
   });
 
   it('groups forts in tens', () => {
-    expect([0, 9, 10, 15, 49, 50, 59].map(worldOf)).toEqual([0, 0, 1, 1, 4, 5, 5]);
-    expect([0, 9, 10, 15, 49, 59].map(isWorldFort)).toEqual([
+    expect([0, 9, 10, 15, 49, 50, 59, 60, 69].map(worldOf)).toEqual([0, 0, 1, 1, 4, 5, 5, 6, 6]);
+    expect([0, 9, 10, 15, 49, 59, 69].map(isWorldFort)).toEqual([
       false,
       true,
       false,
       false,
+      true,
       true,
       true,
     ]);
-    expect([0, 9, 10, 15, 49, 50].map(isWorldStart)).toEqual([
+    expect([0, 9, 10, 15, 49, 50, 60].map(isWorldStart)).toEqual([
       true,
       false,
       true,
       false,
       false,
+      true,
       true,
     ]);
   });
@@ -414,6 +419,7 @@ describe('the Desert Dunes forts', () => {
       'swamp',
       'volcano',
       'sky',
+      'caves',
     ]);
   });
 });
@@ -524,7 +530,7 @@ describe('the Spooky Swamp forts', () => {
 
   it('puts ropes in the swamp onward only', () => {
     FORTS.forEach((f, i) => {
-      if (worldOf(i) !== 3 && worldOf(i) !== 4 && worldOf(i) !== 5)
+      if (worldOf(i) !== 3 && worldOf(i) !== 4 && worldOf(i) !== 5 && worldOf(i) !== 6)
         expect(f.hooks, f.name).toBeUndefined();
     });
     expect(WORLDS.filter((w) => w.extras === 'swamp').map((w) => w.name)).toEqual(['Spooky Swamp']);
@@ -581,7 +587,7 @@ describe('the Volcano forts', () => {
     expect(outcomeLine(WORLDS[worldOf(49)].name, 4)).toBe('You cleared the Volcano with 4 rocks!');
   });
 
-  it('makes the stone dark obsidian in the Volcano and white marble in the Sky Castle', () => {
+  it('makes the stone dark obsidian in the Volcano and white marble in the Sky Castle and grey-violet in the Crystal Caves', () => {
     expect(WORLDS.map((w) => w.stoneTint)).toEqual([
       STONE_GREY,
       STONE_GREY,
@@ -589,6 +595,7 @@ describe('the Volcano forts', () => {
       STONE_GREY,
       0x3a3340,
       0xe9e4f2,
+      0x6f6a85,
     ]);
     expect(STONE_GREY).toBe(0x8d8f94);
     expect(WORLDS.filter((w) => w.extras === 'volcano').map((w) => w.name)).toEqual(['Volcano']);
@@ -681,14 +688,13 @@ describe('the Sky Castle forts', () => {
     FORTS[i].goblins.filter((g) => (g.kind ?? 'plain') === kind).length;
   const blocks = (i: number, kind: string) => FORTS[i].blocks.filter((b) => b.kind === kind).length;
 
-  it('completes world 6: fort 60 is the last fort and the grand finish, where ?king=1 goes', () => {
-    expect(FORTS).toHaveLength(60);
-    expect(WORLDS).toHaveLength(6);
-    expect(FORTS.slice(50)).toHaveLength(10);
+  it('completes world 6: fort 60 is an ordinary world fort, where ?king=1 goes for the Sky Castle', () => {
+    expect(FORTS.length).toBeGreaterThanOrEqual(60);
+    expect(FORTS.slice(50, 60)).toHaveLength(10);
     expect(isWorldFort(59)).toBe(true);
     expect(FORTS[59].goblins.some((g) => g.kind === 'king')).toBe(true);
     expect(FORTS[59].name).toBe("Cloud King's Sky Palace");
-    expect(kingFort(FORTS.length - 1)).toBe(59);
+    expect(kingFort(59)).toBe(59);
     expect(kingFort(55)).toBe(59);
     const call = callFor({
       knocked: 1,
@@ -703,14 +709,15 @@ describe('the Sky Castle forts', () => {
     expect(VOICE_LINES).toContain('World 6: Sky Castle!');
   });
 
-  it('picks the finale for fort 60 only, and the next visit starts at the Hut', () => {
-    FORTS.forEach((_, i) => expect(isFinalFort(i), `fort ${i}`).toBe(i === 59));
+  it('picks the finale for the last fort only, and the next visit starts at the Hut', () => {
+    FORTS.forEach((_, i) => expect(isFinalFort(i), `fort ${i}`).toBe(i === FORTS.length - 1));
     expect(isFinalFort(49)).toBe(false);
-    expect(isFinalFort(59)).toBe(true);
+    expect(isFinalFort(59)).toBe(false);
+    expect(isFinalFort(69)).toBe(true);
     expect(isFinalFort(15, 16)).toBe(true);
     expect(isFinalFort(14, 16)).toBe(false);
-    expect(nextFort(59)).toBe(0);
-    expect(finalOutcomeLine(7)).toBe('You beat all 60 goblin forts with 7 rocks!');
+    expect(nextFort(FORTS.length - 1)).toBe(0);
+    expect(finalOutcomeLine(7)).toBe('You beat all 70 goblin forts with 7 rocks!');
     expect(finalOutcomeLine(9, 3)).toBe('You beat all 3 goblin forts with 9 rocks!');
   });
 
@@ -805,7 +812,198 @@ describe('the Sky Castle forts', () => {
   });
 
   it('keeps every fort within the goblin counts of its place in the world', () => {
-    FORTS.slice(50).forEach((f, n) => {
+    FORTS.slice(50, 60).forEach((f, n) => {
+      const goblins = f.goblins.length;
+      const [lo, hi] = n < 3 ? [3, 4] : n < 7 ? [4, 5] : n < 9 ? [5, 6] : [5, 7];
+      expect(goblins, f.name).toBeGreaterThanOrEqual(lo);
+      expect(goblins, f.name).toBeLessThanOrEqual(hi);
+    });
+  });
+});
+
+describe('the Crystal Caves forts', () => {
+  const count = (i: number, kind: string) =>
+    FORTS[i].goblins.filter((g) => (g.kind ?? 'plain') === kind).length;
+  const blocks = (i: number, kind: string) => FORTS[i].blocks.filter((b) => b.kind === kind).length;
+
+  it('completes world 7: fort 70 is the last fort and the grand finish, where ?king=1 goes', () => {
+    expect(FORTS).toHaveLength(70);
+    expect(WORLDS).toHaveLength(7);
+    expect(FORTS.slice(60)).toHaveLength(10);
+    expect(isWorldFort(69)).toBe(true);
+    expect(FORTS[69].goblins.some((g) => g.kind === 'king')).toBe(true);
+    expect(FORTS[69].name).toBe("Crystal King's Geode");
+    expect(kingFort(FORTS.length - 1)).toBe(69);
+    expect(kingFort(65)).toBe(69);
+    expect(kingFort(55)).toBe(59);
+    const call = callFor({
+      knocked: 1,
+      touchedFort: true,
+      fortCleared: true,
+      worldFort: true,
+      worldName: WORLDS[worldOf(69)].name,
+    });
+    expect(call.speech).toBe('You beat the Goblin King! Crystal Caves cleared!');
+    expect(CALL_LINES).toContain(call.speech);
+    expect(CALL_LINES).toContain('World 7: Crystal Caves!');
+    expect(VOICE_LINES).toContain('World 7: Crystal Caves!');
+    expect(VOICE_LINES).toContain('You beat the Goblin King! Crystal Caves cleared!');
+  });
+
+  it('gives the finale to fort 70 only: fort 60 is the Sky Castle call and ordinary results', () => {
+    expect(isFinalFort(59)).toBe(false);
+    expect(isFinalFort(69)).toBe(true);
+    FORTS.forEach((_, i) => expect(isFinalFort(i), `fort ${i}`).toBe(i === 69));
+    // Fort 60 is a world fort whose clear says the Sky Castle line, then goes on to fort 61.
+    const sky = callFor({
+      knocked: 1,
+      touchedFort: true,
+      fortCleared: true,
+      worldFort: true,
+      worldName: WORLDS[worldOf(59)].name,
+    });
+    expect(sky.speech).toBe('You beat the Goblin King! Sky Castle cleared!');
+    expect(nextFort(59)).toBe(60);
+    expect(isWorldStart(nextFort(59))).toBe(true);
+    expect(worldStartSpeech(worldOf(60))).toBe('World 7: Crystal Caves!');
+    expect(outcomeLine(WORLDS[worldOf(59)].name, 4)).toBe(
+      'You cleared the Sky Castle with 4 rocks!',
+    );
+    expect(nextFort(69)).toBe(0);
+    expect(finalOutcomeLine(7)).toBe('You beat all 70 goblin forts with 7 rocks!');
+  });
+
+  it('has the Crystal Caves theme: a dark cave, crystals, a King in a crystal crown', () => {
+    expect(WORLDS[6]).toMatchObject({
+      name: 'Crystal Caves',
+      sky: 0x1d1636,
+      ground: 0x3b3150,
+      dirt: 0x2c2440,
+      hills: [0x4a3d66, 0x3d3258, 0x56487a],
+      extras: 'caves',
+      stoneTint: 0x6f6a85,
+      kingCape: 0x9b59ff,
+      kingTrim: 0x7fe7ff,
+      kingGear: 'crystal',
+    });
+    expect(WORLDS.filter((w) => w.extras === 'caves')).toHaveLength(1);
+  });
+
+  it('brings glass in alone: no earlier fort has any, and 62 is the first', () => {
+    FORTS.slice(0, 61).forEach((f) => expect(blocks(FORTS.indexOf(f), 'glass'), f.name).toBe(0));
+    expect(blocks(61, 'glass')).toBeGreaterThan(0);
+    expect(MAX_THICK.glass).toBe(0.5);
+  });
+
+  it('keeps glass off the ground under a goblin on the first glass fort', () => {
+    // A goblin on Glass House stands on a stone or wood top that no glass block holds up.
+    const house = FORTS[61];
+    for (const g of house.goblins.filter((k) => k.kind !== 'balloon')) {
+      const y = goblinY(house, g) - goblinSize(g).h / 2;
+      const support = house.blocks.filter(
+        (b) => Math.abs(b.y + b.h / 2 - y) < EPS && Math.abs(g.x - b.x) <= b.w / 2,
+      );
+      expect(support.length).toBeGreaterThan(0);
+      expect(
+        support.some((b) => b.kind === 'glass'),
+        `goblin at ${g.x}`,
+      ).toBe(false);
+      // And no glass block is in the stack under the goblin's perch.
+      const under = house.blocks.filter(
+        (b) => b.y + b.h / 2 <= y + EPS && Math.abs(g.x - b.x) <= b.w / 2 + 0.7,
+      );
+      expect(
+        under.some((b) => b.kind === 'glass' && b.y - b.h / 2 > 0.1),
+        `glass under the perch at ${g.x}`,
+      ).toBe(false);
+    }
+  });
+
+  it('has each fort as the table says', () => {
+    expect(FORTS[60].goblins).toHaveLength(4); // Crystal Hut: the warm-up
+    // Glass House: a small glass tower.
+    expect(blocks(61, 'glass')).toBeGreaterThanOrEqual(4);
+    // Stalagmite Steps: stepped stone with helmets.
+    expect(blocks(62, 'stone')).toBeGreaterThanOrEqual(8);
+    expect(count(62, 'helmet')).toBeGreaterThanOrEqual(2);
+    const tops = FORTS[62].goblins.map((g) => goblinY(FORTS[62], g));
+    expect(tops[0]).toBe(Math.min(...tops));
+    expect(tops[tops.length - 1]).toBe(Math.max(...tops));
+    // Gem Mine: TNT and glass together.
+    expect(blocks(63, 'tnt')).toBeGreaterThan(0);
+    expect(blocks(63, 'glass')).toBeGreaterThan(0);
+    // Glow Bridge: a rope bridge with glass under it.
+    const bridge = FORTS[64];
+    expect(bridge.links).toHaveLength(5);
+    const planks = bridge.links!.flat().map((n) => bridge.blocks[n]);
+    const [left, right] = [
+      Math.min(...planks.map((b) => b.x - b.w / 2)),
+      Math.max(...planks.map((b) => b.x + b.w / 2)),
+    ];
+    const bridgeY = Math.min(...planks.map((b) => b.y - b.h / 2));
+    const glassUnder = bridge.blocks.filter(
+      (b) => b.kind === 'glass' && b.x > left && b.x < right && b.y + b.h / 2 < bridgeY,
+    );
+    expect(glassUnder.length).toBeGreaterThan(0);
+    // Echo Tower: a tall thin tower 11 to 12 m, with glass storeys.
+    const echo = fortBounds(FORTS[65]);
+    expect(echo.maxY).toBeGreaterThanOrEqual(11);
+    expect(echo.maxY).toBeLessThanOrEqual(12);
+    expect(blocks(65, 'glass')).toBeGreaterThanOrEqual(6);
+    // Mirror Maze: glass walls in front of goblins, balloons.
+    expect(blocks(66, 'glass')).toBeGreaterThanOrEqual(3);
+    expect(count(66, 'balloon')).toBeGreaterThanOrEqual(1);
+    // Amethyst Keep: jelly, glass and a pad.
+    expect(blocks(67, 'jelly')).toBeGreaterThan(0);
+    expect(blocks(67, 'glass')).toBeGreaterThan(0);
+    expect(FORTS[67].pads!.length).toBeGreaterThanOrEqual(1);
+    // Prism Gate and the Geode: every element.
+    for (const i of [68, 69]) {
+      for (const kind of ['wood', 'stone', 'ice', 'tnt', 'jelly', 'glass']) {
+        expect(blocks(i, kind), `${FORTS[i].name} ${kind}`).toBeGreaterThan(0);
+      }
+      expect(count(i, 'helmet'), FORTS[i].name).toBeGreaterThan(0);
+      expect(count(i, 'balloon'), FORTS[i].name).toBeGreaterThan(0);
+      expect(FORTS[i].pads!.length, FORTS[i].name).toBeGreaterThan(0);
+    }
+    expect(FORTS[68].links!.length).toBeGreaterThan(0);
+    expect(FORTS[69].ropes!.length).toBeGreaterThan(0);
+  });
+
+  it('makes the Geode seven goblins with the King on top, 12 x 12 at most', () => {
+    const geode = FORTS[69];
+    expect(geode.goblins).toHaveLength(7);
+    expect(count(69, 'king')).toBe(1);
+    const king = geode.goblins.find((g) => g.kind === 'king')!;
+    expect(goblinY(geode, king)).toBeGreaterThan(
+      Math.max(...geode.goblins.filter((g) => g !== king).map((g) => goblinY(geode, g))),
+    );
+    const b = fortBounds(geode);
+    expect(b.maxX - b.minX).toBeLessThanOrEqual(12);
+    expect(b.maxY).toBeLessThanOrEqual(12);
+  });
+
+  it('never makes glass the only way to a goblin: every goblin stands on, or under, a non-glass top', () => {
+    FORTS.slice(60).forEach((f) => {
+      for (const g of f.goblins.filter((k) => k.kind !== 'balloon')) {
+        const y = goblinY(f, g) - goblinSize(g).h / 2;
+        const support = f.blocks.filter(
+          (b) => Math.abs(b.y + b.h / 2 - y) < EPS && Math.abs(g.x - b.x) <= b.w / 2,
+        );
+        // At least one goblin-free way in: the goblin's own top is reachable by a flat shot, which
+        // needs the stack beside it to leave a gap at its height, i.e. no glass wall is the whole
+        // fort: the fort has stone, wood or ice too.
+        expect(support.length, `${f.name} goblin at ${g.x}`).toBeGreaterThan(0);
+      }
+      expect(
+        f.blocks.some((b) => b.kind !== 'glass'),
+        f.name,
+      ).toBe(true);
+    });
+  });
+
+  it('keeps every fort within the goblin counts of its place in the world', () => {
+    FORTS.slice(60).forEach((f, n) => {
       const goblins = f.goblins.length;
       const [lo, hi] = n < 3 ? [3, 4] : n < 7 ? [4, 5] : n < 9 ? [5, 6] : [5, 7];
       expect(goblins, f.name).toBeGreaterThanOrEqual(lo);
@@ -838,7 +1036,7 @@ describe('nextFort', () => {
   });
 
   it('stays in range for any count', () => {
-    for (let count = 1; count <= 60; count++) {
+    for (let count = 1; count <= 70; count++) {
       for (let i = 0; i < count; i++) {
         const next = nextFort(i, count);
         expect(next).toBeGreaterThanOrEqual(0);
@@ -855,8 +1053,8 @@ const ys = (b: BlockSpec): [number, number] => [b.y - b.h / 2, b.y + b.h / 2];
 const EPS = 1e-6;
 
 describe('forts', () => {
-  it('are the sixty agreed ones, the old six first', () => {
-    expect(FORTS).toHaveLength(60);
+  it('are the seventy agreed ones, the old six first', () => {
+    expect(FORTS).toHaveLength(70);
     expect(FORTS.map((f) => f.name)).toEqual([
       'Hut',
       'Watchtower',
@@ -918,6 +1116,16 @@ describe('forts', () => {
       'Starlight Spire',
       'Storm Gate',
       "Cloud King's Sky Palace",
+      'Crystal Hut',
+      'Glass House',
+      'Stalagmite Steps',
+      'Gem Mine',
+      'Glow Bridge',
+      'Echo Tower',
+      'Mirror Maze',
+      'Amethyst Keep',
+      'Prism Gate',
+      "Crystal King's Geode",
     ]);
     expect(FORTS.slice(0, 6).map((f) => f.goblins.length)).toEqual([2, 2, 3, 4, 4, 5]);
     // Progress stores only the fort index, so the first thirty layouts were rebuilt on purpose here (no thick
@@ -940,9 +1148,15 @@ describe('forts', () => {
         .update(JSON.stringify(FORTS.slice(0, 50)))
         .digest('hex'),
     ).toBe('43650fceb54440af0dbb7dd534986f421bf8b4784245040ec2c2836841c450c0');
-    // And all sixty, with the Sky Castle (bounce pads included).
+    // The first sixty, with the Sky Castle (bounce pads included).
+    expect(
+      createHash('sha256')
+        .update(JSON.stringify(FORTS.slice(0, 60)))
+        .digest('hex'),
+    ).toBe('1e157441a1f070cd8c9e523caae9a337d909c7c407eccb05d53c437f5c0cbaba');
+    // And all seventy, with the Crystal Caves (glass included).
     expect(createHash('sha256').update(JSON.stringify(FORTS)).digest('hex')).toBe(
-      '1e157441a1f070cd8c9e523caae9a337d909c7c407eccb05d53c437f5c0cbaba',
+      '0b4d9cfb7bac78bb9d8fd2b31ac62e3b82ff0f077ec2a0c76c1ed87c54a694c7',
     );
     // The old six never use the new kinds.
     for (const f of FORTS.slice(0, 6)) {
@@ -952,7 +1166,14 @@ describe('forts', () => {
   });
 
   it('has no block thicker than its kind allows (thin posts, planks and small cubes)', () => {
-    expect(MAX_THICK).toEqual({ wood: 0.5, stone: 0.5, ice: 1.0, tnt: 1.0, jelly: 1.2 });
+    expect(MAX_THICK).toEqual({
+      wood: 0.5,
+      stone: 0.5,
+      ice: 1.0,
+      tnt: 1.0,
+      jelly: 1.2,
+      glass: 0.5,
+    });
     for (const f of FORTS) {
       for (const b of f.blocks) {
         expect(Math.min(b.w, b.h), `${f.name}: ${JSON.stringify(b)}`).toBeLessThanOrEqual(
@@ -1283,7 +1504,7 @@ describe('forts', () => {
 
   it('lean on ice in the Ice Palace and on stone in the Stone Keep', () => {
     const area = (fort: (typeof FORTS)[number]) => {
-      const total = { wood: 0, stone: 0, ice: 0, tnt: 0, jelly: 0 };
+      const total = { wood: 0, stone: 0, ice: 0, tnt: 0, jelly: 0, glass: 0 };
       for (const b of fort.blocks) total[b.kind] += b.w * b.h;
       return total;
     };

@@ -21,6 +21,7 @@ import {
   SphereGeometry,
   type Scene,
 } from 'three';
+import { buildCaves } from './caves';
 import { FORT_X } from './forts';
 import { WORLDS, type WorldTheme } from './worlds';
 
@@ -49,7 +50,8 @@ export function buildScenery(scene: Scene): Scenery {
   const first = WORLDS[0];
   scene.background = new Color(first.sky);
 
-  scene.add(new HemisphereLight(0xffffff, 0x88aa66, 1.4));
+  const hemi = new HemisphereLight(0xffffff, 0x88aa66, 1.4);
+  scene.add(hemi);
   const sun = new DirectionalLight(0xffffff, 1.6);
   sun.position.set(-8, 20, 14);
   scene.add(sun);
@@ -390,6 +392,10 @@ export function buildScenery(scene: Scene): Scenery {
   sky.visible = false;
   scene.add(sky);
 
+  // Crystal Caves extras: a dark roof with stalactites, glowing crystals and mushrooms, motes.
+  const caves = buildCaves();
+  scene.add(caves.group);
+
   // Five puffy clouds drifting slowly to the right, and round again.
   const clouds: { group: Group; speed: number }[] = [];
   const puff = new SphereGeometry(1, 12, 8);
@@ -435,6 +441,7 @@ export function buildScenery(scene: Scene): Scenery {
           b.wings[1].rotation.z = 0.4 - flap;
         });
       }
+      if (caves.group.visible) caves.update(elapsed);
       if (swamp.visible) {
         for (let i = 0; i < FIREFLIES; i++) {
           flyData[i * 3] = flyHome[i * 3] + Math.sin(elapsed * 0.5 + i * 1.7) * 1.2;
@@ -485,6 +492,15 @@ export function buildScenery(scene: Scene): Scenery {
       volcano.visible = theme.extras === 'volcano';
       const isSky = theme.extras === 'sky';
       sky.visible = isSky;
+      const isCaves = theme.extras === 'caves';
+      caves.group.visible = isCaves;
+      // Underground: no clouds or sun, and the light a little dimmer and cooler.
+      for (const c of clouds) c.group.visible = !isCaves;
+      sunDisc.visible = !isCaves;
+      hemi.color.set(isCaves ? 0xb4b8ff : 0xffffff);
+      hemi.intensity = isCaves ? 1.2 : 1.4;
+      sun.color.set(isCaves ? 0xc8d0ff : 0xffffff);
+      sun.intensity = isCaves ? 1.35 : 1.6;
       // A soft grey-green mist in the swamp, and none anywhere else.
       scene.fog =
         theme.extras === 'swamp' ? new Fog(SWAMP_FOG.color, SWAMP_FOG.near, SWAMP_FOG.far) : null;

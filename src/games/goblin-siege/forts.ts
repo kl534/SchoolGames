@@ -3,10 +3,11 @@ import { MEADOW_FORTS } from './forts-meadow';
 import { DESERT_FORTS } from './forts-desert';
 import { SNOWY_FORTS } from './forts-snowy';
 import { SWAMP_FORTS } from './forts-swamp';
+import { CAVE_FORTS } from './forts-caves';
 import { SKY_FORTS } from './forts-sky';
 import { VOLCANO_FORTS } from './forts-volcano';
 
-export type BlockKind = 'wood' | 'stone' | 'ice' | 'tnt' | 'jelly';
+export type BlockKind = 'wood' | 'stone' | 'ice' | 'tnt' | 'jelly' | 'glass';
 /** An axis-aligned box: centre in fort-local metres (x = 0 is the fort's middle, y = 0 the ground). */
 export interface BlockSpec {
   kind: BlockKind;
@@ -25,6 +26,7 @@ export const MAX_THICK: Record<BlockKind, number> = {
   ice: 1.0,
   tnt: 1.0,
   jelly: 1.2,
+  glass: 0.5,
 };
 export type GoblinKind = 'plain' | 'helmet' | 'king' | 'balloon';
 /** A goblin stands on the highest block top under its x. */
@@ -98,6 +100,7 @@ export const FORTS: Fort[] = [
   ...SWAMP_FORTS,
   ...VOLCANO_FORTS,
   ...SKY_FORTS,
+  ...CAVE_FORTS,
 ];
 
 /** The top of a hook's tree: a little over the hook, or the top of its leaning trunk. */

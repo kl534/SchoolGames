@@ -28,6 +28,7 @@ import {
   type Fort,
 } from './forts';
 import { createGoblin, type Goblin } from './goblins';
+import { createGlassLook } from './glass';
 import { createPad, type PadMesh } from './pads';
 import { FORT_X, goblinY } from './forts';
 import { STONE_GREY, type WorldTheme } from './worlds';
@@ -169,6 +170,8 @@ export interface FortView {
   fray(x: number, y: number): void;
   /** A burst of ice shards at a point. */
   shards(x: number, y: number): void;
+  /** Twelve thin glass shards at a point (a glass block smashed). */
+  glassShards(x: number, y: number): void;
   /** A cartoon explosion at a point: a fireball, smoke and splinters. */
   blast(x: number, y: number): void;
   update(delta: number, elapsed: number): void;
@@ -332,6 +335,8 @@ export function createFortView(scene: Scene): FortView {
       opacity: 0.75,
       roughness: 0.15,
     }),
+    // Glass blocks are built by `glassLook`, not from this material.
+    glass: new MeshStandardMaterial({ color: 0xbff4ff, transparent: true, opacity: 0.45 }),
     // TNT crates are built as groups, not from this material.
     tnt: new MeshStandardMaterial({ color: 0xd8402f }),
     jelly: new MeshStandardMaterial({
@@ -362,6 +367,7 @@ export function createFortView(scene: Scene): FortView {
   const trunkMaterial = new MeshStandardMaterial({ color: 0x3f2c1e, roughness: 1 });
   const label = tntLabel();
   const edge = new LineBasicMaterial({ color: 0xffffff });
+  const glassLook = createGlassLook();
   const shardMaterial = new MeshStandardMaterial({
     color: 0xdff4ff,
     transparent: true,
@@ -413,6 +419,11 @@ export function createFortView(scene: Scene): FortView {
           const crate = createTntCrate(label);
           holder.add(crate);
           return crate;
+        }
+        if (spec.kind === 'glass') {
+          const pane = glassLook.create(spec.w, spec.h);
+          holder.add(pane);
+          return pane;
         }
         if (spec.kind === 'jelly') {
           // A group, so the pop-in scales it and the wobble squashes the box inside it.
@@ -518,6 +529,8 @@ export function createFortView(scene: Scene): FortView {
           goblinList[e.index]?.pop();
         } else if (e.type === 'iceBreak') {
           view.shards(e.x, e.y);
+        } else if (e.type === 'glassBreak') {
+          view.glassShards(e.x, e.y);
         } else if (e.type === 'blast') {
           view.blast(e.x, e.y);
         } else if (e.type === 'jellyBoing') {
@@ -609,6 +622,10 @@ export function createFortView(scene: Scene): FortView {
         const a = (i / SHARDS) * Math.PI * 2;
         pieces.push({ mesh, vx: Math.cos(a) * 3, vy: Math.sin(a) * 3 + 2, age: 0 });
       }
+    },
+
+    glassShards(x, y) {
+      glassLook.smash(holder, effects, x, y);
     },
 
     blast(x, y) {
@@ -738,6 +755,7 @@ export function createFortView(scene: Scene): FortView {
 
     dispose() {
       clear();
+      glassLook.dispose();
       scene.remove(holder);
     },
   };

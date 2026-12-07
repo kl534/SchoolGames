@@ -43,6 +43,7 @@ export const STILL_ANGULAR = 0.3;
 export const STILL_FOR = 0.5; // s everything must stay still
 export const GOBLIN_KNOCK = 2.6; // m/s impact along the normal
 export const ICE_BREAK = 4; // m/s impact along the normal
+export const GLASS_BREAK = 1.2; // m/s impact along the normal, from anything
 export const FORT_GRACE = 0.3; // s after build with no knock-outs or breaks
 export const ROCK_R = 0.4;
 export const ROCK_MASS = 65;
@@ -51,6 +52,7 @@ export const MEGA_MASS = 260;
 export const DENSITY: Record<BlockKind, number> = {
   wood: 45,
   ice: 35,
+  glass: 30,
   stone: 120,
   tnt: 40,
   jelly: 25,
@@ -100,6 +102,7 @@ export interface BodyPose {
 export type PhysicsEvent =
   | { type: 'goblinOut'; index: number; x: number; y: number }
   | { type: 'iceBreak'; index: number; x: number; y: number }
+  | { type: 'glassBreak'; index: number; x: number; y: number }
   | { type: 'blast'; index: number; x: number; y: number }
   | { type: 'helmetOff'; index: number; x: number; y: number }
   | { type: 'kingHit'; index: number; hitsLeft: number; x: number; y: number }
@@ -362,6 +365,16 @@ export function createPhysics(): Physics {
         if (blocks[tag.index] === self && !removals.includes(self)) {
           events.push({
             type: 'iceBreak',
+            index: tag.index,
+            x: self.position.x,
+            y: self.position.y,
+          });
+          remove(self);
+        }
+      } else if (tag.type === 'block' && tag.kind === 'glass' && impact >= GLASS_BREAK) {
+        if (blocks[tag.index] === self && !removals.includes(self)) {
+          events.push({
+            type: 'glassBreak',
             index: tag.index,
             x: self.position.x,
             y: self.position.y,

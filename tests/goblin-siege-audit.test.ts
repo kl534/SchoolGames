@@ -111,9 +111,38 @@ describe('the Sky Castle needs a few rocks', () => {
   // Like the Volcano, no fort is a one-rock fort: forts 51 to 60 average at least 3 rocks (over
   // seeds 1 to 3). It reads what the full run above recorded, so it only runs in full mode.
   it.runIf(FULL)('takes the sloppy player 3 rocks or more a fort on average', () => {
-    const shots = [...used].filter(([key]) => Number(key.split(':')[0]) >= 50).map(([, n]) => n);
+    const shots = [...used]
+      .filter(([key]) => Number(key.split(':')[0]) >= 50 && Number(key.split(':')[0]) < 60)
+      .map(([, n]) => n);
     expect(shots).toHaveLength(30);
     const average = shots.reduce((a, b) => a + b, 0) / shots.length;
     expect(average, `rocks per run ${shots.join(' ')}`).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('the Crystal Caves need a few rocks', () => {
+  // Forts 61 to 70 average at least 3.2 rocks (over seeds 1 to 3) and no fort averages under 2:
+  // glass must not turn a fort into a one-rock fort. It reads what the full run above recorded.
+  const caves = (seed?: number) =>
+    [...used]
+      .filter(([key]) => {
+        const [i, s] = key.split(':').map(Number);
+        return i >= 60 && (seed === undefined || s === seed);
+      })
+      .map(([, n]) => n);
+
+  it.runIf(FULL)('takes the sloppy player 3.2 rocks or more a fort on average', () => {
+    const shots = caves();
+    expect(shots).toHaveLength(30);
+    const average = shots.reduce((a, b) => a + b, 0) / shots.length;
+    expect(average, `rocks per run ${shots.join(' ')}`).toBeGreaterThanOrEqual(3.2);
+  });
+
+  it.runIf(FULL)('takes no single fort under 2 rocks on average', () => {
+    for (let i = 60; i < 70; i++) {
+      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
+      const average = shots.reduce((a, b) => a + b, 0) / shots.length;
+      expect(average, `${FORTS[i].name}: ${shots.join(' ')}`).toBeGreaterThanOrEqual(2);
+    }
   });
 });

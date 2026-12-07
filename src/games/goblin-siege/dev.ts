@@ -1,7 +1,7 @@
 /**
  * Dev-only hooks for checking every state by eye. They compile away in production builds.
  *
- * - `?fort=<0-59>`: the round starts on that fort (later forts follow `nextFort`).
+ * - `?fort=<0-69>`: the round starts on that fort (later forts follow `nextFort`).
  * - `?fling=1`: the first turn skips its question and opens straight on the fling (nothing recorded).
  * - `?aim=<deg>,<power>`: in the fling phase, hold the catapult wound to that aim with its arc shown.
  * - `?shot=<deg>,<power>`: every fling fires by itself with that aim 0.5 s after it opens.
@@ -9,12 +9,13 @@
  *   in the clear sequence.
  * - `?king=1`: start on the current world's world fort with only the Goblin King left (for the
  *   world-cleared call and the results). Replaces `?castle=1`.
- * - `?finale=1`: start on the last fort (60) with only the Goblin King left, for the grand finish
- *   (the world-cleared call, the firework show and the "all 60 forts" results).
- * - `?world=<1-6>`: show that world's scenery on whatever fort (for checking the themes).
+ * - `?finale=1`: start on the last fort (70) with only the Goblin King left, for the grand finish
+ *   (the world-cleared call, the firework show and the "all 70 forts" results).
+ * - `?world=<1-7>`: show that world's scenery on whatever fort (for checking the themes).
  * - `?blast=1`: the first fling's rock is aimed by itself at the first TNT crate of the fort.
  * - `?balloon=1`: the first fling's rock is aimed by itself at the fort's first balloon.
  * - `?jelly=1`: the first fling's rock is aimed by itself at the fort's first jelly block.
+ * - `?glass=1`: the first fling's rock is aimed by itself at the fort's first glass block.
  * - `?pad=1`: the first fling's rock is aimed by itself at the fort's first bounce pad.
  * - `?mega=1`: every rock is the Mega Boulder.
  * - `?rope=1`: the first fling's rock is aimed by itself at the middle of the fort's first rope.
@@ -87,7 +88,7 @@ export function kingFort(from: number): number {
 
 const worldFortOf = (world: number) => world * FORTS_PER_WORLD + FORTS_PER_WORLD - 1;
 
-/** The world (0-5) whose scenery to show whatever the fort, if the address names one. */
+/** The world (0-6) whose scenery to show whatever the fort, if the address names one. */
 export function devWorld(): number | null {
   if (!import.meta.env.DEV) return null;
   const n = Number(params().get('world'));
@@ -186,6 +187,34 @@ export function jellyAim(fort: Fort): Aim | null {
       physics.step(FIXED_STEP);
       for (const e of physics.takeEvents()) {
         if (e.type === 'jellyBoing' && e.index === index) return aim;
+      }
+    }
+  }
+  return null;
+}
+
+export function devGlass(): boolean {
+  return import.meta.env.DEV && params().get('glass') === '1';
+}
+
+/**
+ * An aim that smashes the fort's first glass block: the flight is solved to end on the block's near
+ * face at a few launch angles, and each is tried in the physics until that block breaks.
+ */
+export function glassAim(fort: Fort): Aim | null {
+  const index = fort.blocks.findIndex((b) => b.kind === 'glass');
+  if (index < 0) return null;
+  const glass = fort.blocks[index];
+  for (const angle of [30, 20, 40, 25, 35, 45, 50, 55, 60, 65, 15, 70]) {
+    const aim = aimThrough(FORT_X + glass.x - glass.w / 2 - 0.4, glass.y, angle);
+    if (!aim) continue;
+    const physics = createPhysics();
+    physics.build(fort);
+    physics.launch(aim);
+    for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
+      physics.step(FIXED_STEP);
+      for (const e of physics.takeEvents()) {
+        if (e.type === 'glassBreak' && e.index === index) return aim;
       }
     }
   }
