@@ -13,6 +13,7 @@
  * - `?blast=1`: the first fling's rock is aimed by itself at the first TNT crate of the fort.
  * - `?balloon=1`: the first fling's rock is aimed by itself at the fort's first balloon.
  * - `?jelly=1`: the first fling's rock is aimed by itself at the fort's first jelly block.
+ * - `?mega=1`: every rock is the Mega Boulder.
  * - `?jeer=1`: after the intro, the first turn plays the jeer and reveal as if timed out.
  */
 import { BALLOON_UP, FORT_X, FORTS, goblinY, type Fort } from './forts';
@@ -50,6 +51,10 @@ export function devShot(): Aim | null {
 
 export function devCleared(): boolean {
   return import.meta.env.DEV && params().get('cleared') === '1';
+}
+
+export function devMega(): boolean {
+  return import.meta.env.DEV && params().get('mega') === '1';
 }
 
 export function devJeer(): boolean {
