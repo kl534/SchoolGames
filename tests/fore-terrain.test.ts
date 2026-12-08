@@ -84,7 +84,12 @@ describe('groundY', () => {
         const y = groundY(h, x, z);
         const sand = h.hazards.find((hz) => hz.kind === 'sand' && shapeQ(hz.at, x, z) < 1);
         const pond = h.hazards.find((hz) => hz.kind === 'water' && near(hz.at, x, z, SHORE));
-        if (sand) {
+        const onIsland = h.hazards.some((hz) => hz.island && shapeQ(hz.island, x, z) <= 1);
+        if (onIsland) {
+          // Dry ground at grade (the green's crown on top), sloping into the water at its edge.
+          expect(y).toBeGreaterThanOrEqual(-POND_DEPTH);
+          expect(y).toBeLessThanOrEqual(MOUND_MAX);
+        } else if (sand) {
           expect(y).toBeLessThanOrEqual(0);
           expect(y).toBeGreaterThanOrEqual(-BUNKER_DEPTH);
         } else if (pond) {

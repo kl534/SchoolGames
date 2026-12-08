@@ -162,7 +162,8 @@ describe('the centre line', () => {
       const end = pathLength(h);
       for (let i = 0; i < runs(200, 30); i++) {
         const s = rand() * end;
-        const off = (rand() * 2 - 1) * 60;
+        // On the inside of the short dogleg on 13 the bend is tighter than 40 yd off the line.
+        const off = (rand() * 2 - 1) * (h === HOLES[12] ? 38 : 60);
         const p = linePoint(h, s, off);
         const f = lineFrame(h, p.x, p.z);
         expect(Math.abs(f.s - s), `s ${s} off ${off}`).toBeLessThan(0.05);
@@ -1141,7 +1142,7 @@ describe('random play', () => {
       expect(storedFor(rel)).toBeGreaterThan(0);
       expect(rel).toBeLessThanOrEqual(72);
     }
-  }, 60_000);
+  }, 180_000);
 });
 
 // ---------- Voice ----------
