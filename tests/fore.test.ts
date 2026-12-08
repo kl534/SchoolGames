@@ -102,6 +102,7 @@ import {
   vsPar,
   type HoleState,
 } from '../src/games/fore/rules';
+import { COURSES, holesOf, parOf, type Course } from '../src/games/fore/courses';
 import { devCard } from '../src/games/fore/dev';
 import { bigMapSpan, bigMapWorld, cornerMapWorld, mapFrame } from '../src/games/fore/hud';
 import { VOICE_LINES } from '../src/games/fore/voice';
@@ -306,7 +307,9 @@ describe('surfaceAt', () => {
   it('is sand and water at the hazard centres, and water beats the green', () => {
     for (const h of HOLES) {
       for (const hz of h.hazards) {
-        expect(surfaceAt(h, hz.at.x, hz.at.z)).toBe(hz.kind);
+        // An island's centre is dry: its water is the ring round it.
+        if (hz.island) expect(surfaceAt(h, hz.at.x + hz.at.rx * 0.9, hz.at.z)).toBe('water');
+        else expect(surfaceAt(h, hz.at.x, hz.at.z)).toBe(hz.kind);
       }
     }
     const wet: Hole = { ...STRAIGHT, hazards: [{ kind: 'water', at: circle(0, 325, 20, 20) }] };
@@ -1011,7 +1014,7 @@ describe('afterShot, holeScore and holeOver', () => {
         pars.map((p) => p + 1),
         pars,
       ),
-    ).toBe(9);
+    ).toBe(HOLES.length);
     expect(totalVsPar([3, 7, 4], [4, 4, 4])).toBe(2);
   });
 });
@@ -1097,11 +1100,14 @@ describe('perfect play', () => {
 });
 
 describe('random play', () => {
-  it('every hole ends inside the cap and the round adds up', () => {
+  it('every hole of all eighteen ends inside the cap and each course adds up', () => {
     const rounds = runs(1000, 100);
     for (let r = 0; r < rounds; r++) {
       const quality = Math.random();
       const scores: number[] = [];
+      const bySlice = (course: Course) =>
+        holesOf(course).reduce((n, i) => n + holeScore(played[i]), 0) - parOf(course);
+      const played: HoleState[] = [];
       HOLES.forEach((h) => {
         const { state } = playHole(h, () => ({
           right: Math.random() < quality,
@@ -1115,15 +1121,21 @@ describe('random play', () => {
         expect(holeScore(state)).toBeLessThanOrEqual(STROKE_CAP);
         expect(holeScore(state)).toBeGreaterThanOrEqual(1);
         scores.push(holeScore(state));
+        played.push(state);
       });
       const total = scores.reduce((s, n) => s + n, 0);
       const rel = totalVsPar(
         scores,
         HOLES.map((x) => x.par),
       );
-      expect(total - 36).toBe(rel);
+      expect(total - 72).toBe(rel);
+      for (const course of COURSES) {
+        const own = holesOf(course).map((i) => scores[i]);
+        const pars = holesOf(course).map((i) => HOLES[i].par);
+        expect(bySlice(course)).toBe(totalVsPar(own, pars));
+      }
       expect(storedFor(rel)).toBeGreaterThan(0);
-      expect(rel).toBeLessThanOrEqual(36);
+      expect(rel).toBeLessThanOrEqual(72);
     }
   }, 60_000);
 });
@@ -1242,9 +1254,9 @@ describe('calls after a shot', () => {
 // ---------- Trees and the caddie ----------
 
 describe('trees', () => {
-  it('stand only on holes 3, 6, 7, 8 and 9, 22 to 50 yd off the line, in the rough and clear of hazards', () => {
+  it('stand only on holes 3, 6, 7, 8, 9, 13, 14 and 15, 22 to 50 yd off the line, in the rough and clear of hazards', () => {
     HOLES.forEach((h, i) => {
-      if ([2, 5, 6, 7, 8].includes(i)) expect(h.trees.length).toBeGreaterThanOrEqual(2);
+      if ([2, 5, 6, 7, 8, 12, 13, 14].includes(i)) expect(h.trees.length).toBeGreaterThanOrEqual(2);
       else expect(h.trees).toEqual([]);
       for (const t of h.trees) {
         const off = offLine(h, t.x, t.z);
@@ -1456,7 +1468,7 @@ describe('devCard', () => {
   });
 });
 
-// ---------- The nine layouts ----------
+// ---------- The eighteen layouts ----------
 
 const heading = (a: XZ, b: XZ) => Math.atan2(b.x - a.x, b.z - a.z) / RAD;
 /** The turn at each interior control point, degrees, + towards +x (left on screen). */
@@ -1471,14 +1483,19 @@ const areaOf = (sh: Shape) => {
   return n * 0.25;
 };
 
-describe('the nine layouts', () => {
+describe('the eighteen layouts', () => {
   const holes = HOLES.map((h, i) => [i + 1, h] as const);
 
   it('keep the pars and the lengths', () => {
-    expect(HOLES.map((h) => h.par)).toEqual([4, 3, 4, 5, 4, 3, 4, 5, 4]);
-    expect(HOLES.reduce((n, h) => n + h.par, 0)).toBe(36);
+    expect(HOLES.map((h) => h.par)).toEqual([4, 3, 4, 5, 4, 3, 4, 5, 4, 4, 5, 3, 4, 4, 3, 4, 5, 4]);
+    expect(HOLES.slice(0, 9).reduce((n, h) => n + h.par, 0)).toBe(36);
+    expect(HOLES.slice(9).reduce((n, h) => n + h.par, 0)).toBe(36);
+    expect(HOLES.reduce((n, h) => n + h.par, 0)).toBe(72);
     for (const [n, h] of holes) {
-      const range = { 3: [140, 190], 4: [330, 420], 5: [470, 520] }[h.par];
+      const range =
+        n <= 9
+          ? { 3: [140, 190], 4: [330, 420], 5: [470, 520] }[h.par]
+          : { 3: [135, 190], 4: [300, 420], 5: [490, 525] }[h.par];
       expect(holeYards(h), `hole ${n}`).toBeGreaterThanOrEqual(range[0]);
       expect(holeYards(h), `hole ${n}`).toBeLessThanOrEqual(range[1]);
     }
@@ -1495,6 +1512,15 @@ describe('the nine layouts', () => {
       'Dogleg right',
       'Double dogleg',
       'Bunkers both sides',
+      'Lake on the left',
+      'Lakeside',
+      'Island green',
+      'Short dogleg right',
+      'Dogleg left by the pond',
+      'Long par three',
+      'Water in front',
+      'Twin creeks',
+      'Home by the lake',
     ]);
   });
 
@@ -1517,6 +1543,14 @@ describe('the nine layouts', () => {
         expect(c[0]).toBeLessThanOrEqual(35);
         expect(c[1]).toBeLessThanOrEqual(-15);
         expect(c[1]).toBeGreaterThanOrEqual(-35);
+      } else if (n === 13) {
+        expect(c).toHaveLength(1);
+        expect(c[0]).toBeLessThanOrEqual(-25);
+        expect(c[0]).toBeGreaterThanOrEqual(-50);
+      } else if (n === 14 || n === 18) {
+        expect(c).toHaveLength(1);
+        expect(c[0], `hole ${n}`).toBeGreaterThanOrEqual(25);
+        expect(c[0], `hole ${n}`).toBeLessThanOrEqual(40);
       } else for (const t of c) expect(Math.abs(t), `hole ${n}`).toBeLessThanOrEqual(12);
     }
     // The dogleg on hole 3 bends to +x (left on screen), hole 7 to -x.
@@ -1574,7 +1608,8 @@ describe('the nine layouts', () => {
       }
     }
     expect(HOLES[3].fairway2).not.toBeNull();
-    expect(HOLES.filter((h) => h.fairway2).length).toBe(1);
+    expect(HOLES.filter((h) => h.fairway2).length).toBe(2);
+    expect(HOLES[16].fairway2).not.toBeNull();
   });
 
   it('keep the lake clear of the fairway and the pond clear of the tee and the green', () => {
@@ -1598,13 +1633,15 @@ describe('the nine layouts', () => {
     for (const [n, h] of holes) {
       const sand = h.hazards.filter((hz) => hz.kind === 'sand').length;
       const wet = h.hazards.filter((hz) => hz.kind === 'water').length;
-      expect(sand, `hole ${n}`).toBeGreaterThanOrEqual(n === 1 ? 3 : n === 6 ? 1 : 2);
-      expect(wet > 0, `hole ${n}`).toBe([4, 5, 6, 8].includes(n));
+      expect(sand, `hole ${n}`).toBeGreaterThanOrEqual(
+        n === 1 ? 3 : n === 6 || n === 12 || n === 15 ? 1 : 2,
+      );
+      expect(wet > 0, `hole ${n}`).toBe([4, 5, 6, 8, 10, 11, 12, 13, 14, 16, 17, 18].includes(n));
     }
   });
 
   it('put a clump of trees inside each dogleg that stops a low drive at the corner', () => {
-    for (const n of [3, 7, 8]) {
+    for (const n of [3, 7, 8, 13, 14]) {
       const h = HOLES[n - 1];
       expect(h.trees.length).toBe(4);
       // Aimed at the corner's far side: the pin on 3 and 7, the second control point on 8.

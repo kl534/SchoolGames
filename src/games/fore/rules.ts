@@ -184,13 +184,34 @@ const OVER_PAR_CALL = 'Over par.';
 /** The call for a `nameFor` name; four or more over is just "Over par." */
 export const holeCall = (name: string): string => HOLE_CALLS[name] ?? OVER_PAR_CALL;
 
-const WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+const WORDS = [
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+  'thirteen',
+  'fourteen',
+  'fifteen',
+  'sixteen',
+  'seventeen',
+  'eighteen',
+];
 
-/** 'Hole one, par four.' for the hole at `index` (0 to 8). */
+/** 'Hole one, par four.' for the hole at `index` (0 to 17). */
 export function holeIntro(index: number): string {
   return `Hole ${WORDS[index]}, par ${WORDS[HOLES[index].par - 1]}.`;
 }
 
+/** Said after the hole ten intro in a Full 18 only. */
+export const BACK_NINE_SPEECH = 'Back nine.';
 export const LAST_HOLE_SPEECH = 'Last hole.';
 export const ROUND_OVER_SPEECH = 'Round over.';
 export const NEW_BEST_SPEECH = 'New best!';
@@ -202,6 +223,7 @@ export function allCallLines(): string[] {
     ...Object.values(HOLE_CALLS),
     OVER_PAR_CALL,
     ...HOLES.map((_, i) => holeIntro(i)),
+    BACK_NINE_SPEECH,
     LAST_HOLE_SPEECH,
     ROUND_OVER_SPEECH,
     NEW_BEST_SPEECH,

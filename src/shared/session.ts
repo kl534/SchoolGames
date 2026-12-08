@@ -64,10 +64,13 @@ export interface GameSession {
   takeStepReport(): StepReport;
   /** Saves the round's stars; true when it's a new best. */
   recordStars(stars: number): boolean;
-  /** The player's high score for this topic and game; 0 when there isn't one yet. */
-  highScore(): number;
+  /**
+   * The player's high score for this topic and game; 0 when there isn't one yet. A `slot` keeps a
+   * separate best for a variant of the game (stored under `<game id>-<slot>`).
+   */
+  highScore(slot?: string): number;
   /** Saves a run's score; true when it beats the high score (and is above zero). */
-  recordScore(score: number): boolean;
+  recordScore(score: number, slot?: string): boolean;
   /** The player's ladder rung for this topic and game; 0 when there is none yet. */
   ladderRung(): number;
   /** Saves the ladder rung (it can go down). Without a player it changes memory only. */
@@ -172,9 +175,14 @@ export function startGameSession(
       save();
       return isBest;
     },
-    highScore: () => progress.highScores[topic.id]?.[gameId] ?? 0,
-    recordScore(score) {
-      const isBest = recordHighScore(progress, topic.id, gameId, score);
+    highScore: (slot) => progress.highScores[topic.id]?.[slot ? `${gameId}-${slot}` : gameId] ?? 0,
+    recordScore(score, slot) {
+      const isBest = recordHighScore(
+        progress,
+        topic.id,
+        slot ? `${gameId}-${slot}` : gameId,
+        score,
+      );
       save();
       return isBest;
     },
