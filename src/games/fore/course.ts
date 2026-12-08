@@ -684,7 +684,7 @@ export function fairwayOutlines(h: Hole): XZ[][] {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The nine holes
+// The eighteen holes: the parkland front nine, then the lakeside back nine
 // ---------------------------------------------------------------------------------------------
 
 /** Wobble presets: greens and hazards are told apart by these. */

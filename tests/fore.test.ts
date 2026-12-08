@@ -1652,6 +1652,7 @@ describe('the eighteen layouts', () => {
         n === 1 ? 3 : n === 6 || n === 12 || n === 15 ? 1 : 2,
       );
       expect(wet > 0, `hole ${n}`).toBe([4, 5, 6, 8, 10, 11, 12, 13, 14, 16, 17, 18].includes(n));
+      if (n === 17) expect(wet, 'twin creeks').toBe(2);
     }
   });
 
