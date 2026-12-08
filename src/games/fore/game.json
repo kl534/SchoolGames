@@ -1,7 +1,7 @@
 {
   "id": "fore",
   "title": "Fore!",
-  "description": "Nine holes of real golf: answer fast to hit it straight, and putt it in!",
+  "description": "Eighteen holes of real golf, par 72: play the front nine, the back nine or all eighteen. Answer fast to hit it straight, and putt it in!",
   "thumbnail": "thumbnail.svg",
   "tags": ["sports", "3d"],
   "scoring": "score"

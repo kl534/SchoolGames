@@ -1,4 +1,6 @@
+import { MeshStandardMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
+import { CUT_OUT, cutOut, hazardKeeps } from '../src/games/fore/ground';
 import {
   CROWN_SLOPE,
   centreX,
@@ -7,6 +9,7 @@ import {
   pathOf,
   GREEN_DOME,
   GREEN_RISE,
+  grown,
   HOLES,
   lineFrame,
   linePoint,
@@ -81,7 +84,12 @@ describe('groundY', () => {
         const y = groundY(h, x, z);
         const sand = h.hazards.find((hz) => hz.kind === 'sand' && shapeQ(hz.at, x, z) < 1);
         const pond = h.hazards.find((hz) => hz.kind === 'water' && near(hz.at, x, z, SHORE));
-        if (sand) {
+        const onIsland = h.hazards.some((hz) => hz.island && shapeQ(hz.island, x, z) <= 1);
+        if (onIsland) {
+          // Dry ground at grade (the green's crown on top), sloping into the water at its edge.
+          expect(y).toBeGreaterThanOrEqual(-POND_DEPTH);
+          expect(y).toBeLessThanOrEqual(MOUND_MAX);
+        } else if (sand) {
           expect(y).toBeLessThanOrEqual(0);
           expect(y).toBeGreaterThanOrEqual(-BUNKER_DEPTH);
         } else if (pond) {
@@ -110,7 +118,8 @@ describe('groundY', () => {
     for (const h of HOLES) {
       for (const hz of h.hazards) {
         if (hz.kind !== 'water') continue;
-        const { x, z } = hz.at;
+        // An island pond's middle is dry: its water is the ring round the island.
+        const { x, z } = hz.island ? { x: hz.at.x + hz.at.rx * 0.9, z: hz.at.z } : hz.at;
         expect(groundY(h, x, z)).toBeCloseTo(-POND_DEPTH, 6);
         const edge = shapePoint(hz.at, 0);
         expect(groundY(h, edge.x, edge.z)).toBeCloseTo(-POND_DEPTH, 6);
@@ -222,5 +231,40 @@ describe('the drawn surface', () => {
         expect(y).toBeGreaterThanOrEqual(foot - 1e-12);
       }
     }
+  });
+});
+
+describe('cutOut keeps', () => {
+  const cut: Shape = { x: 0, z: 0, rx: 20, rz: 20, angle: 0, wobble: [0, 0, 0, 0, 0, 0] };
+  const keep: Shape = { ...cut, rx: 8, rz: 8 };
+  const compile = (m: MeshStandardMaterial) => {
+    const shader = {
+      uniforms: {} as Record<string, { value: unknown }>,
+      vertexShader: 'void main() {\n#include <project_vertex>\n}',
+      fragmentShader: 'void main() {\n}',
+    };
+    m.onBeforeCompile(shader as never, null as never);
+    return shader;
+  };
+
+  it('a material with a keep inside a cut gets the keep uniforms and its own cache key', () => {
+    const plain = cutOut(new MeshStandardMaterial(), [cut]);
+    const kept = cutOut(new MeshStandardMaterial(), [cut], [keep]);
+    expect(kept.customProgramCacheKey()).not.toBe(plain.customProgramCacheKey());
+    expect(kept.customProgramCacheKey()).toMatch(/-cut1-keep1$/);
+    const withKeep = compile(kept);
+    expect(withKeep.uniforms.uKeepA).toBeDefined();
+    expect(withKeep.uniforms.uKeepM).toBeDefined();
+    expect(withKeep.uniforms.uKeepB).toBeDefined();
+    expect(withKeep.fragmentShader).toContain('uKeepA');
+    const without = compile(plain);
+    expect(without.uniforms.uKeepA).toBeUndefined();
+    expect(without.fragmentShader).not.toContain('uKeepA');
+  });
+
+  it('hazardKeeps is each island shrunk by the cut-out, and nothing elsewhere', () => {
+    expect(hazardKeeps(HOLES[3])).toEqual([]);
+    const island = HOLES[11].hazards.find((hz) => hz.island)!.island!;
+    expect(hazardKeeps(HOLES[11])).toEqual([grown(island, -CUT_OUT.water)]);
   });
 });

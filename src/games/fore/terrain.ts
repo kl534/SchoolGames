@@ -13,6 +13,7 @@ import {
   GREEN_DOME,
   GREEN_RISE,
   HOLES,
+  inHazard,
   lineFrame,
   pathLength,
   shapeQ,
@@ -95,6 +96,17 @@ export function outsideBy(sh: Shape, x: number, z: number): number {
   return ((q - 1) / q) * Math.hypot(x - sh.x, z - sh.z);
 }
 
+/**
+ * About how many yards (x, z) is inside the shape's edge (0 outside): 0 on the edge, growing
+ * smoothly inwards ((1 - q) / q of the way in along the ray from the middle).
+ */
+export function insideBy(sh: Shape, x: number, z: number): number {
+  const q = shapeQ(sh, x, z);
+  if (q >= 1) return 0;
+  if (q === 0) return Math.min(sh.rx, sh.rz);
+  return ((1 - q) / q) * Math.hypot(x - sh.x, z - sh.z);
+}
+
 /** Width of the slope from the top of a tee box down to the grass, yards. */
 export const TEE_SLOPE = 1.5;
 
@@ -131,7 +143,11 @@ export function groundY(h: Hole, x: number, z: number): number {
       if (q < 1) y = Math.min(y, -BUNKER_DEPTH * (1 - q * q));
     } else {
       const out = outsideBy(hz.at, x, z);
-      if (shapeQ(hz.at, x, z) < 1) y = Math.min(y, -POND_DEPTH);
+      if (hz.island && shapeQ(hz.island, x, z) <= 1) {
+        // Dry ground at grade, sloping down into the water over SHORE yd at the island's edge.
+        const inside = insideBy(hz.island, x, z);
+        if (inside < SHORE) y = Math.min(y, -POND_DEPTH * (1 - inside / SHORE));
+      } else if (inHazard(hz, x, z)) y = Math.min(y, -POND_DEPTH);
       else if (out < SHORE) y = Math.min(y, -POND_DEPTH * (1 - out / SHORE));
     }
   }

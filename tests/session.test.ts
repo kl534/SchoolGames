@@ -107,6 +107,20 @@ describe('high score', () => {
     expect(session.highScore()).toBe(500);
   });
 
+  it('keeps a separate best for a slot and leaves the plain one alone', () => {
+    const store = createProgressStore();
+    store.setCurrentPlayer(store.addPlayer('Slotter', AVATARS[0]).id);
+    const session = startGameSession('score-game', search);
+    if (!session) throw new Error('topic not found');
+    expect(session.recordScore(90, 'back')).toBe(true);
+    expect(session.highScore('back')).toBe(90);
+    expect(session.highScore()).toBe(0);
+    expect(session.recordScore(80, 'back')).toBe(false);
+    const saved = startGameSession('score-game', search);
+    expect(saved?.highScore('back')).toBe(90);
+    expect(saved?.highScore('full')).toBe(0);
+  });
+
   it('is saved for the player and found by the next session', () => {
     const store = createProgressStore();
     store.setCurrentPlayer(store.addPlayer('Saver', AVATARS[1]).id);

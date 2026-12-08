@@ -18,6 +18,7 @@ import {
   shapeOutline,
   type Hazard,
   type Hole,
+  type Shape,
   type XZ,
 } from './course';
 
@@ -78,11 +79,14 @@ export interface ClubhouseSite {
   yaw: number;
 }
 
-/** Holes 1 and 9 have one: beside the first tee, and behind the ninth green. */
+/**
+ * Holes 1 and 10 have one beside the first tee, and holes 9 and 18 behind the green (the clubhouse
+ * is by the first tee and the last green of each nine).
+ */
 export function clubhouseSite(h: Hole): ClubhouseSite | null {
   const i = HOLES.indexOf(h);
-  if (i === 0) return { x: -85, z: -25, yaw: 0 };
-  if (i === HOLES.length - 1) return { x: h.green.x, z: h.green.z + 90, yaw: Math.PI / 2 };
+  if (i >= 0 && i % 9 === 0) return { x: -85, z: -25, yaw: 0 };
+  if (i >= 0 && i % 9 === 8) return { x: h.green.x, z: h.green.z + 90, yaw: Math.PI / 2 };
   return null;
 }
 
@@ -255,10 +259,13 @@ export function cartPath(h: Hole, side: -1 | 1): PathRun[] {
   const half = PATH_WIDTH / 2;
   const waters = h.hazards.filter((hz) => hz.kind === 'water');
   const seed = Math.round(h.length * 7 + h.pin.x * 101) + 77;
-  const SG = lineFrame(h, h.green.x, h.green.z).s;
-  const gMax = Math.max(h.green.rx, h.green.rz);
+  // An island green stands in its pond: the path goes round the whole pond, not the green.
+  const pond = h.hazards.find((hz) => hz.island)?.at;
+  const ground: Shape = pond ?? h.green;
+  const SG = lineFrame(h, ground.x, ground.z).s;
+  const gMax = Math.max(ground.rx, ground.rz);
   const TEE_OFF = h.tee.w / 2 + 4.5;
-  const GREEN_OFF = gMax + PATH_CLEAR + APRON + 3;
+  const GREEN_OFF = pond ? gMax + PATH_CLEAR + half + 1 : gMax + PATH_CLEAR + APRON + 3;
   const S0 = 2;
 
   // 1. The side section.
@@ -290,7 +297,7 @@ export function cartPath(h: Hole, side: -1 | 1): PathRun[] {
   }
   // 2. The tail: a quarter ellipse round behind the green.
   const A = GREEN_OFF;
-  const B = gMax + APRON + PATH_CLEAR + 6;
+  const B = pond ? gMax + PATH_CLEAR + half + 4 : gMax + APRON + PATH_CLEAR + 6;
   const o = frame(SG, 0).c;
   const steps = Math.max(2, Math.ceil(((Math.PI / 2) * ((A + B) / 2)) / PATH_STEP_YD));
   for (let k = 1; k <= steps; k++) {
@@ -388,7 +395,7 @@ export function cartPath(h: Hole, side: -1 | 1): PathRun[] {
   const pts = samples.map((_, i) => at(i, d[i]));
 
   // 6. Runs of bridge and not-bridge, bridges reaching onto dry land.
-  const wet = (p: XZ) => waters.some((w) => inShape(w.at, p.x, p.z));
+  const wet = (p: XZ) => waters.some((w) => inShape(grown(w.at, half + 1), p.x, p.z));
   const span: [number, number][] = [];
   for (let i = 0; i < n; i++) {
     if (!bridge[i]) continue;

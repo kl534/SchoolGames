@@ -33,7 +33,10 @@ const TUFT_HEIGHT: readonly [number, number] = [0.3, 0.6];
 
 /** True when a hazard (a little inflated) is at (x, z). */
 const busy = (h: Hole, x: number, z: number, room: number) =>
-  h.hazards.some((hz) => inShape(grown(hz.at, room), x, z));
+  h.hazards.some(
+    (hz) =>
+      inShape(grown(hz.at, room), x, z) && !(hz.island && inShape(grown(hz.island, -room), x, z)),
+  );
 
 /** `count` tuft spots, `TUFT_MIN_OFF` to `TUFT_MAX_OFF` off the centre line, clear of hazards. */
 export function tuftSpots(h: Hole, count: number, seed = 1): Spot[] {

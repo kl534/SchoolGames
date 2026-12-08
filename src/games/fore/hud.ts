@@ -40,6 +40,8 @@ export type BannerKind = 'miss' | 'info' | 'good';
 
 /** One hole on the scorecard. */
 export interface CardCell {
+  /** The hole number shown (1 to 18). */
+  n: number;
   par: number;
   /** Strokes so far on the current hole, the final score on a finished one, else null. */
   strokes: number | null;
@@ -88,10 +90,24 @@ export interface Hud {
   /** ▲ and ▼: the ring farther and shorter. */
   farther: HTMLButtonElement;
   shorter: HTMLButtonElement;
-  /** `toPar`: strokes against par over the holes finished (the Total cell). */
-  renderCard(cells: readonly CardCell[], toPar: number): void;
-  /** The big scorecard in the middle of the screen, for the end of the round. */
+  /**
+   * `cells` is the nine in play. `toPar`: strokes against par over the holes finished in the whole
+   * round (the Total cell). `out`: the front nine against par, shown as an Out cell before the
+   * holes on the back nine of a Full 18 (null elsewhere).
+   */
+  renderCard(cells: readonly CardCell[], toPar: number, out: number | null): void;
+  /**
+   * The big scorecard in the middle of the screen, for the end of the round: one nine as the strip
+   * (grown), or, after `renderBigCard`, two rows.
+   */
   setCardBig(big: boolean, total?: string): void;
+  /** The end card of a Full 18: holes 1 to 9 and Out, holes 10 to 18 and In, then the total line. */
+  renderBigCard(
+    front: readonly CardCell[],
+    back: readonly CardCell[],
+    outRel: number,
+    inRel: number,
+  ): void;
   showCard(visible: boolean): void;
   renderChips(chips: Chips, putt: boolean): void;
   /** The corner map: the ball and, when `ring` is given, the ring (white, red over water, amber over sand). */
@@ -204,18 +220,53 @@ export function createHud(): Hud {
   // ---------- The scorecard ----------
   const card = el('div', 'fg-card', body);
   card.setAttribute('role', 'img');
+  // The Out cell (the front nine against par) stands before the holes on a Full 18's back nine.
+  const outCell = el('div', 'fg-f fg-tot fg-out', card);
+  el('div', 'fg-fn', outCell).textContent = 'Out';
+  const outScore = el('div', 'fg-s', outCell);
+  outCell.hidden = true;
   const cells = Array.from({ length: 9 }, (_, i) => {
     const cell = el('div', 'fg-f', card);
     el('div', 'fg-fn', cell).textContent = String(i + 1);
     const par = el('div', 'fg-par', cell);
     const score = el('div', 'fg-s', cell);
-    return { cell, par, score };
+    const n = cell.firstElementChild as HTMLElement;
+    return { cell, n, par, score };
   });
   const totalCell = el('div', 'fg-f fg-tot', card);
   el('div', 'fg-fn', totalCell).innerHTML =
     '<span class="fg-tot-long">Total</span><span class="fg-tot-short">Tot</span>';
   const totalScore = el('div', 'fg-s', totalCell);
   const total = el('div', 'fg-total', card);
+  // The two-row end card of a Full 18, built when it is first needed.
+  let card2: HTMLDivElement | null = null;
+  let total2: HTMLDivElement | null = null;
+  let cardShown = true;
+  let cardBig = false;
+  let twoRows = false;
+  const applyCard = () => {
+    const two = cardBig && twoRows;
+    card.classList.toggle('big', cardBig && !two);
+    card.hidden = !cardShown || two;
+    if (card2) card2.hidden = !cardShown || !two;
+  };
+  const toneOf = (rel: number, score: HTMLElement) => {
+    score.textContent = toParLabel(rel);
+    score.dataset.tone = toParTone(rel);
+  };
+  /** One hole's cell: its number, par and score. */
+  const holeCell = (parent: HTMLElement, c: CardCell) => {
+    const cell = el('div', 'fg-f', parent);
+    el('div', 'fg-fn', cell).textContent = String(c.n);
+    el('div', 'fg-par', cell).textContent = `Par ${c.par}`;
+    el('div', 'fg-s', cell).textContent = c.strokes === null ? '' : String(c.strokes);
+  };
+  const sumCell = (parent: HTMLElement, label: string, rel: number, par: number) => {
+    const cell = el('div', 'fg-f fg-tot', parent);
+    el('div', 'fg-fn', cell).textContent = label;
+    el('div', 'fg-par', cell).textContent = String(par);
+    toneOf(rel, el('div', 'fg-s', cell));
+  };
 
   // ---------- The hole map ----------
   const map = el('div', 'fg-map', body);
@@ -250,9 +301,11 @@ export function createHud(): Hud {
     const polygon = (points: { x: number; z: number }[], fill: string) =>
       svg('polygon', { points: points.map((p) => `${p.x},${p.z}`).join(' '), fill }, g);
     for (const outline of fairwayOutlines(h)) polygon(outline, '#78c45a');
+    // Water first, then the dry islands in it, then the green and the sand on top.
+    for (const hz of h.hazards) if (hz.kind === 'water') polygon(shapeOutline(hz.at), '#3f8fe0');
+    for (const hz of h.hazards) if (hz.island) polygon(shapeOutline(hz.island), '#4d8a3a');
     polygon(shapeOutline(h.green), '#a8e88a');
-    for (const hz of h.hazards)
-      polygon(shapeOutline(hz.at), hz.kind === 'sand' ? '#e8cf8f' : '#3f8fe0');
+    for (const hz of h.hazards) if (hz.kind === 'sand') polygon(shapeOutline(hz.at), '#e8cf8f');
   };
 
   const buildMap = (h: Hole) => {
@@ -604,14 +657,20 @@ export function createHud(): Hud {
     farther,
     shorter,
 
-    renderCard(next, toPar) {
+    renderCard(next, toPar, out) {
+      outCell.hidden = out === null;
+      card.classList.toggle('out', out !== null);
+      if (out !== null) toneOf(out, outScore);
       next.forEach((c, i) => {
         const f = cells[i];
+        f.n.textContent = String(c.n);
         f.par.textContent = `Par ${c.par}`;
         f.score.textContent = c.strokes === null ? '' : String(c.strokes);
         f.cell.classList.toggle('cur', c.current);
       });
-      const played = next.filter((c) => c.strokes !== null && !c.current).length;
+      // The whole round: the front nine behind an Out cell counts too.
+      const played =
+        next.filter((c) => c.strokes !== null && !c.current).length + (out === null ? 0 : 9);
       totalScore.textContent = toParLabel(toPar);
       totalScore.dataset.tone = toParTone(toPar);
       const standing =
@@ -620,12 +679,35 @@ export function createHud(): Hud {
       place();
     },
     setCardBig(big, text = '') {
-      card.classList.toggle('big', big);
+      cardBig = big;
+      if (!big) twoRows = false;
       total.textContent = text;
+      if (total2) total2.textContent = text;
+      applyCard();
       place();
     },
+    renderBigCard(front, back, outRel, inRel) {
+      card2?.remove();
+      card2 = el('div', 'fg-card fg-big2', body);
+      card2.setAttribute('role', 'img');
+      const par = (cs: readonly CardCell[]) => cs.reduce((n, c) => n + c.par, 0);
+      front.forEach((c) => holeCell(card2!, c));
+      sumCell(card2, 'Out', outRel, par(front));
+      back.forEach((c) => holeCell(card2!, c));
+      sumCell(card2, 'In', inRel, par(back));
+      total2 = el('div', 'fg-total', card2);
+      total2.textContent = total.textContent;
+      const rel = outRel + inRel;
+      card2.setAttribute(
+        'aria-label',
+        `Scorecard, 18 holes played, ${rel === 0 ? 'level par' : `${Math.abs(rel)} ${rel < 0 ? 'under' : 'over'} par`}`,
+      );
+      twoRows = true;
+      applyCard();
+    },
     showCard(visible) {
-      card.hidden = !visible;
+      cardShown = visible;
+      applyCard();
     },
 
     renderChips(next, putt) {
@@ -800,7 +882,18 @@ export function createHud(): Hud {
     dispose() {
       unpressDone();
       mapSized?.disconnect();
-      for (const node of [card, map, big, controls, q, answers, banner, pill]) node.remove();
+      for (const node of [
+        card,
+        ...(card2 ? [card2] : []),
+        map,
+        big,
+        controls,
+        q,
+        answers,
+        banner,
+        pill,
+      ])
+        node.remove();
     },
   };
   return hudApi;
