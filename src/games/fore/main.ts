@@ -1983,6 +1983,23 @@ function run(session: GameSession): void {
     splash.dispose();
     splash = createSplash(gfx);
     scene.add(splash.object);
+    // Compile its shaders now, so the next splash does not stall a frame.
+    splash.object.visible = true;
+    const fresh = splash;
+    ctx.renderer
+      .compileAsync(fresh.object, camera, scene)
+      .catch(() => {})
+      .finally(() => {
+        if (splashAt < 0 || result?.kind !== 'water') fresh.object.visible = false;
+      });
+    // A splash playing right now carries on on the new one.
+    if (splashAt >= 0 && result?.kind === 'water') {
+      splash.start(
+        result.splash,
+        -POND_DEPTH,
+        splashScale(outcome?.land ?? result.splash, result.splash, outcome?.quality === 'duff'),
+      );
+    }
   };
 
   // ---------- Loop ----------
