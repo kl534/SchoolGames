@@ -109,6 +109,15 @@
   display: none;
 }
 
+/* The back nine of a Full 18 has an Out cell (the front nine against par) before its holes. */
+.fg-card.out {
+  grid-template-columns: repeat(11, 1fr);
+}
+
+.fg-card.big .fg-out {
+  display: none;
+}
+
 @media (max-width: 419px) {
   .fg-tot-long {
     display: none;
@@ -901,5 +910,129 @@
   .fg-pill.on,
   .fg-pill.on.hold {
     animation: none;
+  }
+}
+
+/* ---------- The end card of a Full 18: two rows, 1 to 9 and Out, 10 to 18 and In ---------- */
+.fg-card.fg-big2 {
+  top: 50%;
+  right: auto;
+  left: 50%;
+  z-index: 12;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 3px;
+  width: min(94vw, 560px);
+  padding: 8px;
+  transform: translate(-50%, -50%);
+}
+
+.fg-card.fg-big2 .fg-total {
+  display: block;
+}
+
+/* ---------- The course card, before a round ---------- */
+.fg-picker {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 14;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(92vw, 420px);
+  max-height: calc(100vh - 24px);
+  padding: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 16px;
+  background: rgba(12, 28, 24, 0.9);
+  color: #fff;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+.fg-picker-title {
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.fg-picker-ask {
+  margin-bottom: 4px;
+  color: #b8e6a8;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.fg-course {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  width: 100%;
+  min-height: 64px;
+  padding: 6px 16px;
+  border: 3px solid transparent;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.fg-course.last {
+  border-color: #ffd166;
+}
+
+.fg-course-label {
+  font-size: 22px;
+  font-weight: 900;
+}
+
+.fg-course-par {
+  color: #ffd166;
+  font-size: 22px;
+  font-weight: 900;
+}
+
+.fg-course-small {
+  grid-column: 1 / -1;
+  color: #9db3a8;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+@media (max-height: 520px) {
+  .fg-picker {
+    gap: 6px;
+    padding: 10px 16px;
+  }
+
+  .fg-picker-title {
+    font-size: 26px;
+  }
+
+  .fg-picker-ask {
+    margin-bottom: 0;
+    font-size: 15px;
+  }
+
+  .fg-course {
+    min-height: 52px;
+    padding: 2px 16px;
+  }
+}
+
+@media (max-height: 429px) {
+  .fg-course-small {
+    display: none;
   }
 }

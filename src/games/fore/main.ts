@@ -48,6 +48,8 @@ import { BALL_R, createBall, flightPoint, flightSeconds } from './ball';
 import { CHEER_AFTER_CUP, CUP_SOUND_DELAY, strikeSound } from './sounds';
 import { createTravel, type Travel } from './travel';
 import { HOLES, holeYards, surfaceAt, type Hole } from './course';
+import { COURSES, holesOf, slotOf, type Course, type CourseId } from './courses';
+import { showCoursePicker } from './picker';
 import {
   devBigMap,
   devCam,
@@ -95,6 +97,7 @@ import {
   afterShot,
   callKindFor,
   holeCall,
+  BACK_NINE_SPEECH,
   holeIntro,
   holeOver,
   holeScore,
@@ -540,13 +543,13 @@ function run(session: GameSession): void {
     return textures;
   };
   /**
-   * After a step down in quality the holes are built again at the new tier as they are reached.
-   * The next one is built (and its shaders compiled, out of the scene) while the hole call shows,
+   * The next hole of the round is built (and compiled out of the scene) on every hole call; after
+   * a step down in quality the holes are built again at the new tier as they are reached. It is built (and its shaders compiled, out of the scene) while the hole call shows,
    * so the next tee does not stall on it.
    */
   const prebuildNext = () => {
     const next = holeIndex + 1;
-    if (next >= HOLES.length || (holesLook === look && holeScenes.has(next))) return;
+    if (next > course.last || (holesLook === look && holeScenes.has(next))) return;
     after(0.3, () => {
       if (disposed || holeIndex + 1 !== next || phase !== 'holecall') return;
       const built = sceneForHole(next);
@@ -579,7 +582,11 @@ function run(session: GameSession): void {
   // ---------- State ----------
   let phase: Phase = 'preview';
   let feed: FactFeed = createFactFeed(() => session.chooseFacts());
-  let bestAtStart = session.highScore();
+  /** The course being played (the Front 9 until one is picked) and the last one picked. */
+  let course: Course = COURSES[0];
+  let lastPick: CourseId | null = null;
+  let disposePicker: (() => void) | null = null;
+  let bestAtStart = session.highScore(slotOf(course));
   let holeIndex = 0;
   let hole: Hole = HOLES[0];
   /** The ground's height under a point of this hole (below grade in a bunker). */
@@ -826,19 +833,35 @@ function run(session: GameSession): void {
   };
 
   // ---------- Showing the game ----------
-  const pars = HOLES.map((h) => h.par);
-  const renderCard = () => {
-    const cells: CardCell[] = HOLES.map((h, i) => ({
-      par: h.par,
+  /** The pars of the holes of the round, in order. */
+  const roundPars = () => holesOf(course).map((i) => HOLES[i].par);
+  /** One hole's cell: `scores` holds only the holes played this round. */
+  const cellFor = (i: number): CardCell => {
+    const at = i - course.first;
+    return {
+      n: i + 1,
+      par: HOLES[i].par,
       strokes:
-        i < scores.length
-          ? scores[i]
-          : i === holeIndex && hstate.strokes + hstate.penalties > 0
-            ? hstate.strokes + hstate.penalties
-            : null,
-      current: i === holeIndex && scores.length <= i,
-    }));
-    hud.renderCard(cells, totalVsPar(scores, pars));
+        at < 0
+          ? null
+          : at < scores.length
+            ? scores[at]
+            : i === holeIndex && hstate.strokes + hstate.penalties > 0
+              ? hstate.strokes + hstate.penalties
+              : null,
+      current: i === holeIndex && scores.length <= at,
+    };
+  };
+  const nineCells = (first: number): CardCell[] =>
+    Array.from({ length: 9 }, (_, k) => cellFor(first + k));
+  const renderCard = () => {
+    // The strip shows the nine in play; a Full 18's back nine has an Out cell for the front.
+    const first = holeIndex >= 9 ? 9 : 0;
+    const out =
+      course.id === 'full' && first === 9
+        ? totalVsPar(scores.slice(0, 9), roundPars().slice(0, 9))
+        : null;
+    hud.renderCard(nineCells(first), totalVsPar(scores, roundPars()), out);
   };
 
   const setGolf = (move: GolfMove) => {
@@ -911,15 +934,24 @@ function run(session: GameSession): void {
     // Frames are judged afresh on each hole (after a step down, on the holes built at the new tier).
     samples.length = 0;
     sampling = forcedGfx === null;
-    const previous = holeScene;
+    let previous = holeScene;
     holeScene = sceneForHole(index);
     if (previous && previous !== holeScene && ![...holeScenes.values()].includes(previous)) {
       previous.dispose();
     }
     // Only the hole in play stays in the scene: a hidden object still has its matrices worked
-    // out every frame, and the other eight holes are some 540 of them. They stay built (and
-    // compiled and uploaded by `warmUp`), so putting one back costs nothing.
-    holeScenes.forEach((h) => h !== holeScene && h.object.removeFromParent());
+    // out every frame. Of the built holes only this one, the next and the two first holes (1 and
+    // 10, built by `warmUp` for a new round) are kept; the rest are disposed.
+    const keep = new Set([index, index + 1, 0, 9]);
+    for (const [i, built] of holeScenes) {
+      if (keep.has(i)) {
+        if (built !== holeScene) built.object.removeFromParent();
+      } else {
+        if (built === previous) previous = null;
+        built.dispose();
+        holeScenes.delete(i);
+      }
+    }
     previous?.object.removeFromParent();
     holeScene.object.visible = true;
     scene.add(holeScene.object);
@@ -962,7 +994,8 @@ function run(session: GameSession): void {
       'aim',
     );
     const lines = [holeIntro(index)];
-    if (index === HOLES.length - 1) lines.push(LAST_HOLE_SPEECH);
+    if (course.id === 'full' && index === 9) lines.push(BACK_NINE_SPEECH);
+    if (index === course.last) lines.push(LAST_HOLE_SPEECH);
     sayLines(lines, thisTurn, () => undefined);
     after(INTRO_FOR, () => {
       if (turn === thisTurn && phase === 'intro' && devIntroAt() === null && !devOverview()) {
@@ -1162,7 +1195,7 @@ function run(session: GameSession): void {
     afterHole = afterShot(hstate, hole, result);
     // The blades round where the ball will rest, while it flies (and the next tee's after a holed ball).
     prepareBlades(holeIndex, afterHole.at);
-    if (afterHole.holed && holeIndex < HOLES.length - 1) {
+    if (afterHole.holed && holeIndex < course.last) {
       prepareBlades(holeIndex + 1, startHole(HOLES[holeIndex + 1]).at);
     }
     if (result.kind === 'rest' && result.tree !== undefined) {
@@ -1516,7 +1549,7 @@ function run(session: GameSession): void {
     speechToken++;
     stopSpeaking();
     hud.hideBanner();
-    if (holeIndex >= HOLES.length - 1) {
+    if (holeIndex >= course.last) {
       finishGame();
       return;
     }
@@ -1530,7 +1563,7 @@ function run(session: GameSession): void {
 
   // ---------- The end ----------
   const roundTotals = () => {
-    const rel = totalVsPar(scores, pars);
+    const rel = totalVsPar(scores, roundPars());
     const strokes = scores.reduce((s, n) => s + n, 0);
     return { rel, strokes };
   };
@@ -1555,6 +1588,11 @@ function run(session: GameSession): void {
     if (devWinDance()) return;
     after(DANCE_SECONDS, () => {
       if (turn !== thisTurn || phase !== 'over') return;
+      if (course.id === 'full') {
+        const pair = (a: number, b: number) =>
+          totalVsPar(scores.slice(a, b), roundPars().slice(a, b));
+        hud.renderBigCard(nineCells(0), nineCells(9), pair(0, 9), pair(9, 18));
+      }
       hud.setCardBig(true, `${strokes} strokes · ${relText(rel)}`);
       after(FINAL_FOR, () => {
         if (turn === thisTurn && phase === 'over') finishRun();
@@ -1574,8 +1612,8 @@ function run(session: GameSession): void {
     const stored = storedFor(rel);
     const stars = starsFor(feed.correct, feed.answered);
     session.recordStars(stars);
-    session.recordScore(stored);
-    const best = Math.max(session.highScore(), stored);
+    session.recordScore(stored, slotOf(course));
+    const best = Math.max(session.highScore(slotOf(course)), stored);
     showResults({
       topicId: session.topic.id,
       steps: session.takeStepReport(),
@@ -1589,7 +1627,7 @@ function run(session: GameSession): void {
       scoreText: relText(rel),
       outcome: roundOutcome(strokes, rel),
       highScore: best,
-      highScoreText: `Best: ${relText(relFromStored(best))}`,
+      highScoreText: `Best ${course.label}: ${relText(relFromStored(best))}`,
       newHighScore: stored > bestAtStart,
       playAgainLabel: 'Play again ⛳',
       onPlayAgain: () => startGame(false),
@@ -1603,7 +1641,6 @@ function run(session: GameSession): void {
     tapFlow.disarm();
     stopSpeaking();
     feed = createFactFeed(() => session.chooseFacts());
-    bestAtStart = session.highScore();
     fact = undefined;
     options = [];
     outcome = null;
@@ -1613,39 +1650,78 @@ function run(session: GameSession): void {
     forcedQuality = devQuality();
     holding = false;
     hud.hideBigMap();
-    const start = withPreview || devPending ? devStart() : { hole: 0, scores: [] };
-    scores = start.scores;
     hud.setCardBig(false);
-    hud.showCard(true);
     hud.hideBanner();
     hud.hidePill();
     hud.showQuestion(false);
     hud.showControls(false);
-    if (devHolesOk()) {
-      // Every hole played at once, a little over and under par, for a look at the results.
-      const wobble = [1, 0, -1, 2, 0, 1, 0, -1, 1];
-      scores = HOLES.map((h, i) => h.par + wobble[i]);
-      holeIndex = HOLES.length - 1;
+    hud.showMap(false);
+    disposePicker?.();
+    disposePicker = null;
+    const dev = withPreview || devPending ? devStart() : null;
+    /** The round starts: `start` is where, with the scores of the holes before it. */
+    const begin = (picked: Course, start: { hole: number; scores: number[] }) => {
+      disposePicker = null;
+      course = picked;
+      lastPick = picked.id;
+      bestAtStart = session.highScore(slotOf(course));
+      scores = start.scores;
+      hud.showCard(true);
+      hud.showMap(false);
+      if (devHolesOk()) {
+        // Every hole of the course played at once, a little over and under par, for the results.
+        const wobble = [1, 0, -1, 2, 0, 1, 0, -1, 1];
+        scores = holesOf(course).map((i, k) => HOLES[i].par + wobble[k % 9]);
+        holeIndex = course.last;
+        hole = HOLES[holeIndex];
+        phase = 'over';
+        finishRun();
+        return;
+      }
+      if (!withPreview) {
+        devPending = false;
+        startHoleAt(course.first);
+        return;
+      }
+      phase = 'preview';
+      holeIndex = start.hole;
       hole = HOLES[holeIndex];
-      phase = 'over';
-      finishRun();
+      plan = makePlan();
+      showHoleBehind(holeIndex);
+      goTo('intro', 0);
+      showPreview({
+        topic: session.topic,
+        facts: feed.peek(10),
+        onDone: () => whenAssets(() => startHoleAt(start.hole)),
+      });
+    };
+    if (dev?.course) {
+      begin(dev.course, dev);
       return;
     }
-    if (!withPreview) {
-      devPending = false;
-      startHoleAt(0);
-      return;
-    }
+    // The course card, over the first hole's view: the scorecard, map and controls stay hidden.
+    hud.showCard(false);
     phase = 'preview';
-    holeIndex = start.hole;
-    hole = HOLES[holeIndex];
+    holeIndex = 0;
+    hole = HOLES[0];
+    hstate = startHole(hole);
     plan = makePlan();
+    showHoleBehind(0);
     goTo('intro', 0);
-    showPreview({
-      topic: session.topic,
-      facts: feed.peek(10),
-      onDone: () => whenAssets(() => startHoleAt(start.hole)),
+    disposePicker = showCoursePicker(lastPick, (picked) => {
+      disposePicker?.();
+      begin(picked, { hole: picked.first, scores: [] });
     });
+  };
+
+  /** Shows a hole's ground behind the course card and the preview (nothing is in play yet). */
+  const showHoleBehind = (index: number) => {
+    const previous = holeScene;
+    holeScene = sceneForHole(index);
+    if (previous && previous !== holeScene) previous.object.removeFromParent();
+    holeScene.object.visible = true;
+    scene.add(holeScene.object);
+    putBall({ x: hstate.at.x, y: BALL_R, z: hstate.at.z }, hstate.lie);
   };
 
   // ---------- Input ----------
@@ -1922,7 +1998,7 @@ function run(session: GameSession): void {
   });
 
   /**
-   * The slow work, done once behind the loading screen so play never stalls: build all nine holes,
+   * The slow work, done once behind the loading screen so play never stalls: build the first holes (1 and 10),
    * then compile every shader and upload every texture (hidden things too, like the aim ring, the
    * splash and the other holes) and draw one frame, which also makes the shadow map.
    */
@@ -1939,13 +2015,15 @@ function run(session: GameSession): void {
         impostors = null;
       }
     }
-    const steps = HOLES.length + 2;
+    // Only the two possible first holes (and a dev address) are built now; the rest as they come.
+    const warm = [...new Set([0, 9, devStart().hole])];
+    const steps = warm.length + 2;
     const at = (step: number) => loading.progress(0.5 + (0.5 * step) / steps);
     at(0.5);
     await nextFrame();
-    for (let i = 0; i < HOLES.length; i++) {
+    for (const [k, i] of warm.entries()) {
       sceneForHole(i);
-      at(i + 1);
+      at(k + 1);
       await nextFrame();
     }
     placeGolfer();
@@ -1972,7 +2050,7 @@ function run(session: GameSession): void {
     } catch {
       // A browser without parallel compiling still compiles in the render below.
     }
-    at(HOLES.length + 1);
+    at(warm.length + 1);
     await nextFrame();
     textures.forEach((t) => ctx.renderer.initTexture(t));
     // Through the effects chain when there is one, so its passes compile too.

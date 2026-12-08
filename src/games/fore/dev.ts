@@ -1,8 +1,10 @@
 /**
  * Dev-only hooks for checking every state by eye. They compile away in production builds.
  *
- * - `?hole=N` starts at hole N (1 to 9), with the card filled in as if the earlier holes were par
- *   (`?card=<n>` moves the total, see below).
+ * - `?course=front|back|full` plays that course, skipping the course card; `?picker=1` holds the
+ *   card open whatever else is asked (any other hook below skips it and plays the Front 9).
+ * - `?hole=N` starts at hole N (1 to 18; the Back 9 from 10 on, or the course given), with the
+ *   card filled in as if the earlier holes of the round were par (`?card=<n>` moves the total).
  * - `?lie=green|sand|rough|tee|water` starts that hole with the ball in that lie near the pin
  *   (12 yd on the green, 20 yd otherwise). `sand` uses the hole's first bunker when it has one;
  *   `water` stands 100 yd short of the first pond with the ring on its centre (the ring turns red).
@@ -60,6 +62,7 @@ import {
   type XZ,
 } from './shot';
 import { fairwayEdges, HOLES, inShape, lineFrame, linePoint, surfaceAt, type Hole } from './course';
+import { COURSES, courseById, type Course } from './courses';
 import { startHole, type HoleState } from './rules';
 import type { WebGLRenderer } from 'three';
 import type { ImpostorAtlas } from './impostor';
@@ -68,18 +71,66 @@ import type { Gfx } from './quality';
 const params = () => new URLSearchParams(location.search);
 
 export interface DevStart {
-  /** 0-based index of the hole to start on. */
+  /** The course to play, or null to show the picker. */
+  course: Course | null;
+  /** 0-based index (in HOLES) of the hole to start on. */
   hole: number;
-  /** The scores of the holes before it (par). */
+  /** The scores of the holes of the round before it (par). */
   scores: number[];
 }
 
+/** The hooks that start somewhere in particular: they skip the course card (`?picker=1` keeps it). */
+const SKIP_PICKER = [
+  'course',
+  'hole',
+  'lie',
+  'strokes',
+  'target',
+  'quality',
+  'sweep',
+  'tap',
+  'side',
+  'strike',
+  'top',
+  'card',
+  'bigmap',
+  'place',
+  'intro',
+  'introAt',
+  'overview',
+  'holes',
+  'win',
+  'swing',
+  'club',
+  'carry',
+  'cam',
+];
+
+/** Whether the course card is held open (`?picker=1`). */
+export function devPicker(): boolean {
+  return import.meta.env.DEV && params().get('picker') === '1';
+}
+
+/**
+ * Where the round starts. `?course=front|back|full` picks the course; `?hole=N` (1 to 18) starts
+ * on that hole, on the Front 9 for 1 to 9 and the Back 9 for 10 to 18 unless a course is given.
+ * Any such hook skips the course card (a plain page shows it, and `?picker=1` always does).
+ */
 export function devStart(): DevStart {
-  if (!import.meta.env.DEV) return { hole: 0, scores: [] };
-  const n = Number(params().get('hole'));
-  const hole = Number.isInteger(n) && n >= 1 && n <= HOLES.length ? n - 1 : 0;
-  const pars = HOLES.slice(0, hole).map((h) => h.par);
-  return { hole, scores: devCard(pars, Number(params().get('card') || 0)) };
+  if (!import.meta.env.DEV) return { course: null, hole: 0, scores: [] };
+  const q = params();
+  const id = q.get('course');
+  const n = Number(q.get('hole'));
+  const wanted = Number.isInteger(n) && n >= 1 && n <= HOLES.length ? n - 1 : null;
+  let course: Course | null = COURSES.find((c) => c.id === id) ?? null;
+  if (!course && wanted !== null) course = wanted >= 9 ? courseById('back') : courseById('front');
+  if (!course && SKIP_PICKER.some((key) => q.has(key))) course = courseById('front');
+  if (devPicker()) course = null;
+  if (!course) return { course: null, hole: 0, scores: [] };
+  const hole =
+    wanted !== null && wanted >= course.first && wanted <= course.last ? wanted : course.first;
+  const pars = HOLES.slice(course.first, hole).map((h) => h.par);
+  return { course, hole, scores: devCard(pars, Number(q.get('card') || 0)) };
 }
 
 /**
@@ -265,7 +316,7 @@ export function devSkipIntro(): boolean {
   );
 }
 
-/** Whether to play every hole at once and go straight to the results. */
+/** Whether to play every hole of the course at once and go straight to the results. */
 export function devHolesOk(): boolean {
   return import.meta.env.DEV && params().get('holes') === 'ok';
 }
