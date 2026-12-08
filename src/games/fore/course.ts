@@ -1022,9 +1022,9 @@ export const HOLES: readonly Hole[] = [
     ],
     fairway: WIDE(45, 500),
     green: { rx: 13, rz: 18, angleDeg: 6, wobble: OVAL },
-    pin: { x: -34, z: 519 },
+    pin: { x: -35, z: 519 },
     hazards: [
-      ['water', { s: 345, off: -42 }, 14, 120, 7, BLOB],
+      ['water', { s: 345, off: -40 }, 12, 120, 7, BLOB],
       ['sand', { s: 240, off: 26 }, 10, 5, 0, BLOB2],
       ['sand', { x: -18, z: 508 }, 4, 9, 0, BLOB],
       ['sand', { x: -36, z: 540 }, 7, 3, 0, BLOB2],
@@ -1058,7 +1058,7 @@ export const HOLES: readonly Hole[] = [
     green: { rx: 12, rz: 15, angleDeg: 25, wobble: PEAR },
     pin: { x: -50, z: 304 },
     hazards: [
-      ['water', { x: -18, z: 322 }, 14, 9, 20, BLOB2],
+      ['water', { x: -14, z: 322 }, 10, 7, 20, BLOB2],
       ['sand', { s: 210, off: 24 }, 9, 5, 0, BLOB],
       ['sand', { x: -66, z: 292 }, 4, 8, 0, BLOB2],
     ],
@@ -1164,7 +1164,7 @@ export const HOLES: readonly Hole[] = [
     green: { rx: 13, rz: 17, angleDeg: -15, wobble: KIDNEY },
     pin: { x: 44, z: 406 },
     hazards: [
-      ['water', { x: 32, z: 262 }, 15, 38, -20, BLOB],
+      ['water', { x: 30, z: 266 }, 15, 38, -20, BLOB],
       ['sand', { s: 255, off: -26 }, 10, 6, 0, BLOB2],
       ['sand', { x: 30, z: 390 }, 4, 8, 0, BLOB],
       ['sand', { x: 60, z: 418 }, 6, 4, 0, BLOB2],

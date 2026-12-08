@@ -33,7 +33,10 @@ export function bladeSpots(
 ): Spot[] {
   const rand = seededRandom(seed);
   // The grown shapes are made once, not once per try.
-  const hazards = h.hazards.map((hz) => grown(hz.at, 2));
+  const hazards = h.hazards.map((hz) => ({
+    at: grown(hz.at, 2),
+    island: hz.island ? grown(hz.island, -2) : null,
+  }));
   const apron = grown(h.green, 6);
   const spots: Spot[] = [];
   for (let tries = 0; spots.length < count && tries < count * 4; tries++) {
@@ -47,7 +50,8 @@ export function bladeSpots(
     // The cheap tests first.
     if (Math.abs(x) < 5 && z > -6 && z < 6) continue;
     if (inShape(apron, x, z)) continue;
-    if (hazards.some((s) => inShape(s, x, z))) continue;
+    if (hazards.some((s) => inShape(s.at, x, z) && !(s.island && inShape(s.island, x, z))))
+      continue;
     if (surfaceAt(h, x, z) !== 'rough') continue;
     if (nearCartPath(h, x, z, 0.5)) continue;
     spots.push({ x, z, yaw, height, mix });

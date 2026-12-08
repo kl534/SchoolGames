@@ -33,6 +33,7 @@ import {
   FIRST_CUT,
   FRINGE,
   linePoint,
+  grown,
   lineFrame,
   pathOf,
   shapePoint,
@@ -41,10 +42,12 @@ import {
 } from './course';
 import {
   dish,
+  CUT_OUT,
   cutOut,
   disposeGroundTextures,
   FALLBACK_LOOK,
   hazardCuts,
+  hazardKeeps,
   litTree,
   cutRibbons,
   fairwayRibbon,
@@ -154,7 +157,8 @@ const MUD_WIDTH = 0.8;
  * A fan over a shape for a `flat()` mesh sitting at the shape's centre: local x is world x and
  * local y is minus world z. UVs are yards over 6 (the water picture's tile).
  */
-function shapeFan(e: Shape, segments: number, grow = 0): BufferGeometry {
+function shapeFan(e: Shape, segments: number, grow = 0, island?: Shape): BufferGeometry {
+  if (island) return shapeRingFan(e, island, segments);
   const positions = [0, 0, 0];
   const uvs = [0, 0];
   for (let i = 0; i < segments; i++) {
@@ -165,6 +169,33 @@ function shapeFan(e: Shape, segments: number, grow = 0): BufferGeometry {
   const index: number[] = [];
   // Turning the other way round than the shape, since local y is minus z.
   for (let i = 0; i < segments; i++) index.push(0, 1 + ((i + 1) % segments), 1 + i);
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** The water round an island: a ring from the island's edge out to the pond's, as `shapeFan`. */
+function shapeRingFan(e: Shape, island: Shape, segments: number): BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const index: number[] = [];
+  for (let i = 0; i < segments; i++) {
+    const a = (i / segments) * Math.PI * 2;
+    for (const sh of [e, island]) {
+      const p = shapePoint(sh, a);
+      positions.push(p.x - e.x, -(p.z - e.z), 0);
+      uvs.push((p.x - e.x) / 6, -(p.z - e.z) / 6);
+    }
+  }
+  for (let i = 0; i < segments; i++) {
+    const j = (i + 1) % segments;
+    const [o0, i0, o1, i1] = [i * 2, i * 2 + 1, j * 2, j * 2 + 1];
+    // Turning the other way round than the shape, since local y is minus z.
+    index.push(o0, o1, i0, i0, o1, i1);
+  }
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(positions, 3));
   g.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
@@ -196,9 +227,10 @@ function shapeBand(e: Shape, inner: number, outer: number, segments = 48): Buffe
 function pondWater(
   e: Shape,
   look: Look,
+  island?: Shape,
 ): { mesh: Mesh; update: (t: number) => void; materials: Material[] } {
   const mirror = look.settings.water === 'mirror' && look.assets.water;
-  const geometry = shapeFan(e, 56);
+  const geometry = shapeFan(e, 56, 0, island);
   if (mirror) {
     const water = new Water(geometry, {
       textureWidth: 512,
@@ -469,8 +501,9 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
   };
   /** A turf layer: the kind's grass lifted `level` over the one below. */
   const cuts = hazardCuts(h);
+  const keeps = hazardKeeps(h);
   const turf = (kind: TurfKind, level: number, open = true, mow = false) =>
-    lift(turfMaterial(look, kind, open ? cuts : [], mow), level);
+    lift(turfMaterial(look, kind, open ? cuts : [], mow, open ? keeps : []), level);
 
   // The rough: one grid under everything, out to the foot of the hills, rolling into mounds.
   own(new Mesh(roughGeometry(h, turfTile(look, 'rough')), turfMaterial(look, 'rough')), true);
@@ -563,7 +596,7 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
       own(new Mesh(profileRing(e, wet, 2.5), mud), true);
       const dry = slope.filter(([o]) => o >= MUD_WIDTH);
       own(new Mesh(profileRing(e, dry, 2.5), turf('rough', 1, false)), true);
-      const water = pondWater(e, look);
+      const water = pondWater(e, look, hz.island);
       geometries.push(water.mesh.geometry);
       materials.push(...water.materials);
       water.mesh.receiveShadow = false;
@@ -582,6 +615,28 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
         const ring = own(flat(shapeBand(e, 0.86, 0.9), material, -POND_DEPTH + 0.01));
         ring.position.set(e.x, -POND_DEPTH + 0.01, e.z);
         ripples.push({ mesh: ring, material, at: e, phase: k * 0.5 });
+      }
+      if (hz.island) {
+        // The island's own bank, the pond's mirrored inwards: it slopes down into the water.
+        const inward = BANK_OFFSETS.map((o) => [-o, bankY(o)] as const).reverse();
+        const wetIn = [
+          ...inward.filter(([o]) => -o <= MUD_WIDTH),
+          [0.1, -POND_DEPTH - 0.02] as const,
+        ];
+        own(new Mesh(profileRing(hz.island, wetIn, 2.5), mud), true);
+        const dryIn = inward.filter(([o]) => -o >= MUD_WIDTH);
+        own(new Mesh(profileRing(hz.island, dryIn, 2.5), turf('rough', 1, false)), true);
+        // The island's dry ground, cut by the bunkers only (the rough grid is open over the pond).
+        const sand = h.hazards
+          .filter((x) => x.kind === 'sand')
+          .map((x) => grown(x.at, CUT_OUT.sand));
+        own(
+          new Mesh(
+            shapeDisc(h, grown(hz.island, -SHORE), 0, 0, 56, turfTile(look, 'rough')),
+            turfMaterial(look, 'rough', sand),
+          ),
+          true,
+        );
       }
       const clumps = 6 + Math.floor(rand() * 5);
       for (let c = 0; c < clumps; c++) {
@@ -755,7 +810,7 @@ export function buildHole(h: Hole, look: Look = FALLBACK_LOOK): HoleScene {
     const at = lineFrame(h, route.x, route.z);
     const c = linePoint(h, s, (left + right) / 2);
     const stripe = own(
-      flat(new PlaneGeometry(left - right, 0.7), cutOut(paint(color, 2.5, 0.6), cuts), 0.07),
+      flat(new PlaneGeometry(left - right, 0.7), cutOut(paint(color, 2.5, 0.6), cuts, keeps), 0.07),
       true,
     );
     stripe.rotation.order = 'YXZ';

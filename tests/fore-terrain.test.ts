@@ -110,7 +110,8 @@ describe('groundY', () => {
     for (const h of HOLES) {
       for (const hz of h.hazards) {
         if (hz.kind !== 'water') continue;
-        const { x, z } = hz.at;
+        // An island pond's middle is dry: its water is the ring round the island.
+        const { x, z } = hz.island ? { x: hz.at.x + hz.at.rx * 0.9, z: hz.at.z } : hz.at;
         expect(groundY(h, x, z)).toBeCloseTo(-POND_DEPTH, 6);
         const edge = shapePoint(hz.at, 0);
         expect(groundY(h, edge.x, edge.z)).toBeCloseTo(-POND_DEPTH, 6);

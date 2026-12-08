@@ -6,6 +6,7 @@ import {
   grown,
   HOLES,
   inFairway,
+  inHazard,
   inShape,
   lineFrame,
   linePoint,
@@ -98,7 +99,7 @@ describe('the cart path', () => {
   };
   const greenS = (h: Hole) => lineFrame(h, h.green.x, h.green.z).s;
   const wet = (h: Hole, p: { x: number; z: number }) =>
-    h.hazards.some((hz) => hz.kind === 'water' && inShape(hz.at, p.x, p.z));
+    h.hazards.some((hz) => hz.kind === 'water' && inHazard(hz, p.x, p.z));
 
   it('is deterministic and cached per hole', () => {
     for (const h of HOLES) {
@@ -190,19 +191,23 @@ describe('the cart path', () => {
     }
   });
 
-  it('has one footbridge over the creek on hole 4 and none anywhere else', () => {
+  it('has one footbridge over the creek on hole 4, two over the creeks on hole 17 and none anywhere else', () => {
+    const creeks: Record<number, number> = { 3: 1, 16: 2 };
     HOLES.forEach((h, i) => {
       for (const side of sides) {
         const bridges = cartPath(h, side).filter((r) => r.bridge);
-        if (i !== 3 || side !== groveSideOf(h)) {
-          if (i !== 3) expect(bridges).toHaveLength(0);
+        if (!creeks[i]) {
+          expect(bridges, `hole ${i + 1}`).toHaveLength(0);
           continue;
         }
-        expect(bridges).toHaveLength(1);
-        const pts = bridges[0].points;
-        expect(pts.some((p) => wet(h, p))).toBe(true);
-        expect(wet(h, pts[0])).toBe(false);
-        expect(wet(h, pts[pts.length - 1])).toBe(false);
+        if (side !== groveSideOf(h)) continue;
+        expect(bridges, `hole ${i + 1}`).toHaveLength(creeks[i]);
+        for (const bridge of bridges) {
+          const pts = bridge.points;
+          expect(pts.some((p) => wet(h, p))).toBe(true);
+          expect(wet(h, pts[0])).toBe(false);
+          expect(wet(h, pts[pts.length - 1])).toBe(false);
+        }
       }
     });
   });
@@ -253,7 +258,15 @@ describe('clubhouse clearance', () => {
     }
     expect(clubhouseSite(HOLES[0])).toMatchObject({ x: -85, z: -25 });
     expect(clubhouseSite(HOLES[8])).toMatchObject({ x: 0, z: HOLES[8].length + 90 });
-    expect(HOLES.filter((h) => clubhouseSite(h)).length).toBe(2);
+    // The back nine's first tee and last green have one too, placed as on the front nine.
+    expect(clubhouseSite(HOLES[9])).toEqual(clubhouseSite(HOLES[0]));
+    expect(clubhouseSite(HOLES[17])).toMatchObject({
+      x: HOLES[17].green.x,
+      z: HOLES[17].green.z + 90,
+    });
+    expect(HOLES.map((h, i) => (clubhouseSite(h) ? i + 1 : 0)).filter(Boolean)).toEqual([
+      1, 9, 10, 18,
+    ]);
   });
 });
 
@@ -412,7 +425,7 @@ describe('hole build', () => {
         expect(disposed).toBeGreaterThanOrEqual(textures.length);
       }
     }
-  });
+  }, 60_000);
 
   it('stands every tree, bush, rock and flower on the ground height', () => {
     const m = new Matrix4();
@@ -456,11 +469,11 @@ describe('hole build', () => {
     }
   });
 
-  it('puts a clubhouse and two carts on holes 1 and 9 only, and a sign on every tee', () => {
+  it('puts a clubhouse and two carts on holes 1, 9, 10 and 18 only, and a sign on every tee', () => {
     HOLES.forEach((h, i) => {
       const hole = buildHole(h, look('medium'));
       const house = hole.object.getObjectByName('clubhouse');
-      expect(Boolean(house), `hole ${i + 1}`).toBe(i === 0 || i === 8);
+      expect(Boolean(house), `hole ${i + 1}`).toBe([0, 8, 9, 17].includes(i));
       if (house) expect(house.getObjectByName('carts')).toBeDefined();
       expect(hole.object.getObjectByName('sign')).toBeDefined();
       hole.dispose();

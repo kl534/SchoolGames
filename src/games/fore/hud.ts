@@ -250,9 +250,11 @@ export function createHud(): Hud {
     const polygon = (points: { x: number; z: number }[], fill: string) =>
       svg('polygon', { points: points.map((p) => `${p.x},${p.z}`).join(' '), fill }, g);
     for (const outline of fairwayOutlines(h)) polygon(outline, '#78c45a');
+    // Water first, then the dry islands in it, then the green and the sand on top.
+    for (const hz of h.hazards) if (hz.kind === 'water') polygon(shapeOutline(hz.at), '#3f8fe0');
+    for (const hz of h.hazards) if (hz.island) polygon(shapeOutline(hz.island), '#4d8a3a');
     polygon(shapeOutline(h.green), '#a8e88a');
-    for (const hz of h.hazards)
-      polygon(shapeOutline(hz.at), hz.kind === 'sand' ? '#e8cf8f' : '#3f8fe0');
+    for (const hz of h.hazards) if (hz.kind === 'sand') polygon(shapeOutline(hz.at), '#e8cf8f');
   };
 
   const buildMap = (h: Hole) => {

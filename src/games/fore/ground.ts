@@ -601,30 +601,50 @@ export function hazardCuts(h: Hole): Shape[] {
   return h.hazards.map((hz) => grown(hz.at, CUT_OUT[hz.kind]));
 }
 
+/** The dry ground inside a pond (an island green): what a cut must never discard. */
+export function hazardKeeps(h: Hole): Shape[] {
+  return h.hazards.flatMap((hz) => (hz.island ? [grown(hz.island, -CUT_OUT.water)] : []));
+}
+
 /**
  * Makes `material` leave the given ellipses open (a bunker or pond sunk below the layer shows
- * through). The hook runs after any hook the material already has.
+ * through), except inside a `keeps` ellipse (an island in a pond), which is never discarded. The
+ * hook runs after any hook the material already has.
  */
-export function cutOut<T extends Material>(material: T, cuts: readonly Shape[]): T {
+export function cutOut<T extends Material>(
+  material: T,
+  cuts: readonly Shape[],
+  keeps: readonly Shape[] = [],
+): T {
   if (cuts.length === 0) return material;
+  const pack = (shapes: readonly Shape[]) => ({
+    a: shapes.map((c) => new Vector4(c.x, c.z, c.wobble[4], c.wobble[5])),
+    m: shapes.map((c) => {
+      const ca = Math.cos(c.angle);
+      const sa = Math.sin(c.angle);
+      return new Vector4(ca / c.rx, sa / c.rx, -sa / c.rz, ca / c.rz);
+    }),
+    b: shapes.map((c) => new Vector4(c.wobble[0], c.wobble[1], c.wobble[2], c.wobble[3])),
+  });
+  const keep = pack(keeps);
+  const k = keeps.length;
   const own = material.onBeforeCompile;
   // Per cut: the centre and the 3-lobe wobble (a), the turn and the radii folded into one 2 x 2
   // matrix (m: world offset to the unit shape), and the 1- and 2-lobe wobble (b).
-  const a = cuts.map((c) => new Vector4(c.x, c.z, c.wobble[4], c.wobble[5]));
-  const m = cuts.map((c) => {
-    const ca = Math.cos(c.angle);
-    const sa = Math.sin(c.angle);
-    return new Vector4(ca / c.rx, sa / c.rx, -sa / c.rz, ca / c.rz);
-  });
-  const b = cuts.map((c) => new Vector4(c.wobble[0], c.wobble[1], c.wobble[2], c.wobble[3]));
+  const { a, m, b } = pack(cuts);
   const n = cuts.length;
   const key = material.customProgramCacheKey.bind(material);
-  material.customProgramCacheKey = () => `${key()}-cut${n}`;
+  material.customProgramCacheKey = () => `${key()}-cut${n}-keep${k}`;
   material.onBeforeCompile = (shader, renderer) => {
     own.call(material, shader, renderer);
     shader.uniforms.uCutA = { value: a };
     shader.uniforms.uCutM = { value: m };
     shader.uniforms.uCutB = { value: b };
+    if (k > 0) {
+      shader.uniforms.uKeepA = { value: keep.a };
+      shader.uniforms.uKeepM = { value: keep.m };
+      shader.uniforms.uKeepB = { value: keep.b };
+    }
     shader.vertexShader = shader.vertexShader
       .replace('void main() {', 'varying vec3 vCutW;\nvoid main() {')
       .replace(
@@ -639,7 +659,31 @@ export function cutOut<T extends Material>(material: T, cuts: readonly Shape[]):
 uniform vec4 uCutA[${n}];
 uniform vec4 uCutM[${n}];
 uniform vec4 uCutB[${n}];
+${
+  k > 0
+    ? `uniform vec4 uKeepA[${k}];
+uniform vec4 uKeepM[${k}];
+uniform vec4 uKeepB[${k}];`
+    : ''
+}
 void main() {
+  bool kept = false;
+${
+  k > 0
+    ? `  // Dry ground inside an island is never discarded: the keeps are tested first.
+  for (int i = 0; i < ${k}; i++) {
+    vec2 d = vCutW.xz - uKeepA[i].xy;
+    vec2 l = vec2(dot(uKeepM[i].xy, d), dot(uKeepM[i].zw, d));
+    float reach = 1.0 + abs(uKeepB[i].x) + abs(uKeepB[i].z) + abs(uKeepA[i].z);
+    float rho = length(l);
+    if (rho >= reach) continue;
+    float th = atan(l.y, l.x);
+    float rr = 1.0 + uKeepB[i].x * cos(th - uKeepB[i].y) + uKeepB[i].z * cos(2.0 * (th - uKeepB[i].w)) + uKeepA[i].z * cos(3.0 * (th - uKeepA[i].w));
+    if (rho < rr) { kept = true; break; }
+  }
+  if (!kept) {`
+    : '  {'
+}
   for (int i = 0; i < ${n}; i++) {
     vec2 d = vCutW.xz - uCutA[i].xy;
     vec2 l = vec2(dot(uCutM[i].xy, d), dot(uCutM[i].zw, d));
@@ -650,6 +694,7 @@ void main() {
     float th = atan(l.y, l.x);
     float rr = 1.0 + uCutB[i].x * cos(th - uCutB[i].y) + uCutB[i].z * cos(2.0 * (th - uCutB[i].w)) + uCutA[i].z * cos(3.0 * (th - uCutA[i].w));
     if (rho < 1e-5 || rho < rr) discard;
+  }
   }`,
     );
   };
@@ -667,6 +712,7 @@ export function turfMaterial(
   kind: TurfKind,
   cuts: readonly Shape[] = [],
   mow = false,
+  keeps: readonly Shape[] = [],
 ): MeshStandardMaterial {
   const spec = TURF[kind];
   const grass = look.assets.grass;
@@ -716,7 +762,7 @@ export function turfMaterial(
         );
     };
   }
-  return cutOut(material, cuts);
+  return cutOut(material, cuts, keeps);
 }
 
 /** The sand: the photo's maps tinted `0xe3d2a6`, or the old grain texture. */
