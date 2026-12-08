@@ -66,6 +66,7 @@ import {
   devShadows,
   devTrees,
   devSide,
+  devSplashAt,
   devStrike,
   devTap,
   devTop,
@@ -78,6 +79,8 @@ import {
   devWinDance,
 } from './dev';
 import { createCaddie } from './caddie';
+import { createSplash, type Splash } from './splash';
+import { DROP_FALL, DROP_GLIDE, penaltyDropY, SPLASH_HOLD, splashScale } from './splash-motion';
 import { bakeImpostors, type ImpostorAtlas } from './impostor';
 import { createGolfer, type GolfMove } from './golfer';
 import { createArrow } from './arrow';
@@ -91,7 +94,7 @@ import { FALLBACK_LOOK, litTree, useCascadedLightChunk, type Look } from './grou
 import { createBlades } from './grass';
 import { createPost, type Post } from './post';
 import { adaptGfx, gfxSettings, pickGfx, sunSetup, type DeviceInfo, type Gfx } from './quality';
-import { standY, surfaceY } from './terrain';
+import { POND_DEPTH, standY, surfaceY } from './terrain';
 import { createHud, SURFACE_NAMES, type Bands, type CardCell } from './hud';
 import {
   afterShot,
@@ -152,6 +155,7 @@ import {
   landView,
   overView,
   placeView,
+  splashView,
   type CamView,
   type Vec,
 } from './views';
@@ -200,7 +204,7 @@ type Phase =
   | 'over'
   | 'done';
 
-type ViewKind = 'intro' | 'aim' | 'place' | 'ask' | 'follow' | 'land';
+type ViewKind = 'intro' | 'aim' | 'place' | 'ask' | 'follow' | 'land' | 'splash';
 
 const lerpVec = (a: Vec, b: Vec, t: number): Vec => ({
   x: MathUtils.lerp(a.x, b.x, t),
@@ -341,6 +345,9 @@ function run(session: GameSession): void {
   const glow = settings.post ? 1.5 : 1;
   const ball = createBall(glow);
   scene.add(ball.object, ball.world);
+  // In the scene from the start so `warmUp` compiles it; rebuilt for a lower tier.
+  let splash: Splash = createSplash(gfx);
+  scene.add(splash.object);
   const guide = createGuide(glow);
   scene.add(guide.object);
   const arrow = createArrow(glow);
@@ -670,6 +677,8 @@ function run(session: GameSession): void {
   let golfMove: GolfMove = 'address';
   let golfSince = 0;
   let splashAt = -1;
+  /** When the dropped ball started falling after a splash (-1: none). */
+  let penaltyDropAt = -1;
 
   // The result.
   let resultAt = 0;
@@ -765,6 +774,14 @@ function run(session: GameSession): void {
         return aimView(plan, hole, golferAt(), viewW, viewH, bands.ask, restPoint());
       case 'follow':
         return followView(ballPos, plan.dir, isPutt(plan), viewW, viewH, bands.play);
+      case 'splash':
+        return splashView(
+          result?.kind === 'water' ? result.splash : afterHole.at,
+          plan.dir,
+          viewW,
+          viewH,
+          bands.play,
+        );
       case 'land':
         return landView(
           { x: afterHole.at.x, y: 0, z: afterHole.at.z },
@@ -974,7 +991,8 @@ function run(session: GameSession): void {
     plan = makePlan();
     placeGolfer();
     ball.setVisible(true);
-    ball.splash(null);
+    splash.update(null);
+    penaltyDropAt = -1;
     putBall({ x: hstate.at.x, y: BALL_R, z: hstate.at.z }, hstate.lie);
     hud.renderMap(hole, hstate.at, null);
     renderCard();
@@ -1017,7 +1035,8 @@ function run(session: GameSession): void {
     arrowReady = false;
     stopArrowClock();
     ball.setVisible(true);
-    ball.splash(null);
+    splash.update(null);
+    penaltyDropAt = -1;
     putBall({ x: hstate.at.x, y: BALL_R, z: hstate.at.z }, hstate.lie);
     ball.setAddress(true);
     refreshAim();
@@ -1428,19 +1447,36 @@ function run(session: GameSession): void {
     } else if (result.kind === 'water') {
       ball.setVisible(false);
       splashAt = gameTime;
-      ball.splash(result.splash, 0);
+      splash.start(
+        result.splash,
+        -POND_DEPTH,
+        splashScale(outcome.land, result.splash, outcome.quality === 'duff'),
+      );
     } else {
       putBall({ x: result.at.x, y: BALL_R, z: result.at.z }, result.surface);
     }
-    if (result.kind === 'water' || outcome.quality === 'miss' || outcome.quality === 'duff')
-      sfx.miss();
+    if (result.kind === 'water') sfx.splash();
+    else if (outcome.quality === 'miss' || outcome.quality === 'duff') sfx.miss();
     else if (result.kind === 'holed') {
       // The clunk and rattle in the cup, then the crowd.
       sfx.cupDrop(CUP_SOUND_DELAY);
       after(CHEER_AFTER_CUP, () => sfx.cheer());
     } else sfx.tick();
     ballPos = { x: hstate.at.x, y: 0, z: hstate.at.z };
-    goTo('land', 1.0);
+    if (result.kind === 'water') {
+      goTo('splash', 0.6);
+      // Held on the splash for a while, then the camera glides to the drop and the ball falls.
+      if (devSplashAt() === null) {
+        const thisTurn = turn;
+        after(SPLASH_HOLD, () => {
+          if (turn !== thisTurn) return;
+          goTo('land', DROP_GLIDE);
+          putBall({ x: hstate.at.x, y: BALL_R + penaltyDropY(0), z: hstate.at.z }, hstate.lie);
+          ball.setVisible(true);
+          penaltyDropAt = gameTime;
+        });
+      }
+    } else goTo('land', 1.0);
     renderCard();
     if (!missed) showResult();
     // After a miss the reveal is already waiting; the tap on the green answer shows the result.
@@ -1473,7 +1509,8 @@ function run(session: GameSession): void {
     speechOver = false;
     holdOver = false;
     sayLines([call], thisTurn, () => (speechOver = true));
-    after(SHOT_HOLD, () => (holdOver = true));
+    if (result.kind !== 'water') after(SHOT_HOLD, () => (holdOver = true));
+    else if (devSplashAt() === null) after(SPLASH_HOLD + DROP_GLIDE + 0.3, () => (holdOver = true));
   };
 
   /** A miss never moves on by itself: only a tap on the green answer does, and then the golfer swings. */
@@ -1498,8 +1535,9 @@ function run(session: GameSession): void {
     }
     // Back to the aim from the new lie (the ring starts on a fresh suggestion).
     ball.setVisible(true);
-    ball.splash(null);
+    splash.update(null);
     splashAt = -1;
+    penaltyDropAt = -1;
     beginAim(0.7);
   };
 
@@ -1647,6 +1685,8 @@ function run(session: GameSession): void {
     result = null;
     missed = false;
     splashAt = -1;
+    penaltyDropAt = -1;
+    splash.update(null);
     forcedQuality = devQuality();
     holding = false;
     hud.hideBigMap();
@@ -1938,6 +1978,11 @@ function run(session: GameSession): void {
     saveGfx(gfx);
     buildPost();
     look = makeLook();
+    // The splash is built for the tier: a new one replaces the old.
+    scene.remove(splash.object);
+    splash.dispose();
+    splash = createSplash(gfx);
+    scene.add(splash.object);
   };
 
   // ---------- Loop ----------
@@ -1972,7 +2017,17 @@ function run(session: GameSession): void {
     updateFlight(delta);
     updateGate();
     // A miss whose reveal has not been tapped yet leaves the ball where it landed.
-    if (splashAt >= 0 && result?.kind === 'water') ball.splash(result.splash, gameTime - splashAt);
+    splash.update(
+      splashAt >= 0 && result?.kind === 'water' ? (devSplashAt() ?? gameTime - splashAt) : null,
+    );
+    if (penaltyDropAt >= 0) {
+      const u = gameTime - penaltyDropAt;
+      putBall(
+        { x: hstate.at.x, y: BALL_R + (u <= DROP_FALL ? penaltyDropY(u) : 0), z: hstate.at.z },
+        hstate.lie,
+      );
+      if (u > DROP_FALL) penaltyDropAt = -1;
+    }
 
     ball.trail(gameTime);
     if (holeDropAt >= 0) {
@@ -2079,6 +2134,7 @@ function run(session: GameSession): void {
     window.removeEventListener('pointerdown', onArrowDown, { capture: true });
     stopArrowClock();
     backdrop.dispose();
+    splash.dispose();
     window.removeEventListener('pointercancel', letGo);
     stopPointer();
     tapFlow.dispose();

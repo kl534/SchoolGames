@@ -19,9 +19,9 @@ import {
   RingGeometry,
 } from 'three';
 import type { XZ } from './course';
+import { gfxSettings, type Gfx } from './quality';
 import {
   columnAt,
-  DROP_COUNT,
   dropPos,
   foamAt,
   rippleAt,
@@ -65,17 +65,21 @@ function foamPicture(): CanvasTexture | null {
   return new CanvasTexture(canvas);
 }
 
-export function createSplash(): Splash {
+export function createSplash(gfx: Gfx = 'medium'): Splash {
+  const { drops: dropCount, ripples: rippleCount } = gfxSettings(gfx);
+  const lit = gfx !== 'low';
   const object = new Group();
   object.visible = false;
   const disposables: { dispose(): void }[] = [];
   const track = <T extends { dispose(): void }>(d: T): T => (disposables.push(d), d);
 
-  const dropGeometry = track(new IcosahedronGeometry(1, 1));
+  const dropGeometry = track(new IcosahedronGeometry(1, lit ? 1 : 0));
   const dropMaterial = track(
-    new MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0 }),
+    lit
+      ? new MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0 })
+      : new MeshBasicMaterial({ color: 0xffffff }),
   );
-  const dropMesh = new InstancedMesh(dropGeometry, dropMaterial, DROP_COUNT);
+  const dropMesh = new InstancedMesh(dropGeometry, dropMaterial, dropCount);
   dropMesh.instanceMatrix.setUsage(DynamicDrawUsage);
   dropMesh.castShadow = false;
   dropMesh.frustumCulled = false;
@@ -115,7 +119,7 @@ export function createSplash(): Splash {
 
   const ringGeometry = track(new RingGeometry(0.92, 1, 48));
   ringGeometry.rotateX(-Math.PI / 2);
-  const rings = [0, 1, 2].map(() => {
+  const rings = Array.from({ length: rippleCount }, () => {
     const material = track(
       new MeshBasicMaterial({
         color: 0xffffff,
@@ -136,12 +140,16 @@ export function createSplash(): Splash {
   let drops: Drop[] = [];
   let scale = 1;
   const matrix = new Matrix4();
+  const zero = new Matrix4().makeScale(0, 0, 0);
+  /** Whether the droplet matrices still need writing (some were in the air last frame). */
+  let inAir = true;
 
   return {
     object,
     start(at, waterY, s) {
       scale = s;
-      drops = splashDrops(splashSeed(at), s);
+      drops = splashDrops(splashSeed(at), s, dropCount);
+      inAir = true;
       object.position.set(at.x, waterY + 0.01, at.z);
     },
     update(t) {
@@ -150,18 +158,27 @@ export function createSplash(): Splash {
         return;
       }
       object.visible = true;
-      drops.forEach((d, i) => {
-        const p = dropPos(d, t);
-        if (p) matrix.makeScale(d.r, d.r, d.r).setPosition(p.x, p.y, p.z);
-        else matrix.makeScale(0, 0, 0);
-        dropMesh.setMatrixAt(i, matrix);
-      });
-      dropMesh.instanceMatrix.needsUpdate = true;
+      if (inAir) {
+        let any = false;
+        for (let i = 0; i < drops.length; i++) {
+          const d = drops[i];
+          const p = dropPos(d, t);
+          if (p) {
+            matrix.makeScale(d.r, d.r, d.r).setPosition(p.x, p.y, p.z);
+            dropMesh.setMatrixAt(i, matrix);
+            any = true;
+          } else dropMesh.setMatrixAt(i, zero);
+        }
+        dropMesh.instanceMatrix.needsUpdate = true;
+        if (!any && t > 0) inAir = false;
+      }
+      dropMesh.visible = inAir;
       const col = columnAt(t, scale);
-      column.visible = col.height > 0.001;
+      column.visible = col.height > 0.001 && col.opacity > 0.001;
       column.scale.set(col.radius, Math.max(col.height, 1e-4), col.radius);
       columnMaterial.opacity = col.opacity;
       const f = foamAt(t, scale);
+      foam.visible = f.opacity > 0.001;
       foam.scale.set(f.radius, 1, f.radius);
       foamMaterial.opacity = f.opacity;
       rings.forEach((ring, k) => {

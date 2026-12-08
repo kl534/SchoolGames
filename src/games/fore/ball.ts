@@ -35,7 +35,7 @@ export type PuffKind = keyof typeof PUFF_COLOURS | 'none';
 export interface Ball {
   object: Group;
   /**
-   * The tracer, the puff and the splash ring, which live in the world rather than on the ball:
+   * The tracer and the puff, which live in the world rather than on the ball:
    * add this to the scene beside `object` at the start, so their shaders compile with the rest.
    */
   world: Group;
@@ -54,8 +54,6 @@ export interface Ball {
   /** Pulses the aids and flies the puff. */
   update(now: number): void;
   setVisible(visible: boolean): void;
-  /** A ring of water spreading from `at`, `t` seconds in; null hides it. */
-  splash(at: { x: number; z: number } | null, t?: number): void;
   /**
    * The red-orange tracer behind a flying ball: pass the ball's point (and the `ground` under it)
    * to extend it while the ball is in the air; call every frame with `now` (seconds) so it can
@@ -190,22 +188,6 @@ export function createBall(glow = 1): Ball {
   const puffVelocity = puffPieces.map(() => ({ x: 0, y: 0, z: 0 }));
   let puffAt = -1;
   let puffFrom = { x: 0, y: 0, z: 0 };
-
-  const ring = new Mesh(
-    new RingGeometry(0.85, 1, 28),
-    new MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.8,
-      side: DoubleSide,
-      depthWrite: false,
-    }),
-  );
-  (ring.material as MeshBasicMaterial).color.multiplyScalar(glow);
-  ring.rotation.x = -Math.PI / 2;
-  ring.visible = false;
-  ring.renderOrder = 5;
-  world.add(ring);
 
   const trailGeometry = new LineGeometry();
   trailGeometry.setPositions(new Float32Array(TRACER_POINTS * 3));
@@ -360,16 +342,6 @@ export function createBall(glow = 1): Ball {
     },
     setVisible(visible) {
       object.visible = visible;
-    },
-    splash(at, t = 0) {
-      if (!at) {
-        ring.visible = false;
-        return;
-      }
-      ring.visible = t < 1.2;
-      ring.position.set(at.x, 0.2, at.z);
-      ring.scale.setScalar(0.5 + t * 4);
-      (ring.material as MeshBasicMaterial).opacity = Math.max(0, 0.8 - t * 0.7);
     },
   };
 }

@@ -14,6 +14,8 @@ export const SPLASH_SECONDS = 2.6;
 /** yd/s squared (9.8 m/s squared). */
 export const GRAVITY = 10.7;
 export const DROP_COUNT = 40;
+/** The droplets on the low tier (a Chromebook). */
+export const DROP_COUNT_LOW = 16;
 /** The scale of a ball that ran or skidded in. */
 export const SMALL_SPLASH = 0.55;
 /** The dropped ball: where it starts above its lie, how long it takes to settle. */
@@ -33,10 +35,10 @@ export interface Drop {
 }
 
 /** The crown of droplets, the same for the same `seed`. */
-export function splashDrops(seed: number, scale: number): Drop[] {
+export function splashDrops(seed: number, scale: number, count = DROP_COUNT): Drop[] {
   const rand = seededRandom(seed);
   const drops: Drop[] = [];
-  for (let i = 0; i < DROP_COUNT; i++) {
+  for (let i = 0; i < count; i++) {
     const angle = rand() * Math.PI * 2;
     const out = (1.2 + rand() * 1.4) * scale;
     drops.push({
