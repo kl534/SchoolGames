@@ -20,6 +20,7 @@ import {
   HOLES,
   holeYards,
   inFairway,
+  inHazard,
   inShape,
   KEEP_GAP,
   MIN_WIDTH,
@@ -33,6 +34,7 @@ import {
   PATH_STEP,
   ROUGH_HALF,
   shapeOutline,
+  shapePoint,
   shapeQ,
   surfaceAt,
   type Hole,
@@ -80,6 +82,7 @@ import {
 import {
   afterShot,
   allCallLines,
+  BACK_NINE_SPEECH,
   callKindFor,
   holeCall,
   holeIntro,
@@ -103,6 +106,7 @@ import {
   type HoleState,
 } from '../src/games/fore/rules';
 import { COURSES, holesOf, parOf, type Course } from '../src/games/fore/courses';
+import { groundY, insideBy, POND_DEPTH, SHORE } from '../src/games/fore/terrain';
 import { devCard } from '../src/games/fore/dev';
 import { bigMapSpan, bigMapWorld, cornerMapWorld, mapFrame } from '../src/games/fore/hud';
 import { VOICE_LINES } from '../src/games/fore/voice';
@@ -1142,6 +1146,17 @@ describe('random play', () => {
 
 // ---------- Voice ----------
 
+describe("the back nine's announcer", () => {
+  it('says hole ten to eighteen and the back nine', () => {
+    expect(holeIntro(9)).toBe('Hole ten, par four.');
+    expect(holeIntro(11)).toBe('Hole twelve, par three.');
+    expect(holeIntro(17)).toBe('Hole eighteen, par four.');
+    expect(allCallLines()).toContain(BACK_NINE_SPEECH);
+    for (let i = 0; i < 18; i++) expect(allCallLines()).toContain(holeIntro(i));
+    expect(new Set(allCallLines()).size).toBe(allCallLines().length);
+  });
+});
+
 describe('voice lines', () => {
   it('lists every call the game can make', () => {
     const lines = allCallLines();
@@ -1673,6 +1688,85 @@ describe('the eighteen layouts', () => {
           `hole ${n} ${d}`,
         ).toBeNull();
       }
+    }
+  });
+});
+
+describe('the island green', () => {
+  const h = HOLES[11];
+  const water = h.hazards.find((hz) => hz.kind === 'water')!;
+  const island = water.island!;
+
+  it('is the only island, on the par 3 twelfth', () => {
+    expect(HOLES.filter((x) => x.hazards.some((hz) => hz.island))).toEqual([h]);
+    expect(h.par).toBe(3);
+    expect(island.angle).toBe(0);
+  });
+
+  it('holds the green, its apron and a bunker, with the water at least 6 yd from the green', () => {
+    expect(inShape(grown(island, 0), h.pin.x, h.pin.z)).toBe(true);
+    for (const p of shapeOutline(grown(h.green, APRON + SHORE + 2), 64)) {
+      expect(inShape(island, p.x, p.z)).toBe(true);
+    }
+    for (const p of shapeOutline(island, 64)) {
+      expect(inShape(grown(h.green, 6), p.x, p.z)).toBe(false);
+    }
+    for (const hz of h.hazards.filter((x) => x.kind === 'sand')) {
+      for (const p of shapeOutline(hz.at, 48))
+        expect(inShape(grown(island, -2), p.x, p.z)).toBe(true);
+    }
+  });
+
+  it('is green at the pin, water in the ring round the island and rough on the island', () => {
+    expect(surfaceAt(h, h.pin.x, h.pin.z)).toBe('green');
+    for (const a of [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2]) {
+      const inner = shapePoint(island, a);
+      const outer = shapePoint(water.at, a);
+      const mid = { x: (inner.x + outer.x) / 2, z: (inner.z + outer.z) / 2 };
+      expect(surfaceAt(h, mid.x, mid.z), `angle ${a}`).toBe('water');
+      expect(inHazard(water, mid.x, mid.z)).toBe(true);
+    }
+    // On the island between the apron and the water (off the line, so not fairway).
+    expect(surfaceAt(h, 21, 146)).toBe('rough');
+    expect(inHazard(water, 21, 146)).toBe(false);
+    expect(inHazard(water, island.x, island.z)).toBe(false);
+    // Past the pond is dry land again.
+    expect(inHazard(water, water.at.x + water.at.rx * 1.5, water.at.z)).toBe(false);
+  });
+
+  it('is at grade on the island, below its banks in the water and continuous over the edge', () => {
+    expect(groundY(h, 21, 146)).toBeCloseTo(0, 9);
+    const a = Math.PI;
+    const inner = shapePoint(island, a);
+    const outer = shapePoint(water.at, a);
+    expect(groundY(h, (inner.x + outer.x) / 2, (inner.z + outer.z) / 2)).toBeCloseTo(
+      -POND_DEPTH,
+      9,
+    );
+    // Walk from the island's middle out across its edge into the water, 0.1 yd at a time.
+    for (const angle of [0, 1, 2.5, 4, 5.5]) {
+      const dx = Math.cos(angle);
+      const dz = Math.sin(angle);
+      let last = groundY(h, island.x, island.z);
+      for (let d = 0.1; d < island.rx + 8; d += 0.1) {
+        const y = groundY(h, island.x + dx * d, island.z + dz * d);
+        expect(Math.abs(y - last), `angle ${angle} at ${d}`).toBeLessThan(0.05);
+        last = y;
+      }
+    }
+  });
+
+  it('insideBy is 0 outside and on the edge and grows inwards', () => {
+    const edge = shapePoint(island, 1);
+    expect(insideBy(island, edge.x, edge.z)).toBeCloseTo(0, 6);
+    expect(insideBy(island, island.x + 100, island.z)).toBe(0);
+    let last = 0;
+    for (let k = 0; k < 20; k++) {
+      const x = edge.x + (island.x - edge.x) * (k / 20);
+      const z = edge.z + (island.z - edge.z) * (k / 20);
+      const v = insideBy(island, x, z);
+      expect(v).toBeGreaterThanOrEqual(last);
+      last = v;
     }
   });
 });

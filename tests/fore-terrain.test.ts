@@ -1,4 +1,6 @@
+import { MeshStandardMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
+import { CUT_OUT, cutOut, hazardKeeps } from '../src/games/fore/ground';
 import {
   CROWN_SLOPE,
   centreX,
@@ -7,6 +9,7 @@ import {
   pathOf,
   GREEN_DOME,
   GREEN_RISE,
+  grown,
   HOLES,
   lineFrame,
   linePoint,
@@ -223,5 +226,40 @@ describe('the drawn surface', () => {
         expect(y).toBeGreaterThanOrEqual(foot - 1e-12);
       }
     }
+  });
+});
+
+describe('cutOut keeps', () => {
+  const cut: Shape = { x: 0, z: 0, rx: 20, rz: 20, angle: 0, wobble: [0, 0, 0, 0, 0, 0] };
+  const keep: Shape = { ...cut, rx: 8, rz: 8 };
+  const compile = (m: MeshStandardMaterial) => {
+    const shader = {
+      uniforms: {} as Record<string, { value: unknown }>,
+      vertexShader: 'void main() {\n#include <project_vertex>\n}',
+      fragmentShader: 'void main() {\n}',
+    };
+    m.onBeforeCompile(shader as never, null as never);
+    return shader;
+  };
+
+  it('a material with a keep inside a cut gets the keep uniforms and its own cache key', () => {
+    const plain = cutOut(new MeshStandardMaterial(), [cut]);
+    const kept = cutOut(new MeshStandardMaterial(), [cut], [keep]);
+    expect(kept.customProgramCacheKey()).not.toBe(plain.customProgramCacheKey());
+    expect(kept.customProgramCacheKey()).toMatch(/-cut1-keep1$/);
+    const withKeep = compile(kept);
+    expect(withKeep.uniforms.uKeepA).toBeDefined();
+    expect(withKeep.uniforms.uKeepM).toBeDefined();
+    expect(withKeep.uniforms.uKeepB).toBeDefined();
+    expect(withKeep.fragmentShader).toContain('uKeepA');
+    const without = compile(plain);
+    expect(without.uniforms.uKeepA).toBeUndefined();
+    expect(without.fragmentShader).not.toContain('uKeepA');
+  });
+
+  it('hazardKeeps is each island shrunk by the cut-out, and nothing elsewhere', () => {
+    expect(hazardKeeps(HOLES[3])).toEqual([]);
+    const island = HOLES[11].hazards.find((hz) => hz.island)!.island!;
+    expect(hazardKeeps(HOLES[11])).toEqual([grown(island, -CUT_OUT.water)]);
   });
 });
