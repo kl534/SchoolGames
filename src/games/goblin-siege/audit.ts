@@ -15,6 +15,7 @@ import {
   type Physics,
   type ProgressState,
 } from './physics';
+import { worldOf, WORLDS } from './worlds';
 import { MAX_ANGLE, MIN_ANGLE, MIN_POWER, type Aim } from './rules';
 
 export const AUDIT_ANGLES = [20, 27.5, 35, 42.5, 50, 57.5, 65, 72.5];
@@ -30,9 +31,9 @@ export interface AuditResult {
   log: string[];
 }
 
-/** Rocks the sloppy player may use: the goblins plus 4, the King counting 2. */
-export function shotBudget(fort: Fort): number {
-  return fort.goblins.reduce((n, g) => n + (g.kind === 'king' ? 2 : 1), 0) + 4;
+/** Rocks the sloppy player may use: the goblins plus 4 plus the fort's world number (0 to 6), the King counting 2. */
+export function shotBudget(fort: Fort, index: number): number {
+  return fort.goblins.reduce((n, g) => n + (g.kind === 'king' ? 2 : 1), 0) + 4 + worldOf(index);
 }
 
 /** 10 per goblin out, 3 per helmet off, King hit or balloon pop or rope snap, 1 per TNT blast. */
@@ -67,18 +68,29 @@ function settle(physics: Physics, limit: number): void {
 
 const fmt = (a: Aim) => `${a.angle.toFixed(1)} deg, power ${a.power.toFixed(2)}`;
 
-export function auditFort(fort: Fort, seed: number): AuditResult {
+/** `index` is the fort's place in `FORTS`: it sets the world's sturdiness and the rock budget. */
+export function auditFort(fort: Fort, seed: number, index: number): AuditResult {
   const random = mulberry32(seed);
   const physics = createPhysics();
-  physics.build(fort);
+  physics.build(fort, { sturdiness: WORLDS[worldOf(index)].sturdiness });
   physics.step(FORT_GRACE);
   // Let it settle (the physics counts SETTLE_MIN from the build).
   settle(physics, SETTLE_MAX);
   const log: string[] = [];
-  const budget = shotBudget(fort);
+  const budget = shotBudget(fort, index);
   const total = fort.goblins.length;
   const cleared = () => physics.progress().goblinsOut >= total;
   let shots = 0;
+  const goblinsLeft = () =>
+    physics
+      .goblinsOut()
+      .flatMap((out, i) =>
+        out
+          ? []
+          : [
+              `${fort.goblins[i].kind ?? 'plain'} #${i} at x ${(physics.goblin(i).x - FORT_X).toFixed(1)}, y ${physics.goblin(i).y.toFixed(1)}`,
+            ],
+      );
 
   while (!cleared() && shots < budget) {
     const start = physics.snapshot();
@@ -95,16 +107,9 @@ export function auditFort(fort: Fort, seed: number): AuditResult {
     }
     if (!best || best.score <= 0) {
       physics.restore(start);
-      const left = physics
-        .goblinsOut()
-        .flatMap((out, i) =>
-          out
-            ? []
-            : [
-                `${fort.goblins[i].kind ?? 'plain'} #${i} at x ${physics.goblin(i).x - FORT_X}, y ${physics.goblin(i).y}`,
-              ],
-        );
-      log.push(`shot ${shots + 1}: no aim on the grid does anything; left: ${left.join('; ')}`);
+      log.push(
+        `shot ${shots + 1}: no aim on the grid does anything; left: ${goblinsLeft().join('; ')}`,
+      );
       return { cleared: false, shots, stuckAt: shots + 1, log };
     }
     const aim: Aim = {
@@ -128,5 +133,6 @@ export function auditFort(fort: Fort, seed: number): AuditResult {
       `shot ${shots}: best grid aim ${fmt(best.aim)} (score ${best.score}); fired ${fmt(aim)} (score ${got}), ${physics.progress().goblinsOut}/${total} out`,
     );
   }
+  if (!cleared()) log.push(`out of rocks; left: ${goblinsLeft().join('; ')}`);
   return { cleared: cleared(), shots, stuckAt: null, log };
 }
