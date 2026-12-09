@@ -41,7 +41,23 @@ export const SETTLE_MAX = 6;
 export const STILL_SPEED = 0.15; // m/s, linear, and 0.3 rad/s angular
 export const STILL_ANGULAR = 0.3;
 export const STILL_FOR = 0.5; // s everything must stay still
-export const GOBLIN_KNOCK = 2.6; // m/s impact along the normal
+export const GOBLIN_KNOCK = 2.6; // m/s impact along the normal (in the Meadow; see `sturdy*`)
+/**
+ * Sturdiness `s` (1 = the Meadow, `WorldTheme.sturdiness`): blocks grip each other harder and a
+ * goblin takes a harder knock from a block, another goblin or the ground to pop: `GOBLIN_KNOCK` x
+ * (1 + `KNOCK_PER_STURDY` x (s - 1)). The rock keeps the plain `GOBLIN_KNOCK`, so a direct hit
+ * always counts. Block mass is left alone: heavier blocks made the audit's forts fall more easily
+ * (a falling block crushes a goblin harder), so sturdiness is the grip and the tougher goblins.
+ */
+export const KNOCK_PER_STURDY = 3;
+export const sturdyFriction = (s: number) => Math.min(0.7, 0.5 + 0.1 * (s - 1));
+export const sturdyKnock = (s: number) => GOBLIN_KNOCK * (1 + KNOCK_PER_STURDY * (s - 1));
+export interface BuildOptions {
+  /** Metres to build the fort above its place (the game builds in place). */
+  dropHeight?: number;
+  /** Grippier blocks and tougher goblins: `WorldTheme.sturdiness`. Default 1. */
+  sturdiness?: number;
+}
 export const ICE_BREAK = 4; // m/s impact along the normal
 export const GLASS_BREAK = 1.2; // m/s impact along the normal, from anything
 export const FORT_GRACE = 0.3; // s after build with no knock-outs or breaks
@@ -128,8 +144,8 @@ export interface ProgressState {
 }
 
 export interface Physics {
-  /** Removes everything but the ground and builds the fort (dropped from `dropHeight` m up). */
-  build(fort: Fort, dropHeight?: number): void;
+  /** Removes everything but the ground and builds the fort (see `BuildOptions`). */
+  build(fort: Fort, opts?: BuildOptions): void;
   /** Removes any old rock and adds one at LAUNCH_POINT (the Mega Boulder when `mega`). */
   launch(aim: Aim, mega?: boolean): void;
   /** Everything that moves or counts, to put back later with `restore` (the audit's undo). */
@@ -202,6 +218,12 @@ export function createPhysics(): Physics {
   ) => world.addContactMaterial(new ContactMaterial(a, b, { friction, restitution, ...stiff }));
   contact(groundMat, blockMat, 0.6, 0.05);
   contact(blockMat, blockMat, 0.5, 0.05);
+  const blockBlock = world.contactmaterials[world.contactmaterials.length - 1];
+  let sturdiness = 1;
+  const setSturdiness = (s: number) => {
+    sturdiness = s;
+    blockBlock.friction = sturdyFriction(s);
+  };
   contact(groundMat, goblinMat, 0.8, 0.05);
   contact(blockMat, goblinMat, 0.8, 0.05);
   contact(goblinMat, goblinMat, 0.8, 0.05);
@@ -356,7 +378,11 @@ export function createPhysics(): Physics {
         }
         if (clock < softUntil[tag.index]) return;
       }
-      if (tag.type === 'goblin' && impact >= GOBLIN_KNOCK && !out[tag.index]) {
+      if (
+        tag.type === 'goblin' &&
+        impact >= (other?.type === 'rock' ? GOBLIN_KNOCK : sturdyKnock(sturdiness)) &&
+        !out[tag.index]
+      ) {
         hardKnock(tag.index);
       } else if (tag.type === 'block' && tag.kind === 'tnt' && impact >= TNT_TRIGGER) {
         touched = true;
@@ -743,6 +769,7 @@ export function createPhysics(): Physics {
     rockBody: Body | null;
     rockRadius: number;
     scalars: [number, number, number, number, number, number, number, boolean, boolean];
+    sturdiness: number;
   }
 
   const takeSnapshot = (): PhysicsSnapshot => {
@@ -781,6 +808,7 @@ export function createPhysics(): Physics {
       ropeStates: ropeList.map((r) => ({ snapped: r.snapped, last: r.last })),
       rockBody,
       rockRadius,
+      sturdiness,
       scalars: [clock, time, acc, stillFor, thudWait, guard, sinceBuild, dropping, touched],
     };
     return snap;
@@ -838,6 +866,7 @@ export function createPhysics(): Physics {
     });
     rockBody = snap.rockBody;
     rockRadius = snap.rockRadius;
+    setSturdiness(snap.sturdiness);
     [clock, time, acc, stillFor, thudWait, guard, sinceBuild] = snap.scalars as unknown as number[];
     dropping = snap.scalars[7];
     touched = snap.scalars[8];
@@ -854,7 +883,9 @@ export function createPhysics(): Physics {
       ropesSnapped: ropeSnaps,
       blasts: blastCount,
     }),
-    build(fort, dropHeight = 0) {
+    build(fort, opts = {}) {
+      const dropHeight = opts.dropHeight ?? 0;
+      setSturdiness(opts.sturdiness ?? 1);
       clear();
       time = 0;
       acc = 0;
