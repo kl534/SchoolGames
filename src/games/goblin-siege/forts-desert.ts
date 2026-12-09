@@ -50,7 +50,7 @@ export const DESERT_FORTS: Fort[] = [
       ...frame(2.6, 1.4, 0, 2.0),
       ...column(1.3, 1, [['tnt', 1]]),
     ],
-    goblins: [{ x: 0 }, { x: -2.6 }, { x: 2.6 }, { x: -1.4, kind: 'balloon', y: 5.6 }],
+    goblins: [{ x: 0 }, { x: -2.6 }, { x: 2.6 }, { x: -2.0, kind: 'balloon', y: 5.6 }],
   },
   {
     // A wide stone arch: two slim pillars and a long lintel with a wooden capstone, a helmeted

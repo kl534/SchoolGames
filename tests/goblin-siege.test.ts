@@ -1128,35 +1128,43 @@ describe('forts', () => {
       "Crystal King's Geode",
     ]);
     expect(FORTS.slice(0, 6).map((f) => f.goblins.length)).toEqual([2, 2, 3, 4, 4, 5]);
+    // The Meadow's ten forts are as they were before forts got sturdier (the harder-forts change
+    // leaves them alone: sturdiness 1).
+    expect(
+      createHash('sha256')
+        .update(JSON.stringify(FORTS.slice(0, 10)))
+        .digest('hex'),
+    ).toBe('e5285a9665ff8a4b2080d35d17e55126b2cda95a194995687dab2c164b4835e2');
     // Progress stores only the fort index, so the first thirty layouts were rebuilt on purpose here (no thick
-    // blocks, see MAX_THICK): this checksum is of the rebuilt data. Change a fort on purpose, and
+    // blocks, see MAX_THICK) and then nudged a little on purpose for the harder forts (a goblin or a
+    // balloon moved so the audit's averages and floors hold): this checksum is of that data. Change a fort on purpose, and
     // change the checksum with it.
     expect(
       createHash('sha256')
         .update(JSON.stringify(FORTS.slice(0, 30)))
         .digest('hex'),
-    ).toBe('1121c603dc3d764e4cf9a5a4a47f7f0ddcba2af87138549629feb37a4aca20fc');
+    ).toBe('9255c78fec548bfdd15730269f186fd4137d67999e76d57314771a3e47cd4463');
     // The first forty, with the swamp (ropes and hooks included).
     expect(
       createHash('sha256')
         .update(JSON.stringify(FORTS.slice(0, 40)))
         .digest('hex'),
-    ).toBe('e4b4754236a712e15bc8c0efc6c4b2b730b256934a8615c3688aabc917ffd675');
+    ).toBe('2eb93c553e6f4d30e3603cc429f9728e9c0d847fe9d1af6122675e4c1524d5f1');
     // The first fifty, with the volcano.
     expect(
       createHash('sha256')
         .update(JSON.stringify(FORTS.slice(0, 50)))
         .digest('hex'),
-    ).toBe('43650fceb54440af0dbb7dd534986f421bf8b4784245040ec2c2836841c450c0');
+    ).toBe('e3ea0ad9d1c90e7db47ebef24549e6c6e3eb1db04412801133c83f9c26d22bc7');
     // The first sixty, with the Sky Castle (bounce pads included).
     expect(
       createHash('sha256')
         .update(JSON.stringify(FORTS.slice(0, 60)))
         .digest('hex'),
-    ).toBe('1e157441a1f070cd8c9e523caae9a337d909c7c407eccb05d53c437f5c0cbaba');
+    ).toBe('083e351e0599e715b39791dc4162c16832720d449be23d37697b4f3709f426b8');
     // And all seventy, with the Crystal Caves (glass included).
     expect(createHash('sha256').update(JSON.stringify(FORTS)).digest('hex')).toBe(
-      '0b4d9cfb7bac78bb9d8fd2b31ac62e3b82ff0f077ec2a0c76c1ed87c54a694c7',
+      '554b76d2bbad909405bd022b8e67fe2f9880b6f6e5821f1dfab046fbe44ba458',
     );
     // The old six never use the new kinds.
     for (const f of FORTS.slice(0, 6)) {

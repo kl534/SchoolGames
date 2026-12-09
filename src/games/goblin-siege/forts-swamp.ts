@@ -106,6 +106,7 @@ export const SWAMP_FORTS: Fort[] = (() => {
   hut.add(column(-1.6, 0.5, [['wood', 1.5]], 3.9));
   hut.add(column(1.6, 0.5, [['wood', 1.5]], 3.9));
   hut.add(column(0, 4.4, [['wood', 0.4]], 5.4));
+  hut.add(stilt(0));
 
   // 32: the first hanging platform, with two goblins on it, and two towers.
   const hollow = new Parts();
