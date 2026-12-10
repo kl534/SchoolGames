@@ -35,7 +35,7 @@ function ensureButton(): HTMLButtonElement {
     button = document.createElement('button');
     button.type = 'button';
     button.className = 'sg-listen';
-    button.setAttribute('aria-label', 'Hear the word again');
+    button.setAttribute('aria-label', 'Hear it again');
     button.textContent = '🔊';
     for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click']) {
       button.addEventListener(type, onTap);
@@ -46,12 +46,13 @@ function ensureButton(): HTMLButtonElement {
 }
 
 /**
- * Shows the round hear-again button for a fact whose prompt is only heard (`fact.listen`); any
+ * Shows the round hear-again button for a fact whose prompt is only heard (`fact.listen`) or a
+ * baseball question read in full (`fact.play`); any
  * other fact hides it. Tapping it says the prompt again and nothing else (the tap goes no further,
  * so no game reads it as a swing or a kick). `showFactMap` / `hideFactMap` call this.
  */
 export function showListenButton(fact: Fact): void {
-  if (!fact.listen || ownButton) {
+  if (!(fact.listen || fact.play) || ownButton) {
     hideListenButton();
     return;
   }

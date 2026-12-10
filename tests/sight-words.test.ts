@@ -195,7 +195,7 @@ describe('hear-again button', () => {
   it('shows for a listen fact and hides for another', () => {
     showListenButton(fact);
     expect(button()?.classList.contains('is-shown')).toBe(true);
-    expect(button()?.getAttribute('aria-label')).toBe('Hear the word again');
+    expect(button()?.getAttribute('aria-label')).toBe('Hear it again');
     showListenButton(plainFact);
     expect(button()?.classList.contains('is-shown')).toBe(false);
   });

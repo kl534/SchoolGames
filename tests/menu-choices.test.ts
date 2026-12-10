@@ -157,6 +157,7 @@ describe('pickerSections', () => {
       'Sight Words',
       'Synonyms',
       'Antonyms',
+      'Sports',
     ]);
     expect(sections.map((s) => s.anchor)).toEqual([
       'addition',
@@ -167,6 +168,7 @@ describe('pickerSections', () => {
       'sight-words',
       'synonyms',
       'antonyms',
+      'sports',
     ]);
     const [add, , mul, div] = sections;
     expect(add.tiles).toBeUndefined();

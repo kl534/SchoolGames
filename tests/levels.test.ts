@@ -41,6 +41,7 @@ import {
 import { SOCIAL_STUDIES_LEVELS } from '../src/shared/levels-social';
 import { SIGHT_LEVEL_COUNT, VOCABULARY_LEVELS } from '../src/shared/levels-vocabulary';
 import { SIGHT_WORD_PATH_TOPICS, SIGHT_WORD_TOPICS } from '../src/shared/topics/sight-words';
+import { SPORTS_TOPICS } from '../src/shared/topics/sports';
 import {
   ANTONYM_TOPICS,
   antonymFact,
@@ -777,8 +778,12 @@ describe('Social Studies path', () => {
       expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
       expect(TOPICS.some((t) => t.id === id)).toBe(false);
     }
-    // The pre-primer and primer sight words are in no path: they are only picked as topics.
-    const loose = SIGHT_WORD_TOPICS.filter((t) => !SIGHT_WORD_PATH_TOPICS.includes(t));
+    // The pre-primer and primer sight words and the Sports topics are in no path: they are only
+    // picked as topics.
+    const loose = [
+      ...SIGHT_WORD_TOPICS.filter((t) => !SIGHT_WORD_PATH_TOPICS.includes(t)),
+      ...SPORTS_TOPICS,
+    ];
     for (const topic of TOPICS) {
       const paths = PATHS.filter((p) => p.topics.includes(topic)).length;
       expect(paths).toBe(loose.includes(topic) ? 0 : 1);
