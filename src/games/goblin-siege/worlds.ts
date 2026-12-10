@@ -17,6 +17,8 @@ export interface WorldTheme {
   kingGear: 'crown' | 'fur' | 'scarf' | 'moss' | 'iron' | 'wings' | 'crystal';
   /** The colour of stone blocks here (a dark obsidian in the Volcano). */
   stoneTint: number;
+  /** How sturdy the forts here are: 1 in the Meadow, more in each later world (see `physics.build`). */
+  sturdiness: number;
 }
 
 /** The usual grey of stone blocks. */
@@ -34,6 +36,7 @@ export const WORLDS: WorldTheme[] = [
     kingTrim: 0xffcc33,
     kingGear: 'crown',
     stoneTint: STONE_GREY,
+    sturdiness: 1.0,
   },
   {
     name: 'Snowy Peaks',
@@ -46,6 +49,7 @@ export const WORLDS: WorldTheme[] = [
     kingTrim: 0xffffff,
     kingGear: 'fur',
     stoneTint: STONE_GREY,
+    sturdiness: 1.15,
   },
   {
     name: 'Desert Dunes',
@@ -58,6 +62,7 @@ export const WORLDS: WorldTheme[] = [
     kingTrim: 0xc0392b,
     kingGear: 'scarf',
     stoneTint: STONE_GREY,
+    sturdiness: 1.3,
   },
   {
     name: 'Spooky Swamp',
@@ -70,6 +75,7 @@ export const WORLDS: WorldTheme[] = [
     kingTrim: 0x9b59b6,
     kingGear: 'moss',
     stoneTint: STONE_GREY,
+    sturdiness: 1.55,
   },
   {
     name: 'Volcano',
@@ -82,6 +88,7 @@ export const WORLDS: WorldTheme[] = [
     kingTrim: 0x222222,
     kingGear: 'iron',
     stoneTint: 0x3a3340,
+    sturdiness: 1.75,
   },
   {
     name: 'Sky Castle',
@@ -94,6 +101,7 @@ export const WORLDS: WorldTheme[] = [
     kingTrim: 0xffcc33,
     kingGear: 'wings',
     stoneTint: 0xe9e4f2,
+    sturdiness: 1.8,
   },
   {
     name: 'Crystal Caves',
@@ -106,6 +114,7 @@ export const WORLDS: WorldTheme[] = [
     kingTrim: 0x7fe7ff,
     kingGear: 'crystal',
     stoneTint: 0x6f6a85,
+    sturdiness: 1.9,
   },
 ];
 

@@ -9,7 +9,8 @@ import {
   progressScore,
   shotBudget,
 } from '../src/games/goblin-siege/audit';
-import { FORTS_PER_WORLD, WORLDS } from '../src/games/goblin-siege/worlds';
+import { FORTS_PER_WORLD, WORLDS, worldOf } from '../src/games/goblin-siege/worlds';
+import { AUDIT_BASELINE } from './goblin-siege-baseline';
 
 const none = {
   goblinsOut: 0,
@@ -44,12 +45,15 @@ describe('the audit rules', () => {
     ).toBe(10 + 12 + 1);
   });
 
-  it('gives goblins plus four rocks, the King counting two', () => {
-    expect(shotBudget({ name: 'x', blocks: [], goblins: [{ x: 0 }, { x: 2 }] })).toBe(6);
-    expect(shotBudget({ name: 'x', blocks: [], goblins: [{ x: 0 }, { x: 2, kind: 'king' }] })).toBe(
-      7,
-    );
-    expect(shotBudget(FORTS[0])).toBe(6);
+  it('gives goblins plus four rocks plus the world number, the King counting two', () => {
+    const two = { name: 'x', blocks: [], goblins: [{ x: 0 }, { x: 2 }] };
+    const king = { name: 'x', blocks: [], goblins: [{ x: 0 }, { x: 2, kind: 'king' as const }] };
+    expect(shotBudget(two, 0)).toBe(6);
+    expect(shotBudget(two, 9)).toBe(6);
+    expect(shotBudget(two, 10)).toBe(7);
+    expect(shotBudget(two, 69)).toBe(12);
+    expect(shotBudget(king, 0)).toBe(7);
+    expect(shotBudget(FORTS[0], 0)).toBe(6);
   });
 
   it('tries 56 aims', () => {
@@ -66,12 +70,12 @@ describe('the audit rules', () => {
   });
 
   it('is repeatable: the same fort and seed give the same log', { timeout: 300_000 }, () => {
-    expect(auditFort(FORTS[0], 1)).toEqual(auditFort(FORTS[0], 1));
+    expect(auditFort(FORTS[0], 1, 0)).toEqual(auditFort(FORTS[0], 1, 0));
   });
 
   it('does not touch the real fort data', () => {
     const copy = JSON.stringify(FORTS[0]);
-    auditFort(FORTS[0], 1);
+    auditFort(FORTS[0], 1, 0);
     expect(JSON.stringify(FORTS[0])).toBe(copy);
   });
 });
@@ -97,52 +101,60 @@ describe('every fort can be cleared with sloppy shots', () => {
     { timeout: 900_000 },
     (i, name, seed) => {
       const fort = FORTS[i];
-      const result = auditFort(fort, seed);
+      const result = auditFort(fort, seed, i);
       used.set(`${i}:${seed}`, result.shots);
-      const report = `${name} (index ${i}, seed ${seed}) took ${result.shots} of ${shotBudget(fort)} rocks, stuck at ${result.stuckAt}\n${result.log.join('\n')}`;
+      const report = `${name} (index ${i}, seed ${seed}) took ${result.shots} of ${shotBudget(fort, i)} rocks, stuck at ${result.stuckAt}\n${result.log.join('\n')}`;
       expect(result.stuckAt, report).toBeNull();
       expect(result.cleared, report).toBe(true);
-      expect(result.shots, report).toBeLessThanOrEqual(shotBudget(fort));
+      expect(result.shots, report).toBeLessThanOrEqual(shotBudget(fort, i));
     },
   );
 });
 
-describe('the Sky Castle needs a few rocks', () => {
-  // Like the Volcano, no fort is a one-rock fort: forts 51 to 60 average at least 3 rocks (over
-  // seeds 1 to 3). It reads what the full run above recorded, so it only runs in full mode.
-  it.runIf(FULL)('takes the sloppy player 3 rocks or more a fort on average', () => {
-    const shots = [...used]
-      .filter(([key]) => Number(key.split(':')[0]) >= 50 && Number(key.split(':')[0]) < 60)
-      .map(([, n]) => n);
-    expect(shots).toHaveLength(30);
-    const average = shots.reduce((a, b) => a + b, 0) / shots.length;
-    expect(average, `rocks per run ${shots.join(' ')}`).toBeGreaterThanOrEqual(3);
-  });
-});
+describe('each world is a little harder than the last', () => {
+  // Reads what the full run above recorded, so it only runs in full mode. The baseline is what the
+  // same audit measured on main before forts got sturdier (`AUDIT_BASELINE`, average of 3 seeds).
+  const average = (i: number) =>
+    [1, 2, 3].map((s) => used.get(`${i}:${s}`)!).reduce((a, b) => a + b) / 3;
+  const worldForts = (w: number) =>
+    Array.from({ length: FORTS_PER_WORLD }, (_, n) => w * FORTS_PER_WORLD + n);
 
-describe('the Crystal Caves need a few rocks', () => {
-  // Forts 61 to 70 average at least 3.2 rocks (over seeds 1 to 3) and no fort averages under 2:
-  // glass must not turn a fort into a one-rock fort. It reads what the full run above recorded.
-  const caves = (seed?: number) =>
-    [...used]
-      .filter(([key]) => {
-        const [i, s] = key.split(':').map(Number);
-        return i >= 60 && (seed === undefined || s === seed);
-      })
-      .map(([, n]) => n);
-
-  it.runIf(FULL)('takes the sloppy player 3.2 rocks or more a fort on average', () => {
-    const shots = caves();
-    expect(shots).toHaveLength(30);
-    const average = shots.reduce((a, b) => a + b, 0) / shots.length;
-    expect(average, `rocks per run ${shots.join(' ')}`).toBeGreaterThanOrEqual(3.2);
+  it('has a baseline for every fort', () => {
+    expect(Object.keys(AUDIT_BASELINE)).toHaveLength(FORTS.length);
+    FORTS.forEach((_, i) => expect(AUDIT_BASELINE[i], `fort ${i}`).toBeGreaterThanOrEqual(1));
   });
 
-  it.runIf(FULL)('takes no single fort under 2 rocks on average', () => {
-    for (let i = 60; i < 70; i++) {
-      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
-      const average = shots.reduce((a, b) => a + b, 0) / shots.length;
-      expect(average, `${FORTS[i].name}: ${shots.join(' ')}`).toBeGreaterThanOrEqual(2);
+  it.runIf(FULL).each(WORLDS.map((w, i) => [i, w.name] as const))(
+    'world %i (%s) averages its baseline plus 2 x world / 6 rocks, less 0.3',
+    (w) => {
+      const ids = worldForts(w);
+      const baseline = ids.reduce((a, i) => a + AUDIT_BASELINE[i], 0) / ids.length;
+      const now = ids.reduce((a, i) => a + average(i), 0) / ids.length;
+      const rocks = ids.map((i) => `${i}: ${average(i).toFixed(2)} (was ${AUDIT_BASELINE[i]})`);
+      expect(now, rocks.join(', ')).toBeGreaterThanOrEqual(baseline + (2 * w) / 6 - 0.3);
+    },
+  );
+
+  it.runIf(FULL)('takes no fort in worlds 2 to 7 fewer rocks than it did on main', () => {
+    for (let i = FORTS_PER_WORLD; i < FORTS.length; i++) {
+      expect(average(i), `${FORTS[i].name} (index ${i})`).toBeGreaterThanOrEqual(
+        AUDIT_BASELINE[i] - 1e-3,
+      );
     }
+  });
+
+  it.runIf(FULL)('keeps the Meadow within 0.5 rocks of its baseline', () => {
+    const ids = worldForts(0);
+    const baseline = ids.reduce((a, i) => a + AUDIT_BASELINE[i], 0) / ids.length;
+    const now = ids.reduce((a, i) => a + average(i), 0) / ids.length;
+    expect(Math.abs(now - baseline)).toBeLessThanOrEqual(0.5);
+  });
+
+  it('gives each later world a higher sturdiness, and the Meadow 1', () => {
+    expect(WORLDS[0].sturdiness).toBe(1);
+    for (let w = 1; w < WORLDS.length; w++) {
+      expect(WORLDS[w].sturdiness, WORLDS[w].name).toBeGreaterThan(WORLDS[w - 1].sturdiness);
+    }
+    expect(worldOf(69)).toBe(6);
   });
 });

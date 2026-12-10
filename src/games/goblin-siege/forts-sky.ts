@@ -136,7 +136,7 @@ export const SKY_FORTS: Fort[] = (() => {
       { x: -3.2 },
       { x: 0.6, kind: 'helmet' },
       { x: 4.4, kind: 'helmet' },
-      { x: 2.5, kind: 'balloon', y: 5.2 },
+      { x: 2.2, kind: 'balloon', y: 5.2 },
     ]),
     hop.fort('Mushroom Hop', [
       { x: -1.0, kind: 'helmet' },
@@ -144,7 +144,7 @@ export const SKY_FORTS: Fort[] = (() => {
       { x: 4.8, kind: 'balloon', y: 7.5 },
     ]),
     windy.fort('Windy Perch', [
-      { x: -4.2, kind: 'helmet' },
+      { x: -4.7, kind: 'helmet' },
       { x: 0.6 },
       { x: 3.6, kind: 'balloon', y: 6.5 },
       { x: 5.6, kind: 'balloon', y: 8.0 },
@@ -161,7 +161,7 @@ export const SKY_FORTS: Fort[] = (() => {
       { x: -1.8 },
       { x: 3.2 },
       { x: -4.6, kind: 'balloon', y: 4.2 },
-      { x: 5.1, kind: 'balloon', y: 4.2 },
+      { x: 5.1, kind: 'balloon', y: 3.6 },
     ]),
     bastion.fort('Bounce Bastion', [
       { x: -2.8, kind: 'helmet' },

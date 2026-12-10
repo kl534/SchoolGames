@@ -58,6 +58,13 @@ export function devCleared(): boolean {
   return import.meta.env.DEV && params().get('cleared') === '1';
 }
 
+/** `?sturdy=<number>`: build every fort with this sturdiness instead of its world's. */
+export function devSturdy(): number | null {
+  if (!import.meta.env.DEV) return null;
+  const n = Number(params().get('sturdy'));
+  return params().has('sturdy') && Number.isFinite(n) && n > 0 ? n : null;
+}
+
 export function devMega(): boolean {
   return import.meta.env.DEV && params().get('mega') === '1';
 }
@@ -116,7 +123,7 @@ function aimThrough(x: number, y: number, angle: number): Aim | null {
  * An aim that sets off the fort's first TNT crate: the flight is solved to end on the crate's near
  * face at a few launch angles, and each is tried in the physics until one blasts that crate.
  */
-export function blastAim(fort: Fort): Aim | null {
+export function blastAim(fort: Fort, sturdiness = 1): Aim | null {
   const index = fort.blocks.findIndex((b) => b.kind === 'tnt');
   if (index < 0) return null;
   const crate = fort.blocks[index];
@@ -124,7 +131,7 @@ export function blastAim(fort: Fort): Aim | null {
     const aim = aimThrough(FORT_X + crate.x - crate.w / 2 - 0.4, crate.y + 0.1, angle);
     if (!aim) continue;
     const physics = createPhysics();
-    physics.build(fort);
+    physics.build(fort, { sturdiness });
     physics.launch(aim);
     for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
       physics.step(FIXED_STEP);
@@ -143,7 +150,7 @@ export function devBalloon(): boolean {
  * An aim that pops the fort's first balloon: the flight is solved to pass through the balloon's
  * centre at a few launch angles, and each is tried in the physics until it pops that balloon.
  */
-export function balloonAim(fort: Fort): Aim | null {
+export function balloonAim(fort: Fort, sturdiness = 1): Aim | null {
   const index = fort.goblins.findIndex((g) => g.kind === 'balloon');
   if (index < 0) return null;
   const goblin = fort.goblins[index];
@@ -153,7 +160,7 @@ export function balloonAim(fort: Fort): Aim | null {
     const aim = aimThrough(x, y, angle);
     if (!aim) continue;
     const physics = createPhysics();
-    physics.build(fort);
+    physics.build(fort, { sturdiness });
     physics.launch(aim);
     for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
       physics.step(FIXED_STEP);
@@ -173,7 +180,7 @@ export function devJelly(): boolean {
  * An aim that hits the fort's first jelly block: the flight is solved to end on the block's near
  * face at a few launch angles, and each is tried in the physics until it wobbles that block.
  */
-export function jellyAim(fort: Fort): Aim | null {
+export function jellyAim(fort: Fort, sturdiness = 1): Aim | null {
   const index = fort.blocks.findIndex((b) => b.kind === 'jelly');
   if (index < 0) return null;
   const jelly = fort.blocks[index];
@@ -181,7 +188,7 @@ export function jellyAim(fort: Fort): Aim | null {
     const aim = aimThrough(FORT_X + jelly.x - jelly.w / 2 - 0.4, jelly.y, angle);
     if (!aim) continue;
     const physics = createPhysics();
-    physics.build(fort);
+    physics.build(fort, { sturdiness });
     physics.launch(aim);
     for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
       physics.step(FIXED_STEP);
@@ -201,7 +208,7 @@ export function devGlass(): boolean {
  * An aim that smashes the fort's first glass block: the flight is solved to end on the block's near
  * face at a few launch angles, and each is tried in the physics until that block breaks.
  */
-export function glassAim(fort: Fort): Aim | null {
+export function glassAim(fort: Fort, sturdiness = 1): Aim | null {
   const index = fort.blocks.findIndex((b) => b.kind === 'glass');
   if (index < 0) return null;
   const glass = fort.blocks[index];
@@ -209,7 +216,7 @@ export function glassAim(fort: Fort): Aim | null {
     const aim = aimThrough(FORT_X + glass.x - glass.w / 2 - 0.4, glass.y, angle);
     if (!aim) continue;
     const physics = createPhysics();
-    physics.build(fort);
+    physics.build(fort, { sturdiness });
     physics.launch(aim);
     for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
       physics.step(FIXED_STEP);
@@ -229,14 +236,14 @@ export function devPad(): boolean {
  * An aim that lands the rock on the fort's first bounce pad: the flight is solved to come down on
  * the pad's top at a few launch angles, and each is tried in the physics until the pad boings.
  */
-export function padAim(fort: Fort): Aim | null {
+export function padAim(fort: Fort, sturdiness = 1): Aim | null {
   const pad = fort.pads?.[0];
   if (!pad) return null;
   for (const angle of [60, 65, 55, 50, 70, 45, 40, 35, 30, 25, 20, 15]) {
     const aim = aimThrough(FORT_X + pad.x, PAD_H + 0.4, angle);
     if (!aim) continue;
     const physics = createPhysics();
-    physics.build(fort);
+    physics.build(fort, { sturdiness });
     physics.launch(aim);
     for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
       physics.step(FIXED_STEP);
@@ -254,7 +261,7 @@ export function devRope(): boolean {
  * An aim that snaps the fort's first rope: the flight is solved to pass through the rope's middle
  * at a few launch angles, and each is tried in the physics until it snaps that rope.
  */
-export function ropeAim(fort: Fort): Aim | null {
+export function ropeAim(fort: Fort, sturdiness = 1): Aim | null {
   const rope = fort.ropes?.[0];
   if (!rope) return null;
   const end = ropeEnd(fort.blocks[rope.block], rope.end);
@@ -265,7 +272,7 @@ export function ropeAim(fort: Fort): Aim | null {
     const aim = aimThrough(x, y, angle);
     if (!aim) continue;
     const physics = createPhysics();
-    physics.build(fort);
+    physics.build(fort, { sturdiness });
     physics.launch(aim);
     for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
       physics.step(FIXED_STEP);

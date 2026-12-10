@@ -12,6 +12,7 @@ import {
 import {
   createPhysics,
   FIXED_STEP,
+  GOBLIN_KNOCK,
   GLASS_BREAK,
   KING_HITS,
   KNOCK_GAP,
@@ -22,6 +23,8 @@ import {
   PAD_LAUNCH,
   ROCK_MASS,
   SETTLE_MAX,
+  sturdyFriction,
+  sturdyKnock,
   TNT_CHAIN_DELAY,
   type Physics,
   type PhysicsEvent,
@@ -37,6 +40,7 @@ import {
 } from '../src/games/goblin-siege/rules';
 import { GRAVITY } from '../src/games/goblin-siege/rules';
 import { padAim } from '../src/games/goblin-siege/dev';
+import { WORLDS, worldOf } from '../src/games/goblin-siege/worlds';
 
 /** Real physics for a whole fort takes a second or so a shot. */
 const LONG = 120_000;
@@ -63,7 +67,7 @@ describe('forts at rest', () => {
     (i) => {
       const fort = FORTS[i];
       const physics = createPhysics();
-      physics.build(fort);
+      physics.build(fort, { sturdiness: WORLDS[worldOf(i)].sturdiness });
       run(physics, 4.5);
       const before = fort.blocks.map((_, b) => physics.block(b)!);
       run(physics, 0.5);
@@ -1217,4 +1221,67 @@ describe('glass blocks', () => {
       expect(look(physics, nudge)).toEqual(after);
     },
   );
+});
+
+describe('sturdier forts', () => {
+  // A goblin on a slab with a small wood block hanging 1.2 m over its head: it falls onto the
+  // goblin at about 4.8 m/s (a knock at the Meadow's 2.6, not at a sturdier world's).
+  const dropFort: Fort = {
+    name: 'Drop',
+    blocks: [
+      { kind: 'stone', x: 0, y: 0.75, w: 30, h: 1.5 },
+      { kind: 'wood', x: 0.2, y: 4.0, w: 0.4, h: 0.4 },
+    ],
+    goblins: [{ x: 0.2 }],
+  };
+
+  it('makes the knock harder and the friction grippier with sturdiness', () => {
+    expect(sturdyKnock(1)).toBe(GOBLIN_KNOCK);
+    expect(GOBLIN_KNOCK).toBe(2.6);
+    expect(sturdyKnock(1.9)).toBeGreaterThan(sturdyKnock(1.5));
+    expect(sturdyKnock(1.9)).toBeGreaterThan(2.8);
+    expect(sturdyFriction(1)).toBe(0.5);
+    expect(sturdyFriction(1.5)).toBeCloseTo(0.55);
+    expect(sturdyFriction(5)).toBe(0.7);
+  });
+
+  it(
+    'pops a goblin from a block that lands at 4.8 m/s at 1.0 but not at 1.55',
+    { timeout: LONG },
+    () => {
+      const meadow = createPhysics();
+      meadow.build(dropFort);
+      collect(meadow, 1.5);
+      expect(meadow.goblinsOut()[0]).toBe(true);
+      const caves = createPhysics();
+      caves.build(dropFort, { sturdiness: 1.55 });
+      collect(caves, 1.5);
+      expect(caves.goblinsOut()[0]).toBe(false);
+    },
+  );
+
+  it('still knocks a goblin out with a direct rock at any sturdiness', { timeout: LONG }, () => {
+    const physics = createPhysics();
+    physics.build(slabFort({ x: 0.2 }, []), { sturdiness: 1.9 });
+    run(physics, 0.5);
+    throwAtBlock(physics, 0.2, 2.0, 20);
+    collect(physics, 3);
+    expect(physics.goblinsOut()[0]).toBe(true);
+  });
+
+  it('keeps the sturdiness in a snapshot', { timeout: LONG }, () => {
+    const physics = createPhysics();
+    physics.build(dropFort, { sturdiness: 1.55 });
+    const snap = physics.snapshot();
+    physics.build(dropFort); // the Meadow in between
+    physics.restore(snap);
+    collect(physics, 1.5);
+    expect(physics.goblinsOut()[0]).toBe(false);
+  });
+
+  it('keeps build(fort, { dropHeight }) working', () => {
+    const physics = createPhysics();
+    physics.build(slabFort({ x: 0.2 }, []), { dropHeight: 3 });
+    expect(physics.block(0)!.y).toBeCloseTo(3.75, 1);
+  });
 });

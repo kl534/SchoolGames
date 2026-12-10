@@ -105,7 +105,7 @@ export const VOLCANO_FORTS: Fort[] = (() => {
       { x: -1.65 },
       { x: 1.65 },
       { x: 0, kind: 'helmet' },
-      { x: -3.5, kind: 'balloon', y: 8.4 },
+      { x: -3.2, kind: 'balloon', y: 8.4 },
       { x: 3.5, kind: 'balloon', y: 8.4 },
     ],
     (p) => {
@@ -147,7 +147,7 @@ export const VOLCANO_FORTS: Fort[] = (() => {
     lava,
     mill.fort('Magma Mill', [
       { x: -4.2, kind: 'helmet' },
-      { x: -2.4 },
+      { x: -2.9 },
       { x: 2.0 },
       { x: 0, kind: 'balloon', y: 5.4 },
       { x: 5.4, kind: 'balloon', y: 4.0 },
@@ -156,7 +156,7 @@ export const VOLCANO_FORTS: Fort[] = (() => {
       { x: 0 },
       { x: -3.2, kind: 'helmet' },
       { x: 4.6 },
-      { x: -1.9, kind: 'balloon', y: 5.5 },
+      { x: -2.2, kind: 'balloon', y: 5.5 },
       { x: 2.6, kind: 'balloon', y: 8.0 },
     ]),
     barracks.fort('Ember Barracks', [
@@ -179,7 +179,7 @@ export const VOLCANO_FORTS: Fort[] = (() => {
       { x: 0.2, kind: 'helmet' },
       { x: 3.3 },
       { x: 4.3 },
-      { x: -0.6, kind: 'balloon', y: 9.0 },
+      { x: -0.6, kind: 'balloon', y: 8.0 },
     ]),
     gate,
     castle.fort("Goblin King's Volcano Castle", [
@@ -188,7 +188,7 @@ export const VOLCANO_FORTS: Fort[] = (() => {
       { x: -2.3, kind: 'helmet' },
       { x: 2.4, kind: 'helmet' },
       { x: 4.3 },
-      { x: -1.3, kind: 'balloon', y: 3.2 },
+      { x: -1.3, kind: 'balloon', y: 2.6 },
       { x: 1.3, kind: 'balloon', y: 6.5 },
     ]),
   ];

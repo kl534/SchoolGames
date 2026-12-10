@@ -93,7 +93,7 @@ export const SNOWY_FORTS: Fort[] = [
       ...column(0, 1.0, [['ice', 1.0]], 4.5),
       ...column(-5.5, 1, [['tnt', 1]]),
     ],
-    goblins: [{ x: 0 }, { x: -3.0 }, { x: 3.0 }, { x: -4.0 }],
+    goblins: [{ x: 0 }, { x: -3.0 }, { x: 2.0 }, { x: -4.0 }],
   },
   {
     // Steps climbing to the right: two TNT crates side by side on the first two steps that can
@@ -131,7 +131,7 @@ export const SNOWY_FORTS: Fort[] = [
     ],
     goblins: [
       { x: -3.0 },
-      { x: 3.0 },
+      { x: 3.3 },
       { x: -0.45 },
       { x: 0.45 },
       { x: -1.55, kind: 'helmet' },

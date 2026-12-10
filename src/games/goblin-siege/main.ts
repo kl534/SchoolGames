@@ -42,6 +42,7 @@ import {
   devShot,
   devWorld,
   kingFort,
+  devSturdy,
 } from './dev';
 import { FORT_X, FORTS, type Fort } from './forts';
 import { progressScore } from './audit';
@@ -211,6 +212,7 @@ function run(session: GameSession): void {
   let fort: Fort = FORTS[0];
   /** The fort as built (a dev hook may have taken goblins out). */
   let playedFort: Fort = FORTS[0];
+  let playedSturdy = 1;
   const themeOf = (fortIdx: number) => WORLDS[devWorld() ?? worldOf(fortIdx)];
   let clockLeft = 0;
   let clockTotal = 1;
@@ -368,7 +370,8 @@ function run(session: GameSession): void {
     devClearedPending = false;
     devKingPending = false;
     playedFort = spec;
-    physics.build(spec);
+    playedSturdy = devSturdy() ?? WORLDS[worldOf(index)].sturdiness;
+    physics.build(spec, { sturdiness: playedSturdy });
     fortView.build(spec, popIn, themeOf(index));
     alive = spec.goblins.length;
     renderChips();
@@ -579,22 +582,22 @@ function run(session: GameSession): void {
       showArc(held);
     }
     // `?blast=1` aims the first fling at the fort's first TNT crate.
-    const blast = devBlastPending ? blastAim(playedFort) : null;
+    const blast = devBlastPending ? blastAim(playedFort, playedSturdy) : null;
     devBlastPending = false;
     // `?balloon=1` aims the first fling at the fort's first balloon.
-    const pop = devBalloonPending ? balloonAim(playedFort) : null;
+    const pop = devBalloonPending ? balloonAim(playedFort, playedSturdy) : null;
     devBalloonPending = false;
     // `?jelly=1` aims the first fling at the fort's first jelly block.
-    const jelly = devJellyPending ? jellyAim(playedFort) : null;
+    const jelly = devJellyPending ? jellyAim(playedFort, playedSturdy) : null;
     devJellyPending = false;
     // `?glass=1` aims the first fling at the fort's first glass block.
-    const glass = devGlassPending ? glassAim(playedFort) : null;
+    const glass = devGlassPending ? glassAim(playedFort, playedSturdy) : null;
     devGlassPending = false;
     // `?rope=1` aims the first fling at the middle of the fort's first rope.
-    const rope = devRopePending ? ropeAim(playedFort) : null;
+    const rope = devRopePending ? ropeAim(playedFort, playedSturdy) : null;
     devRopePending = false;
     // `?pad=1` aims the first fling at the fort's first bounce pad.
-    const pad = devPadPending ? padAim(playedFort) : null;
+    const pad = devPadPending ? padAim(playedFort, playedSturdy) : null;
     devPadPending = false;
     const shot = devShot() ?? blast ?? pop ?? jelly ?? glass ?? rope ?? pad;
     if (shot) {
