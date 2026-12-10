@@ -1,6 +1,7 @@
 import { preloadSpeech, speak, stopSpeaking } from './audio';
 import { hideFactMap, showFactMap } from './maps';
 import { createMissPicture, type MissPicture } from './pictures';
+import { createPlayMissCard } from './plays';
 import { createWordCard } from './wordcard';
 import { createTapGate, TAP_SPEECH } from './tapgate';
 import { createTapMarks } from './tapmarks';
@@ -73,9 +74,12 @@ export interface TapFlow {
   dispose(): void;
 }
 
-/** The card of a missed fact: a math picture, else a word card, else null (the plain caption). */
+/**
+ * The card of a missed fact: a math picture, else a word card, else a baseball play card, else
+ * null (the plain caption).
+ */
 function missCard(fact: Fact): MissPicture | null {
-  return createMissPicture(fact) ?? createWordCard(fact);
+  return createMissPicture(fact) ?? createWordCard(fact) ?? createPlayMissCard(fact);
 }
 
 /**

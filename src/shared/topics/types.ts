@@ -37,6 +37,63 @@ export interface FactMeaning {
   relation: 'Synonym' | 'Antonym';
 }
 
+export type Base = 'first' | 'second' | 'third' | 'home';
+export type Fielder = 'P' | 'C' | '1B' | '2B' | 'SS' | '3B' | 'LF' | 'CF' | 'RF';
+export const EXTRA_SPOTS = [
+  'backstop',
+  'behind-3rd',
+  'behind-1st',
+  'deep-LC',
+  'deep-RC',
+  'deep-CF',
+  'LC-gap',
+  'RC-gap',
+  'shallow-LF',
+  'shallow-RF',
+  'hole-right',
+  'bunt-3B',
+  'bunt-1B',
+  'foul-3B',
+  'relay-left',
+  'relay-right',
+  'cutoff-home',
+  '3rd-home',
+  'over-fence',
+  'dugout-1B',
+] as const;
+/** A named point on the field; coordinates in `SPOT_XY` (src/shared/plays/geometry.ts). */
+export type Spot = Fielder | Base | (typeof EXTRA_SPOTS)[number];
+
+export interface PlayDiagram {
+  /** Runners shown (red helmets) on these spots; usually bases. */
+  runners?: Spot[];
+  outs?: 0 | 1 | 2;
+  /** [balls, strikes]. */
+  count?: [number, number];
+  /** The batted ball: path from home plate to `to`. */
+  hit?: { kind: 'ground' | 'fly' | 'line' | 'pop' | 'bunt'; to: Spot };
+  /** Fielders drawn yellow in the question (the ones the question is about). */
+  lit?: Fielder[];
+  /** The question card shows text only (the drawing would give the answer away); the miss card still draws. */
+  textOnly?: true;
+  /** The right play, drawn green on the miss card only. */
+  show?: {
+    throws?: [Spot, Spot][]; // solid arrow from -> to
+    moves?: [Fielder, Spot][]; // the fielder's dot drawn at the target, dashed arrow from its spot
+    runs?: [Spot, Spot][]; // dotted arrow along the base path
+    marks?: Spot[]; // green ring
+  };
+}
+
+/** A sports situation fact: shown on the centre card (src/shared/plays/). */
+export interface FactPlay {
+  /** The full question, shown on the card; also the fact's `spokenPrompt`. */
+  question: string;
+  /** One or two sentences of why, shown on the miss card and spoken after the statement. */
+  why: string;
+  diagram?: PlayDiagram;
+}
+
 /** One thing to learn: a prompt with a single correct answer. Answers are text, so words work too. */
 export interface Fact {
   /** Unique within its topic and stable across releases; progress is stored under it. */
@@ -62,6 +119,8 @@ export interface Fact {
   visual?: FactVisual;
   /** Shown as a big map while the fact is asked (see `src/shared/maps/`). */
   map?: FactMap;
+  /** Shown on the centre play card; see src/shared/plays/. */
+  play?: FactPlay;
 }
 
 /** Returns up to `count` plausible wrong answers for a fact. */
