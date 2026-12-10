@@ -88,4 +88,17 @@ export const AUDIT_BASELINE: Record<number, number> = {
   77: 8.333,
   78: 4.333,
   79: 6,
+  // Candy Land (forts 81 to 90) is new as well: no old-code number, so these are what its forts
+  // measured at their first full audit (sturdiness 2.1, seeds 1 to 3, none stuck). The audit tests
+  // want the world to average 5.8 or more, no fort under 3, and none under these.
+  80: 5.667,
+  81: 7,
+  82: 5.333,
+  83: 7.667,
+  84: 7,
+  85: 8.333,
+  86: 8.333,
+  87: 9,
+  88: 7.333,
+  89: 6.333,
 };
