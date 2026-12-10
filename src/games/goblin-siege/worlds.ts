@@ -9,12 +9,12 @@ export interface WorldTheme {
   dirt: number;
   hills: [number, number, number];
   /** The world's own scenery on top of the hills: snow, desert dunes and cacti, and so on. */
-  extras: 'none' | 'snow' | 'desert' | 'swamp' | 'volcano' | 'sky' | 'caves';
+  extras: 'none' | 'snow' | 'desert' | 'swamp' | 'volcano' | 'sky' | 'caves' | 'pirate';
   /** The Goblin King's cape and crown trim in this world. */
   kingCape: number;
   kingTrim: number;
   /** What else he wears: a fur collar, a headscarf instead of the beard, moss or an iron crown. */
-  kingGear: 'crown' | 'fur' | 'scarf' | 'moss' | 'iron' | 'wings' | 'crystal';
+  kingGear: 'crown' | 'fur' | 'scarf' | 'moss' | 'iron' | 'wings' | 'crystal' | 'pirate';
   /** The colour of stone blocks here (a dark obsidian in the Volcano). */
   stoneTint: number;
   /** How sturdy the forts here are: 1 in the Meadow, more in each later world (see `physics.build`). */
@@ -115,6 +115,19 @@ export const WORLDS: WorldTheme[] = [
     kingGear: 'crystal',
     stoneTint: 0x6f6a85,
     sturdiness: 1.9,
+  },
+  {
+    name: 'Pirate Cove',
+    sky: 0x8fd6ff,
+    ground: 0xf2d9a0,
+    dirt: 0xe0c07f,
+    hills: [0xe8cf94, 0xdcc283, 0xf0dca8],
+    extras: 'pirate',
+    kingCape: 0xc0392b,
+    kingTrim: 0xffd54f,
+    kingGear: 'pirate',
+    stoneTint: 0x9b8b73,
+    sturdiness: 2.0,
   },
 ];
 

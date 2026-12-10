@@ -4,6 +4,7 @@ import { DESERT_FORTS } from './forts-desert';
 import { SNOWY_FORTS } from './forts-snowy';
 import { SWAMP_FORTS } from './forts-swamp';
 import { CAVE_FORTS } from './forts-caves';
+import { PIRATE_FORTS } from './forts-pirate';
 import { SKY_FORTS } from './forts-sky';
 import { VOLCANO_FORTS } from './forts-volcano';
 
@@ -28,7 +29,7 @@ export const MAX_THICK: Record<BlockKind, number> = {
   jelly: 1.2,
   glass: 0.5,
 };
-export type GoblinKind = 'plain' | 'helmet' | 'king' | 'balloon';
+export type GoblinKind = 'plain' | 'helmet' | 'king' | 'balloon' | 'shield';
 /** A goblin stands on the highest block top under its x. */
 export interface GoblinSpec {
   x: number;
@@ -73,6 +74,8 @@ export const FORT_X = 26; // world x of fort-local x = 0
 export const BLOCK_DEPTH = 1; // z thickness of every block
 export const GOBLIN_W = 0.7;
 export const GOBLIN_H = 0.9;
+export const SHIELD_W = 0.14; // m, a shield goblin's round wooden shield on his catapult side (-x)
+export const SHIELD_H = 0.85;
 export const KING_W = 1.1;
 export const KING_H = 1.4;
 export const BALLOON_R = 0.45; // m, the red balloon
@@ -90,6 +93,12 @@ export function goblinSize(g: GoblinSpec): { w: number; h: number } {
   return g.kind === 'king' ? { w: KING_W, h: KING_H } : { w: GOBLIN_W, h: GOBLIN_H };
 }
 
+/** The x range a goblin takes up (fort-local): a shield goblin's shield counts, on its left. */
+export function goblinSpan(g: GoblinSpec): [number, number] {
+  const { w } = goblinSize(g);
+  return [g.x - w / 2 - (g.kind === 'shield' ? SHIELD_W : 0), g.x + w / 2];
+}
+
 export { column } from './fort-column';
 
 /** Every fort in order; a world's forts are in its own file. */
@@ -101,6 +110,7 @@ export const FORTS: Fort[] = [
   ...VOLCANO_FORTS,
   ...SKY_FORTS,
   ...CAVE_FORTS,
+  ...PIRATE_FORTS,
 ];
 
 /** The top of a hook's tree: a little over the hook, or the top of its leaning trunk. */
@@ -154,8 +164,9 @@ export function fortBounds(fort: Fort): { minX: number; maxX: number; maxY: numb
   }
   for (const g of fort.goblins) {
     const size = goblinSize(g);
-    minX = Math.min(minX, g.x - size.w / 2);
-    maxX = Math.max(maxX, g.x + size.w / 2);
+    const [left, right] = goblinSpan(g);
+    minX = Math.min(minX, left);
+    maxX = Math.max(maxX, right);
     maxY = Math.max(
       maxY,
       g.kind === 'balloon'

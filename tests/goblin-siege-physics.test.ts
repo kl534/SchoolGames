@@ -6,6 +6,7 @@ import {
   isHung,
   MAX_THICK,
   PAD_H,
+  SHIELD_W,
   type Fort,
   type GoblinSpec,
 } from '../src/games/goblin-siege/forts';
@@ -533,6 +534,9 @@ describe('snapshot and restore', () => {
     [63, { angle: 30, power: 0.7 }],
     [65, { angle: 45, power: 0.8 }],
     [69, { angle: 45, power: 0.8 }],
+    [71, { angle: 40, power: 0.8 }],
+    [74, { angle: 35, power: 0.85 }],
+    [79, { angle: 40, power: 0.8 }],
   ];
 
   it.each(cases)(
@@ -1284,4 +1288,139 @@ describe('sturdier forts', () => {
     physics.build(slabFort({ x: 0.2 }, []), { dropHeight: 3 });
     expect(physics.block(0)!.y).toBeCloseTo(3.75, 1);
   });
+});
+
+describe('shield goblins', () => {
+  /** A goblin on a wide stone slab (top 1.5 m), at fort-local x 0.2. */
+  const slabWith = (kind: 'shield' | 'plain'): Fort => ({
+    name: 'Slab',
+    blocks: [{ kind: 'stone', x: 0, y: 0.75, w: 30, h: 1.5 }],
+    goblins: [{ x: 0.2, kind: kind === 'shield' ? 'shield' : undefined }],
+  });
+  /** Where the shield's face is (fort-local x) and the goblin's centre height. */
+  const faceX = 0.2 - 0.35 - SHIELD_W;
+  const middle = 1.5 + 0.45;
+  /** The first aim that reaches (x, y) from one of these angles. */
+  const reach = (x: number, y: number, angles: number[]): Aim => {
+    for (const angle of angles) {
+      const aim = aimThrough(FORT_X + x, y, angle);
+      if (aim) return aim;
+    }
+    throw new Error(`nothing reaches ${x}, ${y}`);
+  };
+
+  /** A flat shot at the shield (or the plain goblin's left side); runs 0.15 s past the first knock or block. */
+  function flatShot(physics: Physics): PhysicsEvent[] {
+    run(physics, 0.5);
+    physics.launch(reach(faceX - 0.1, middle, [20]));
+    const all: PhysicsEvent[] = [];
+    let marked = -1;
+    for (let i = 0; i < 4 / FIXED_STEP; i++) {
+      physics.step(FIXED_STEP);
+      const events = physics.takeEvents();
+      all.push(...events);
+      if (marked < 0 && events.some((e) => e.type === 'shieldBlock' || e.type === 'goblinOut')) {
+        marked = i;
+      }
+      if (marked >= 0 && i >= marked + 0.15 / FIXED_STEP) break;
+    }
+    return all;
+  }
+
+  it(
+    'does not knock a goblin out when a rock hits his shield, and says it blocked',
+    { timeout: LONG },
+    () => {
+      const physics = createPhysics();
+      physics.build(slabWith('shield'), { sturdiness: 2 });
+      const events = flatShot(physics);
+      expect(events.filter((e) => e.type === 'shieldBlock')).toHaveLength(1);
+      expect(events.some((e) => e.type === 'goblinOut')).toBe(false);
+      expect(physics.goblinsOut()[0]).toBe(false);
+      // The same shot knocks a plain goblin out at once.
+      const plain = createPhysics();
+      plain.build(slabWith('plain'), { sturdiness: 2 });
+      const plainEvents = flatShot(plain);
+      expect(plain.goblinsOut()[0]).toBe(true);
+      expect(plainEvents.some((e) => e.type === 'shieldBlock')).toBe(false);
+    },
+  );
+
+  it(
+    'is no progress: a block is not a goblin out, a helmet off or a blast',
+    { timeout: LONG },
+    () => {
+      const physics = createPhysics();
+      physics.build(slabWith('shield'), { sturdiness: 2 });
+      flatShot(physics);
+      expect(physics.progress()).toMatchObject({
+        goblinsOut: 0,
+        helmetsOff: 0,
+        kingHits: 0,
+        balloonsPopped: 0,
+        ropesSnapped: 0,
+        blasts: 0,
+      });
+    },
+  );
+
+  it('knocks him out when a rock comes down on his head from above', { timeout: LONG }, () => {
+    const physics = createPhysics();
+    physics.build(slabWith('shield'), { sturdiness: 2 });
+    run(physics, 0.5);
+    physics.launch(reach(0.3, 1.5 + 0.9 + 0.1, [60, 55, 50, 65, 45, 70]));
+    const events = collect(physics, 3);
+    expect(physics.goblinsOut()[0]).toBe(true);
+    expect(events.some((e) => e.type === 'shieldBlock')).toBe(false);
+  });
+
+  it(
+    'is out when the push shoves him off his perch and he lands on the ground',
+    { timeout: LONG },
+    () => {
+      const perch: Fort = {
+        name: 'Perch',
+        blocks: [
+          { kind: 'stone', x: 0, y: 1.0, w: 0.5, h: 2.0 },
+          { kind: 'wood', x: 0, y: 2.15, w: 1.4, h: 0.3 },
+        ],
+        goblins: [{ x: 0.2, kind: 'shield' }],
+      };
+      const physics = createPhysics();
+      physics.build(perch, { sturdiness: 2 });
+      run(physics, 0.5);
+      physics.launch(reach(0.2 - 0.49 - 0.1, 2.3 + 0.45, [20, 25, 30, 15, 35]));
+      collect(physics, 4);
+      expect(physics.goblinsOut()[0]).toBe(true);
+    },
+  );
+
+  it(
+    'puts the shield back with a snapshot: the block is told again after a restore',
+    { timeout: LONG },
+    () => {
+      const physics = createPhysics();
+      physics.build(slabWith('shield'), { sturdiness: 2 });
+      run(physics, 0.5);
+      const start = physics.snapshot();
+      const aim = reach(faceX - 0.1, middle, [20]);
+      physics.launch(aim);
+      expect(collect(physics, 3).filter((e) => e.type === 'shieldBlock')).toHaveLength(1);
+      physics.restore(start);
+      physics.launch(aim);
+      expect(collect(physics, 3).filter((e) => e.type === 'shieldBlock')).toHaveLength(1);
+    },
+  );
+
+  it(
+    'settles before SETTLE_MAX after a shot at a fort of shield goblins',
+    { timeout: LONG },
+    () => {
+      const physics = createPhysics();
+      physics.build(FORTS[71], { sturdiness: 2 });
+      run(physics, 1.5);
+      physics.launch({ angle: 40, power: 0.8 });
+      expect(runToSettled(physics)).toBeLessThanOrEqual(SETTLE_MAX + 1e-6);
+    },
+  );
 });

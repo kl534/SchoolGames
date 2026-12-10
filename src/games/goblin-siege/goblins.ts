@@ -19,7 +19,16 @@ import {
   LineBasicMaterial,
   TorusGeometry,
 } from 'three';
-import { BALLOON_R, BALLOON_UP, GOBLIN_H, KING_H, type GoblinKind } from './forts';
+import {
+  BALLOON_R,
+  BALLOON_UP,
+  GOBLIN_H,
+  KING_H,
+  SHIELD_H,
+  SHIELD_W,
+  type GoblinKind,
+} from './forts';
+import { SHIELD_OFFSET } from './shields';
 import type { BodyPose } from './physics';
 import { WORLDS, type WorldTheme } from './worlds';
 
@@ -221,29 +230,52 @@ export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WOR
       head.add(tail);
     }
     crown.position.set(0, 0.2, 0);
-    const band = new Mesh(new CylinderGeometry(0.2, 0.22, 0.1, 12), gold);
-    crown.add(band);
-    const crystal = theme.kingGear === 'crystal';
-    // The Crystal Caves King wears three tall glowing cyan crystal shards on his band instead.
-    const shard = crystal
-      ? new MeshStandardMaterial({
-          color: 0x7fe7ff,
-          emissive: 0x2fc8e8,
-          emissiveIntensity: 0.9,
-          roughness: 0.25,
-        })
-      : gold;
-    for (const x of [-0.14, 0, 0.14]) {
-      const tall = x === 0 ? 0.36 : 0.28;
-      const point = crystal
-        ? new Mesh(new ConeGeometry(0.055, tall, 6), shard)
-        : new Mesh(new ConeGeometry(0.06, 0.16, 5), gold);
-      point.position.set(x, crystal ? 0.05 + tall / 2 : 0.12, 0);
-      if (crystal) point.rotation.z = -x * 1.2;
-      crown.add(point);
-      if (!crystal) crown.add(ball(gem, [0.035, 0.035, 0.035], [x, 0.21, 0]));
+    if (theme.kingGear === 'pirate') {
+      // A black tricorn: a flat brim, three upturned points, a gold trim, and an eye patch.
+      const felt = new MeshStandardMaterial({ color: 0x1b1b22, roughness: 0.9 });
+      const brim = new Mesh(new CylinderGeometry(0.34, 0.34, 0.04, 3), felt);
+      brim.rotation.y = Math.PI / 2;
+      brim.position.set(0, -0.02, 0);
+      crown.add(brim);
+      const dome = new Mesh(new CylinderGeometry(0.17, 0.22, 0.16, 10), felt);
+      dome.position.set(0, 0.06, 0);
+      crown.add(dome);
+      const trim = new Mesh(new TorusGeometry(0.33, 0.014, 4, 3), gold);
+      trim.rotation.set(Math.PI / 2, 0, Math.PI / 2);
+      trim.position.set(0, -0.0, 0);
+      crown.add(trim);
+      crown.add(ball(gold, [0.045, 0.045, 0.03], [0, 0.07, 0.22]));
+      const patch = ball(
+        new MeshStandardMaterial({ color: 0x15151a, roughness: 0.6 }),
+        [0.1, 0.11, 0.05],
+        [-0.11, 0.02, 0.215],
+      );
+      head.add(patch);
+    } else {
+      const band = new Mesh(new CylinderGeometry(0.2, 0.22, 0.1, 12), gold);
+      crown.add(band);
+      const crystal = theme.kingGear === 'crystal';
+      // The Crystal Caves King wears three tall glowing cyan crystal shards on his band instead.
+      const shard = crystal
+        ? new MeshStandardMaterial({
+            color: 0x7fe7ff,
+            emissive: 0x2fc8e8,
+            emissiveIntensity: 0.9,
+            roughness: 0.25,
+          })
+        : gold;
+      for (const x of [-0.14, 0, 0.14]) {
+        const tall = x === 0 ? 0.36 : 0.28;
+        const point = crystal
+          ? new Mesh(new ConeGeometry(0.055, tall, 6), shard)
+          : new Mesh(new ConeGeometry(0.06, 0.16, 5), gold);
+        point.position.set(x, crystal ? 0.05 + tall / 2 : 0.12, 0);
+        if (crystal) point.rotation.z = -x * 1.2;
+        crown.add(point);
+        if (!crystal) crown.add(ball(gem, [0.035, 0.035, 0.035], [x, 0.21, 0]));
+      }
+      crown.add(ball(gem, [0.04, 0.04, 0.04], [0, 0, 0.215]));
     }
-    crown.add(ball(gem, [0.04, 0.04, 0.04], [0, 0, 0.215]));
     if (theme.kingGear === 'moss') {
       // Moss growing on the crown.
       const moss = new MeshStandardMaterial({ color: 0x6b8f3a, roughness: 1 });
@@ -285,6 +317,40 @@ export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WOR
         flashers.push(o.material as MeshStandardMaterial);
       }
     });
+  }
+
+  // A shield goblin: a red bandana, and a round wooden shield on his catapult side (it is a flat
+  // disc facing the catapult, with a darker rim, a metal boss and plank lines).
+  if (kind === 'shield') {
+    const cloth = new MeshStandardMaterial({ color: 0xc0392b, roughness: 0.9 });
+    const band = new Mesh(new CylinderGeometry(0.265, 0.27, 0.09, 14), cloth);
+    band.position.set(0, 0.13, 0);
+    head.add(band);
+    const knot = new Mesh(new BoxGeometry(0.16, 0.07, 0.03), cloth);
+    knot.position.set(0.24, 0.1, -0.14);
+    knot.rotation.z = -0.5;
+    head.add(knot);
+    const shieldGroup = new Group();
+    shieldGroup.position.set(SHIELD_OFFSET, 0, 0);
+    const wood = new MeshStandardMaterial({ color: 0xb9814a, roughness: 0.85 });
+    const rim = new MeshStandardMaterial({ color: 0x6a4222, roughness: 0.9 });
+    const metal = new MeshStandardMaterial({ color: 0xb8c0c8, roughness: 0.35, metalness: 0.6 });
+    const disc = new Mesh(new CylinderGeometry(SHIELD_H / 2, SHIELD_H / 2, SHIELD_W, 20), wood);
+    disc.rotation.z = Math.PI / 2;
+    shieldGroup.add(disc);
+    const ring = new Mesh(new TorusGeometry(SHIELD_H / 2, 0.035, 6, 24), rim);
+    ring.rotation.y = Math.PI / 2;
+    ring.position.x = -SHIELD_W / 2;
+    shieldGroup.add(ring);
+    for (const z of [-0.14, 0.14]) {
+      const plank = new Mesh(new BoxGeometry(SHIELD_W + 0.01, SHIELD_H - 0.1, 0.02), rim);
+      plank.position.set(-0.005, 0, z);
+      shieldGroup.add(plank);
+    }
+    const boss = ball(metal, [0.1, 0.1, 0.1], [-SHIELD_W / 2, 0, 0]);
+    boss.scale.x = 0.06;
+    shieldGroup.add(boss);
+    visual.add(shieldGroup);
   }
 
   // A balloon goblin: a red balloon over his head (kept upright while he tilts), a knot, his hands

@@ -75,4 +75,17 @@ export const AUDIT_BASELINE: Record<number, number> = {
   67: 4.333,
   68: 3.333,
   69: 3,
+  // Pirate Cove (forts 71 to 80) is new: there is no old-code number for it, so these are what its
+  // forts measured at their first full audit (sturdiness 2.0, seeds 1 to 3, none stuck). The
+  // audit tests want the world to average 5.5 or more, no fort under 3, and none under these.
+  70: 4.667,
+  71: 6.667,
+  72: 5.667,
+  73: 7.333,
+  74: 4.667,
+  75: 3,
+  76: 6.667,
+  77: 8.333,
+  78: 4.333,
+  79: 6,
 };

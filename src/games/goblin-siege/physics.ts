@@ -15,6 +15,7 @@ import {
   Material,
   Plane,
   Sphere,
+  type Shape,
   Vec3,
   World,
 } from 'cannon-es';
@@ -32,6 +33,7 @@ import {
   type Fort,
   ropeEnd,
 } from './forts';
+import { addShield, onShield, type ShapeContact } from './shields';
 import { GRAVITY, LAUNCH_POINT, launchVelocity, type Aim } from './rules';
 
 export const FIXED_STEP = 1 / 120;
@@ -125,6 +127,7 @@ export type PhysicsEvent =
   | { type: 'balloonPop'; index: number; x: number; y: number }
   | { type: 'jellyBoing'; index: number; x: number; y: number }
   | { type: 'ropeSnap'; index: number; x: number; y: number }
+  | { type: 'shieldBlock'; index: number; x: number; y: number }
   | { type: 'padBoing'; index: number; x: number; y: number }
   | { type: 'thud'; speed: number; x: number; y: number };
 
@@ -282,6 +285,9 @@ export function createPhysics(): Physics {
   /** Balloon goblins whose balloon has popped, and the clock time their soft landing ends. */
   let popped: boolean[] = [];
   let softUntil: number[] = [];
+  /** Per goblin: its shield's box (null for a goblin without one), and whether this shot has been blocked. */
+  let shields: (Shape | null)[] = [];
+  let shieldShot = false;
   /** The ropes of the fort (then its plank links): constraints, the knot body and both ends. */
   let ropeList: {
     cons: (DistanceConstraint | PointToPointConstraint)[];
@@ -326,7 +332,7 @@ export function createPhysics(): Physics {
 
   const onCollide =
     (self: Body, tag: Tag) =>
-    (e: { body: Body; contact: { getImpactVelocityAlongNormal(): number } }) => {
+    (e: { body: Body; contact: ShapeContact & { getImpactVelocityAlongNormal(): number } }) => {
       const other = tags.get(e.body);
       const impact = Math.abs(e.contact.getImpactVelocityAlongNormal());
       if (tag.type === 'rock' && other && (other.type === 'block' || other.type === 'goblin')) {
@@ -369,6 +375,20 @@ export function createPhysics(): Physics {
           x: self.position.x,
           y: self.position.y,
         });
+      }
+      if (tag.type === 'goblin' && onShield(e.contact, self, shields[tag.index])) {
+        // The shield: a hit on it is never a knock (the push still moves the goblin). A rock's
+        // hard hit says Blocked!, once a shot.
+        if (other?.type === 'rock' && impact >= GOBLIN_KNOCK && !shieldShot && !out[tag.index]) {
+          shieldShot = true;
+          events.push({
+            type: 'shieldBlock',
+            index: tag.index,
+            x: self.position.x,
+            y: self.position.y,
+          });
+        }
+        return;
       }
       if (tag.type === 'goblin' && other?.type === 'block' && popped[tag.index]) {
         // A popped balloon goblin landing on a block that is nearly still stays in the game: the
@@ -571,6 +591,8 @@ export function createPhysics(): Physics {
     balloons = [];
     popped = [];
     softUntil = [];
+    shields = [];
+    shieldShot = false;
     pendingBlasts = [];
     rockBody = null;
     events = [];
@@ -743,6 +765,7 @@ export function createPhysics(): Physics {
     allowSleep: boolean;
   }
   interface Snap extends PhysicsSnapshot {
+    shieldShot: boolean;
     bodies: BodyState[];
     constraints: DistanceConstraint[];
     matrix: number[];
@@ -775,6 +798,7 @@ export function createPhysics(): Physics {
   const takeSnapshot = (): PhysicsSnapshot => {
     const snap: Snap = {
       __snapshot: true,
+      shieldShot,
       bodies: world.bodies.map((body) => ({
         body,
         position: [body.position.x, body.position.y, body.position.z],
@@ -855,6 +879,7 @@ export function createPhysics(): Physics {
     balloons = snap.balloons.slice();
     popped = snap.popped.slice();
     softUntil = snap.softUntil.slice();
+    shieldShot = snap.shieldShot;
     pendingBlasts = snap.pendingBlasts.map((p) => ({ ...p }));
     stringCuts = snap.stringCuts.slice();
     events = snap.events.slice();
@@ -1031,6 +1056,7 @@ export function createPhysics(): Physics {
         const tag: Tag = { type: 'goblin', index };
         tags.set(body, tag);
         body.addEventListener('collide', onCollide(body, tag));
+        shields.push(spec.kind === 'shield' ? addShield(body) : null);
         setup(body);
         goblins.push(body);
         out.push(false);
@@ -1088,6 +1114,7 @@ export function createPhysics(): Physics {
       body.allowSleep = false;
       rockBody = body;
       touched = false;
+      shieldShot = false;
       time = 0;
       stillFor = 0;
       acc = 0;
