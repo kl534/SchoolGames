@@ -256,6 +256,24 @@ export function landView(
   };
 }
 
+/** Close behind a splash on the water, to watch the spray: 11 yd back and 4.5 up. */
+export function splashView(
+  at: { x: number; z: number },
+  dir: number,
+  width: number,
+  height: number,
+  band: PlayBand,
+): CamView {
+  const f = forward(dir);
+  return {
+    pos: { x: at.x - f.x * 11, y: 4.5, z: at.z - f.z * 11 },
+    look: { x: at.x, y: 0.5, z: at.z },
+    fov: 40,
+    shift: centreShift(height, band),
+    shiftX: centreShiftX(width, band),
+  };
+}
+
 /**
  * The hole from above, for the intro: a sweep from the tee towards the pin. `progress` runs 0
  * (looking down the first part of the hole from behind the tee) to 1 (hovering over the green).

@@ -22,6 +22,8 @@
  * - `?strike=arrow|right|wrong`: 1 s after the first aim view is up, with no question asked and no
  *   answer recorded, `arrow` opens the arrow, `right` hits at once at `?tap` (or 0) and `wrong`
  *   plays the topped mis-hit at once (no reveal). The stroke counts as normal.
+ * - `?splashAt=<seconds>`: once a splash starts, freeze its animation at that time and hold the
+ *   splash camera (the drop never starts). `fore?hole=6&lie=water&strike=right&splashAt=0.25`.
  * - `?top=1` (with `?swing=<s>`) freezes the topped swing.
  * - `?card=<n>` (with `hole`) fills the earlier holes so the Total cell reads that many over par
  *   (negative is under).
@@ -293,6 +295,14 @@ export function devStrike(): DevStrike | null {
   if (!import.meta.env.DEV) return null;
   const strike = params().get('strike');
   return strike === 'arrow' || strike === 'right' || strike === 'wrong' ? strike : null;
+}
+
+/** `?splashAt=<s>`: freeze the water splash at that time and hold its camera. */
+export function devSplashAt(): number | null {
+  if (!import.meta.env.DEV) return null;
+  const v = params().get('splashAt');
+  const n = v === null ? NaN : Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
 /** Whether the frozen swing (`?swing`) is the topped one. */

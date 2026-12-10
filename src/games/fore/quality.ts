@@ -36,6 +36,9 @@ export interface GfxSettings {
   blades: number;
   /** Tall fescue clumps per hole. */
   tufts: number;
+  /** Droplets and ripple rings in a water splash. */
+  drops: number;
+  ripples: number;
 }
 
 export const GFX_SETTINGS: Record<Gfx, GfxSettings> = {
@@ -56,6 +59,8 @@ export const GFX_SETTINGS: Record<Gfx, GfxSettings> = {
     farTrees: 'cards',
     blades: 0,
     tufts: 600,
+    drops: 16,
+    ripples: 2,
   },
   medium: {
     pixelRatio: 1.5,
@@ -74,6 +79,8 @@ export const GFX_SETTINGS: Record<Gfx, GfxSettings> = {
     farTrees: 'cards',
     blades: 15000,
     tufts: 1500,
+    drops: 40,
+    ripples: 3,
   },
   high: {
     pixelRatio: 2,
@@ -92,6 +99,8 @@ export const GFX_SETTINGS: Record<Gfx, GfxSettings> = {
     farTrees: 'full',
     blades: 40000,
     tufts: 3000,
+    drops: 40,
+    ripples: 3,
   },
 };
 
