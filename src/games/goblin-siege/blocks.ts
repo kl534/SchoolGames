@@ -30,7 +30,7 @@ import {
 import { createGoblin, type Goblin } from './goblins';
 import { createGlassLook } from './glass';
 import { createPad, type PadMesh } from './pads';
-import { FORT_X, goblinY } from './forts';
+import { FORT_X, goblinY, isMover } from './forts';
 import { STONE_GREY, type WorldTheme } from './worlds';
 import { MEGA_R, ROCK_R, TNT_RADIUS, type Physics, type PhysicsEvent } from './physics';
 
@@ -154,6 +154,57 @@ const tntLabel = () => {
   texture.colorSpace = SRGBColorSpace;
   return texture;
 };
+
+/** Candy-cane stripes: slanted red bands on white that tile along a plank. */
+const candyTexture = () =>
+  canvas((g) => {
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, 128, 128);
+    g.fillStyle = '#ef476f';
+    for (let k = -3; k <= 3; k++) {
+      g.beginPath();
+      g.moveTo(k * 64, 0);
+      g.lineTo(k * 64 + 32, 0);
+      g.lineTo(k * 64 + 160, 128);
+      g.lineTo(k * 64 + 128, 128);
+      g.closePath();
+      g.fill();
+    }
+  });
+
+/** The moving platform: a candy-striped plank with a small pink spinning gear at each end. */
+export interface MoverLook {
+  object: Group;
+  gears: Mesh[];
+}
+function createMoverLook(w: number, h: number, stripes: CanvasTexture): MoverLook {
+  const object = new Group();
+  const map = stripes.clone();
+  map.needsUpdate = true;
+  map.repeat.set(Math.max(1, Math.round(w / 0.6)), 1);
+  const plank = new Mesh(
+    new BoxGeometry(w, h, BLOCK_DEPTH),
+    new MeshStandardMaterial({ map, roughness: 0.5 }),
+  );
+  object.add(plank);
+  const pink = new MeshStandardMaterial({ color: 0xff7eb6, roughness: 0.4 });
+  const gears: Mesh[] = [];
+  for (const side of [-1, 1]) {
+    const gear = new Mesh(new CylinderGeometry(h * 0.62, h * 0.62, 0.12, 12), pink);
+    gear.rotation.x = Math.PI / 2;
+    gear.position.set(side * (w / 2 - h * 0.35), 0, BLOCK_DEPTH / 2 + 0.05);
+    for (let i = 0; i < 6; i++) {
+      const tooth = new Mesh(new BoxGeometry(h * 0.3, 0.12, h * 0.3), pink);
+      const a = (i / 6) * Math.PI * 2;
+      tooth.position.set(Math.cos(a) * h * 0.66, 0, Math.sin(a) * h * 0.66);
+      tooth.rotation.y = -a;
+      gear.add(tooth);
+    }
+    object.add(gear);
+    gears.push(gear);
+  }
+  return { object, gears };
+}
 
 export interface FortView {
   /** Replaces the fort on show; with `popIn` the blocks grow into place from the ground up. */
@@ -383,6 +434,8 @@ export function createFortView(scene: Scene): FortView {
   let trees: Group[] = [];
   let ropeMeshes: Mesh[] = [];
   let padList: PadMesh[] = [];
+  let moverGears: Mesh[] = [];
+  const stripes = candyTexture();
   let specs: BlockSpec[] = [];
   let goblinList: Goblin[] = [];
   let fortSpec: Fort | null = null;
@@ -405,6 +458,7 @@ export function createFortView(scene: Scene): FortView {
     ropeMeshes = [];
     for (const pad of padList) pad.dispose();
     padList = [];
+    moverGears = [];
   };
 
   const view: FortView = {
@@ -414,7 +468,13 @@ export function createFortView(scene: Scene): FortView {
       specs = fort.blocks;
       age = 0;
       popIn = pop;
-      blockMeshes = fort.blocks.map((spec) => {
+      blockMeshes = fort.blocks.map((spec, index) => {
+        if (isMover(fort, index)) {
+          const look = createMoverLook(spec.w, spec.h, stripes);
+          moverGears.push(...look.gears);
+          holder.add(look.object);
+          return look.object;
+        }
         if (spec.kind === 'tnt') {
           const crate = createTntCrate(label);
           holder.add(crate);
@@ -724,6 +784,7 @@ export function createFortView(scene: Scene): FortView {
       for (let i = effects.length - 1; i >= 0; i--)
         if (effects[i].step(delta)) effects.splice(i, 1);
       goblinList.forEach((g) => g.update(delta, elapsed));
+      moverGears.forEach((gear, i) => (gear.rotation.y = elapsed * (i % 2 ? -1.6 : 1.6)));
       for (const pad of padList) pad.update(delta);
       if (popIn && fortSpec) {
         // Everything grows into place from the ground up, with a small overshoot.

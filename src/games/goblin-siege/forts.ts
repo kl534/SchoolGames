@@ -56,6 +56,18 @@ export interface PadSpec {
   /** Fort-local centre x. */
   x: number;
 }
+/**
+ * A moving platform: the block is kinematic and slides along `axis` by `range` metres either side
+ * of where it is drawn in `blocks` (its start), once every `period` seconds, whatever lands on it.
+ */
+export interface MoverSpec {
+  block: number;
+  axis: 'x' | 'y';
+  /** Metres either side of the block's start: 0.5 to 2. */
+  range: number;
+  /** Seconds for one full swing there and back: 4 to 7. */
+  period: number;
+}
 export interface Fort {
   name: string;
   blocks: BlockSpec[];
@@ -68,6 +80,8 @@ export interface Fort {
   links?: [number, number][];
   /** Bounce pads on the ground (not blocks: they never move or break). */
   pads?: PadSpec[];
+  /** Moving platforms (kinematic blocks that slide to and fro, carrying what stands on them). */
+  movers?: MoverSpec[];
 }
 
 export const FORT_X = 26; // world x of fort-local x = 0
@@ -123,6 +137,10 @@ export function ropeEnd(b: BlockSpec, end: RopeSpec['end']): { x: number; y: num
   return { x: b.x + dx, y: b.y + b.h / 2 };
 }
 
+/** Whether a block is a moving platform. */
+export const isMover = (fort: Fort, block: number): boolean =>
+  !!fort.movers?.some((m) => m.block === block);
+
 /** Whether a block hangs from a rope or a plank link, so it need not rest on anything. */
 export function isHung(fort: Fort, block: number): boolean {
   return (
@@ -152,16 +170,26 @@ export function goblinY(fort: Fort, g: GoblinSpec): number {
   return balloonTie(fort, g).top + goblinSize(g).h / 2;
 }
 
+/** How far a goblin standing on a rising and falling mover goes above where he starts. */
+function riseOf(fort: Fort, g: GoblinSpec): number {
+  const m = fort.movers?.find((k) => k.axis === 'y' && k.block === balloonTie(fort, g).block);
+  return m ? m.range : 0;
+}
+
 /** The fort's extent in fort-local metres, goblins included. */
 export function fortBounds(fort: Fort): { minX: number; maxX: number; maxY: number } {
   let minX = Infinity;
   let maxX = -Infinity;
   let maxY = 0;
-  for (const b of fort.blocks) {
-    minX = Math.min(minX, b.x - b.w / 2);
-    maxX = Math.max(maxX, b.x + b.w / 2);
-    maxY = Math.max(maxY, b.y + b.h / 2);
-  }
+  fort.blocks.forEach((b, i) => {
+    // A mover's whole sweep counts.
+    const m = fort.movers?.find((k) => k.block === i);
+    const rx = m?.axis === 'x' ? m.range : 0;
+    const ry = m?.axis === 'y' ? m.range : 0;
+    minX = Math.min(minX, b.x - b.w / 2 - rx);
+    maxX = Math.max(maxX, b.x + b.w / 2 + rx);
+    maxY = Math.max(maxY, b.y + b.h / 2 + ry);
+  });
   for (const g of fort.goblins) {
     const size = goblinSize(g);
     const [left, right] = goblinSpan(g);
@@ -171,7 +199,7 @@ export function fortBounds(fort: Fort): { minX: number; maxX: number; maxY: numb
       maxY,
       g.kind === 'balloon'
         ? goblinY(fort, g) + BALLOON_UP + BALLOON_R
-        : goblinY(fort, g) + size.h / 2,
+        : goblinY(fort, g) + size.h / 2 + riseOf(fort, g),
     );
   }
   for (const p of fort.pads ?? []) {

@@ -24,6 +24,8 @@ import {
   glassAim,
   shieldAim,
   devShield,
+  moverAim,
+  devMover,
   blastAim,
   devAim,
   devBalloon,
@@ -236,6 +238,7 @@ function run(session: GameSession): void {
   let devRopePending = devRope();
   let devPadPending = devPad();
   let devShieldPending = devShield();
+  let devMoverPending = devMover();
 
   // Fling state.
   let flingReady = false;
@@ -606,7 +609,10 @@ function run(session: GameSession): void {
     // `?shield=1` aims the first fling at the fort's first shield goblin.
     const shield = devShieldPending ? shieldAim(playedFort, playedSturdy) : null;
     devShieldPending = false;
-    const shot = devShot() ?? blast ?? pop ?? jelly ?? glass ?? rope ?? pad ?? shield;
+    // `?mover=1` aims the first fling at the goblin on the fort's first moving platform.
+    const mover = devMoverPending ? moverAim(playedFort, playedSturdy) : null;
+    devMoverPending = false;
+    const shot = devShot() ?? blast ?? pop ?? jelly ?? glass ?? rope ?? pad ?? shield ?? mover;
     if (shot) {
       const thisTurn = turn;
       after(0.5, () => {
