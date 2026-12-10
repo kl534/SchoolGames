@@ -314,6 +314,213 @@ const rows: PlayRow[] = [
       },
     },
   },
+  {
+    id: 'step-on-2nd',
+    prompt: 'What do you do?',
+    question:
+      'Runners on first and second, no outs. Ground ball to the shortstop, right next to second base. What do you do?',
+    answer: 'Step on second',
+    wrong: ['Throw home', 'Throw to third', 'Hold the ball'],
+    say: 'Ball next to second with a force there: step on second.',
+    why: 'Both runners are forced. Step on second for one out, then throw to first for a double play.',
+    diagram: {
+      runners: ['first', 'second'],
+      outs: 0,
+      hit: { kind: 'ground', to: 'SS' },
+      show: { moves: [['SS', 'second']], throws: [['second', 'first']] },
+    },
+  },
+  {
+    id: 'dp-next',
+    prompt: 'What do you do?',
+    question:
+      "Runner on first, one out. You're the second baseman and step on second for the force. What do you do next?",
+    answer: 'Throw to first',
+    wrong: ['Tag the runner', 'Throw home', 'Hold the ball'],
+    say: 'After the force at second, throw to first.',
+    why: 'Throw to first to get the batter for a double play. That ends the inning.',
+    diagram: {
+      runners: ['first'],
+      outs: 1,
+      hit: { kind: 'ground', to: 'SS' },
+      show: {
+        moves: [['2B', 'second']],
+        throws: [
+          ['SS', 'second'],
+          ['second', 'first'],
+        ],
+      },
+    },
+  },
+  {
+    id: 'cut-it-off',
+    prompt: 'What do you do?',
+    question:
+      "You're the cutoff man on a throw home. The runner will score easily, and the batter is heading for second. What do you do?",
+    answer: 'Cut the ball off',
+    wrong: ['Let it go home', 'Duck', 'Throw to first'],
+    say: 'When the throw home is too late, cut it off.',
+    why: 'If the runner will score anyway, cut the throw off and throw to second to stop the batter.',
+    diagram: {
+      runners: ['second'],
+      outs: 1,
+      hit: { kind: 'line', to: 'RF' },
+      show: {
+        moves: [['1B', 'cutoff-home']],
+        throws: [
+          ['RF', 'cutoff-home'],
+          ['cutoff-home', 'second'],
+        ],
+      },
+    },
+  },
+  {
+    id: 'double-to-3rd',
+    prompt: 'Where do you throw?',
+    question:
+      'Nobody on. The batter hits the ball into the left field corner and tries for third. Where do you throw?',
+    answer: 'Third base',
+    wrong: ['Second base', 'Home plate', 'First base'],
+    say: 'Batter going for third: throw to third base.',
+    why: 'Throw ahead of the runner, through the shortstop as the relay.',
+    diagram: {
+      outs: 0,
+      hit: { kind: 'line', to: 'left-line' },
+      show: {
+        moves: [['SS', 'relay-left']],
+        throws: [
+          ['left-line', 'relay-left'],
+          ['relay-left', 'third'],
+        ],
+      },
+    },
+  },
+  {
+    id: 'big-lead',
+    prompt: 'Where do you throw?',
+    question:
+      'Your team leads by 5. Runner on third, no outs, infield back. Ground ball to the shortstop. Where do you throw?',
+    answer: 'First base',
+    wrong: ['Home plate', 'Third base', 'Second base'],
+    say: 'With a big lead and the infield back: throw to first.',
+    why: 'With a big lead, the infield plays back and trades the run for a sure out at first.',
+    diagram: {
+      runners: ['third'],
+      outs: 0,
+      hit: { kind: 'ground', to: 'SS' },
+      show: { throws: [['SS', 'first']] },
+    },
+  },
+  {
+    id: 'appeal-3rd',
+    prompt: 'Where do you throw?',
+    question:
+      'Runner on third, one out. You catch a fly ball in left field, but the runner left third before the catch. Where do you throw?',
+    answer: 'Third base',
+    wrong: ['Home plate', 'Second base', 'First base'],
+    say: 'Runner left early: throw to third and appeal.',
+    why: 'Throw to third, step on the bag and tell the umpire the runner left early. He is out.',
+    diagram: {
+      runners: ['third'],
+      outs: 1,
+      hit: { kind: 'fly', to: 'LF' },
+      show: { throws: [['LF', 'third']] },
+    },
+  },
+  {
+    id: 'pop-runner-off',
+    prompt: 'Where do you throw?',
+    question:
+      'Runner on second, one out. You catch a pop-up at shortstop, and the runner has wandered off second. Where do you throw?',
+    answer: 'Second base',
+    wrong: ['First base', 'Third base', 'Home plate'],
+    say: 'After a catch, throw to the base the runner left.',
+    why: 'The runner must get back to second after a catch. Get the ball there first for a double play.',
+    diagram: {
+      runners: ['second'],
+      outs: 1,
+      hit: { kind: 'pop', to: 'SS' },
+      show: { throws: [['SS', 'second']] },
+    },
+  },
+  {
+    id: 'loaded-comebacker',
+    prompt: 'Where do you throw?',
+    question: 'Bases loaded, one out. Ground ball back to the pitcher. Where do you throw?',
+    answer: 'Home plate',
+    wrong: ['First base', 'Second base', 'Third base'],
+    say: 'Bases loaded, ball back to the pitcher: throw home.',
+    why: 'Every runner is forced. Throw home for the force, and the catcher can throw to first for a double play.',
+    diagram: {
+      runners: ['first', 'second', 'third'],
+      outs: 1,
+      hit: { kind: 'ground', to: 'P' },
+      show: {
+        throws: [
+          ['P', 'home'],
+          ['home', 'first'],
+        ],
+      },
+    },
+  },
+  {
+    id: 'trail-runner',
+    prompt: 'Where do you throw?',
+    question:
+      'Runner on second. Base hit to center field. The runner will score easily, and the batter rounds first. Where do you throw?',
+    answer: 'Second base',
+    wrong: ['Home plate', 'Third base', 'First base'],
+    say: 'No play at home: throw to second.',
+    why: "Don't throw home when you can't get the runner. Throw to second to keep the batter at first.",
+    diagram: {
+      runners: ['second'],
+      outs: 0,
+      hit: { kind: 'line', to: 'CF' },
+      show: { throws: [['CF', 'second']], runs: [['second', 'home']] },
+    },
+  },
+  {
+    id: 'no-throw',
+    prompt: 'What do you do?',
+    question:
+      'Nobody on. Slow roller to third, and the batter is almost at first already. What do you do?',
+    answer: 'Hold the ball',
+    wrong: ['Throw to first', 'Throw to second', 'Throw home'],
+    say: 'No chance for the out: hold the ball.',
+    why: "If you can't get the out, don't throw. A hurried throw can sail away and give a free base.",
+    diagram: { outs: 0, hit: { kind: 'bunt', to: 'bunt-3B' }, lit: ['3B'] },
+  },
+  {
+    id: 'aim-chest',
+    prompt: 'Where do you aim?',
+    question: 'When you throw to a teammate, where should you aim?',
+    answer: "Fielder's chest",
+    wrong: ['Over the head', 'At the feet', 'Off to the side'],
+    say: "Aim every throw at your teammate's chest.",
+    why: 'A throw at the chest is the easiest to catch. Step toward the target and follow through.',
+    diagram: { textOnly: true },
+  },
+  {
+    id: 'pitcher-dp',
+    prompt: 'Where do you throw?',
+    question: 'Runner on first, one out. Ground ball back to the pitcher. Where do you throw?',
+    answer: 'Second base',
+    wrong: ['First base', 'Third base', 'Home plate'],
+    say: 'Runner on first, ball back to the pitcher: throw to second.',
+    why: 'The runner on first is forced. Get the lead runner at second and start a double play.',
+    diagram: {
+      runners: ['first'],
+      outs: 1,
+      hit: { kind: 'ground', to: 'P' },
+      show: {
+        moves: [['SS', 'second']],
+        throws: [
+          ['P', 'second'],
+          ['second', 'first'],
+        ],
+      },
+    },
+  },
 ];
 
 export const baseballDefense = playTopic(

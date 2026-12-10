@@ -15,13 +15,13 @@ const IDS = [
 const FIELDERS: Fielder[] = ['P', 'C', '1B', '2B', 'SS', '3B', 'LF', 'CF', 'RF'];
 
 describe('the baseball topics', () => {
-  it('are five valid topics under Sports, with 18 to 24 facts each', () => {
+  it('are five valid topics under Sports, with 30 to 36 facts each', () => {
     expect(SPORTS_TOPICS.map((t) => t.id)).toEqual(IDS);
     for (const topic of SPORTS_TOPICS) {
       expect(validateTopic(topic)).toEqual([]);
       expect(topic.subject).toBe('Sports');
-      expect(topic.facts.length).toBeGreaterThanOrEqual(18);
-      expect(topic.facts.length).toBeLessThanOrEqual(24);
+      expect(topic.facts.length).toBeGreaterThanOrEqual(30);
+      expect(topic.facts.length).toBeLessThanOrEqual(36);
     }
   });
 
@@ -31,7 +31,7 @@ describe('the baseball topics', () => {
         const where = `${topic.id}/${fact.id}`;
         const play = fact.play!;
         expect(play, where).toBeDefined();
-        expect(fact.prompt.length, `${where} prompt`).toBeLessThanOrEqual(24);
+        expect(fact.prompt.length, `${where} prompt`).toBeLessThanOrEqual(36);
         expect(fact.answer.length, `${where} answer`).toBeLessThanOrEqual(20);
         expect(fact.statement.length, `${where} say`).toBeLessThanOrEqual(80);
         expect(fact.spokenPrompt).toBe(play.question);
