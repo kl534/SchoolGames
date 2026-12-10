@@ -38,6 +38,10 @@ export const SPOT_XY: Record<Spot, [number, number]> = {
   '3rd-home': [168, 238],
   'over-fence': [330, 22],
   'dugout-1B': [330, 262],
+  'behind-2nd': [200, 112],
+  'hole-left': [145, 170],
+  'cutoff-left': [168, 222],
+  'left-line': [56, 126],
 };
 
 /** The foul lines leave home at 45 degrees each side and end here; the fence is an arc between. */

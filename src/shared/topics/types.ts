@@ -60,6 +60,10 @@ export const EXTRA_SPOTS = [
   '3rd-home',
   'over-fence',
   'dugout-1B',
+  'behind-2nd',
+  'hole-left',
+  'cutoff-left',
+  'left-line',
 ] as const;
 /** A named point on the field; coordinates in `SPOT_XY` (src/shared/plays/geometry.ts). */
 export type Spot = Fielder | Base | (typeof EXTRA_SPOTS)[number];
