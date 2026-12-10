@@ -23,6 +23,7 @@ import {
 } from 'three';
 import { buildCaves } from './caves';
 import { buildPirate } from './pirate';
+import { buildCandy } from './candy';
 import { FORT_X } from './forts';
 import { WORLDS, type WorldTheme } from './worlds';
 
@@ -401,6 +402,10 @@ export function buildScenery(scene: Scene): Scenery {
   const pirate = buildPirate();
   scene.add(pirate.group);
 
+  // Candy Land extras: gumdrop hills, lollipop trees, candy canes, a chocolate river and sprinkles.
+  const candy = buildCandy();
+  scene.add(candy.group);
+
   // Five puffy clouds drifting slowly to the right, and round again.
   const clouds: { group: Group; speed: number }[] = [];
   const puff = new SphereGeometry(1, 12, 8);
@@ -448,6 +453,7 @@ export function buildScenery(scene: Scene): Scenery {
       }
       if (caves.group.visible) caves.update(elapsed);
       if (pirate.group.visible) pirate.update(elapsed, delta);
+      if (candy.group.visible) candy.update(elapsed, delta);
       if (swamp.visible) {
         for (let i = 0; i < FIREFLIES; i++) {
           flyData[i * 3] = flyHome[i * 3] + Math.sin(elapsed * 0.5 + i * 1.7) * 1.2;
@@ -502,6 +508,8 @@ export function buildScenery(scene: Scene): Scenery {
       caves.group.visible = isCaves;
       const isPirate = theme.extras === 'pirate';
       pirate.group.visible = isPirate;
+      const isCandy = theme.extras === 'candy';
+      candy.group.visible = isCandy;
       // Underground: no clouds or sun, and the light a little dimmer and cooler.
       for (const c of clouds) c.group.visible = !isCaves;
       sunDisc.visible = !isCaves;
@@ -513,7 +521,7 @@ export function buildScenery(scene: Scene): Scenery {
       scene.fog =
         theme.extras === 'swamp' ? new Fog(SWAMP_FOG.color, SWAMP_FOG.near, SWAMP_FOG.far) : null;
       hillList.forEach((hill) =>
-        hill.scale.set(...(isDesert || isPirate ? DUNE_SCALE : HILL_SCALE)),
+        hill.scale.set(...(isDesert || isPirate || isCandy ? DUNE_SCALE : HILL_SCALE)),
       );
       // A big pale sun disc in the desert.
       sunDisc.scale.setScalar(isDesert ? 2.2 : isSky ? 3.4 : 1);

@@ -251,6 +251,43 @@ export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WOR
         [-0.11, 0.02, 0.215],
       );
       head.add(patch);
+    } else if (theme.kingGear === 'candy') {
+      // A crown of candy: a pink-and-white striped band with five gumdrops on top, and a lollipop
+      // sceptre in his hand (a white stick and a red-and-white swirl disc).
+      const pink = new MeshStandardMaterial({ color: 0xff6fb5, roughness: 0.4 });
+      const sugar = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+      const band = new Mesh(new CylinderGeometry(0.2, 0.22, 0.1, 12), pink);
+      crown.add(band);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        crown.add(ball(sugar, [0.03, 0.055, 0.03], [Math.sin(a) * 0.21, 0, Math.cos(a) * 0.21]));
+      }
+      const drops = [0xff5252, 0xffd54f, 0x66e08a, 0x4fc3ff, 0xc774ff];
+      drops.forEach((color, i) => {
+        const x = (i - 2) * 0.095;
+        crown.add(
+          ball(
+            new MeshStandardMaterial({ color, roughness: 0.3 }),
+            [0.052, 0.07, 0.052],
+            [x, 0.1 - Math.abs(i - 2) * 0.012, 0],
+          ),
+        );
+      });
+      const sceptre = new Group();
+      sceptre.position.set(0.4, -0.2, 0.18);
+      const stick = new Mesh(new CylinderGeometry(0.018, 0.018, 0.6, 6), sugar);
+      stick.position.y = 0.05;
+      sceptre.add(stick);
+      const disc = new Mesh(new CylinderGeometry(0.13, 0.13, 0.04, 16), pink);
+      disc.rotation.x = Math.PI / 2;
+      disc.position.y = 0.4;
+      sceptre.add(disc);
+      for (let i = 0; i < 4; i++) {
+        const arc = new Mesh(new TorusGeometry(0.03 + i * 0.026, 0.009, 4, 14), sugar);
+        arc.position.set(0, 0.4, 0.025);
+        sceptre.add(arc);
+      }
+      visual.add(sceptre);
     } else {
       const band = new Mesh(new CylinderGeometry(0.2, 0.22, 0.1, 12), gold);
       crown.add(band);

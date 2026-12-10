@@ -34,6 +34,15 @@ import {
   ropeEnd,
 } from './forts';
 import { addShield, onShield, type ShapeContact } from './shields';
+import {
+  carriedBodies,
+  driveMovers,
+  makeKinematic,
+  moverSpeed,
+  placeMovers,
+  startingRiders,
+  type MoverBody,
+} from './movers';
 import { GRAVITY, LAUNCH_POINT, launchVelocity, type Aim } from './rules';
 
 export const FIXED_STEP = 1 / 120;
@@ -288,6 +297,9 @@ export function createPhysics(): Physics {
   /** Per goblin: its shield's box (null for a goblin without one), and whether this shot has been blocked. */
   let shields: (Shape | null)[] = [];
   let shieldShot = false;
+  /** The fort's moving platforms (kinematic blocks), and what each carries right now. */
+  let movers: MoverBody[] = [];
+  let carried = new Map<Body, { x: number; y: number }>();
   /** The ropes of the fort (then its plank links): constraints, the knot body and both ends. */
   let ropeList: {
     cons: (DistanceConstraint | PointToPointConstraint)[];
@@ -534,6 +546,7 @@ export function createPhysics(): Physics {
     events.push({ type: 'blast', index: tag.index, x: cx, y: cy });
     for (const body of world.bodies) {
       if (body === ground || body === tnt || removals.includes(body)) continue;
+      if (body.type === Body.KINEMATIC) continue; // a blast never moves a mover
       const other = tags.get(body);
       if (!other) continue; // hooks, knots and string anchors
       if (other.type === 'goblin' && out[other.index]) continue;
@@ -593,6 +606,8 @@ export function createPhysics(): Physics {
     softUntil = [];
     shields = [];
     shieldShot = false;
+    movers = [];
+    carried = new Map();
     pendingBlasts = [];
     rockBody = null;
     events = [];
@@ -607,9 +622,14 @@ export function createPhysics(): Physics {
     );
   };
 
-  const isStill = (body: Body): boolean =>
-    body.sleepState === Body.SLEEPING ||
-    (body.velocity.length() < STILL_SPEED && body.angularVelocity.length() < STILL_ANGULAR);
+  /** Still: asleep, or hardly moving (a body riding a mover: hardly moving against the mover). */
+  const isStill = (body: Body): boolean => {
+    if (body.sleepState === Body.SLEEPING) return true;
+    const frame = carried.get(body);
+    const vx = body.velocity.x - (frame?.x ?? 0);
+    const vy = body.velocity.y - (frame?.y ?? 0);
+    return Math.hypot(vx, vy) < STILL_SPEED && body.angularVelocity.length() < STILL_ANGULAR;
+  };
 
   /**
    * cannon-es never wakes a sleeping body whose support went away (broken ice, exploded TNT, a
@@ -655,7 +675,9 @@ export function createPhysics(): Physics {
     goblins.forEach((body, i) => {
       if (balloons[i]) body.force.y += body.mass * GRAVITY;
     });
+    driveMovers(movers, sinceBuild, FIXED_STEP);
     world.step(FIXED_STEP);
+    placeMovers(movers, sinceBuild + FIXED_STEP);
     for (const l of padLaunches) l.body.velocity.set(l.vx, l.vy, 0);
     padLaunches = [];
     flushStrings();
@@ -740,9 +762,22 @@ export function createPhysics(): Physics {
 
     wakeUnsupported();
 
+    // What a mover carries is judged against the mover, and never sleeps (the mover never rests).
+    if (movers.length > 0) {
+      carried = carriedBodies(world.contacts, movers, (b) => {
+        const t = tags.get(b)?.type;
+        return t === 'block' || t === 'goblin';
+      });
+      for (const [body] of carried) {
+        if (body.type !== Body.DYNAMIC) continue;
+        body.allowSleep = false;
+        if (body.sleepState === Body.SLEEPING) body.wakeUp();
+      }
+    }
+
     let still = true;
     for (const body of world.bodies) {
-      if (body === ground) continue;
+      if (body === ground || body.type === Body.KINEMATIC) continue;
       if (!isStill(body)) {
         still = false;
         break;
@@ -1084,10 +1119,32 @@ export function createPhysics(): Physics {
           balloons[index] = { rope, anchor, block: tie.block, x: tie.x };
         }
       });
+      // Moving platforms: their blocks turn kinematic, and what stands on them starts at their speed
+      // and never sleeps.
+      (fort.movers ?? []).forEach((spec) => {
+        const body = blocks[spec.block]!;
+        makeKinematic(body);
+        movers.push({ spec, body, x0: body.position.x, y0: body.position.y });
+      });
+      if (movers.length > 0) placeMovers(movers, 0);
       if (!dropping && (fort.links?.length ?? 0) > 0) {
         // A rope bridge sags a little under its load: let it settle before the fort shows.
         for (let i = 0; i < BRIDGE_SAG_STEPS; i++) world.step(FIXED_STEP);
         events = [];
+      }
+      if (movers.length > 0) {
+        // What stands on a mover starts at its speed and never sleeps.
+        for (const r of startingRiders(fort)) {
+          const body = r.kind === 'block' ? blocks[r.index]! : goblins[r.index];
+          const m = movers[r.mover];
+          body.allowSleep = false;
+          body.wakeUp();
+          body.velocity.set(
+            m.spec.axis === 'x' ? moverSpeed(m.spec, 0) : 0,
+            m.spec.axis === 'y' ? moverSpeed(m.spec, 0) : 0,
+            0,
+          );
+        }
       }
       if (!dropping) {
         for (const body of world.bodies) if (body !== ground && body.allowSleep) body.sleep();

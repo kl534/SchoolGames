@@ -21,6 +21,7 @@ import {
   goblinSpan,
   goblinY,
   isHung,
+  isMover,
   SHIELD_H,
   SHIELD_W,
   HOOK_TRUNK_W,
@@ -53,6 +54,7 @@ import {
   type ShotOutcome,
 } from '../src/games/goblin-siege/rules';
 import { kingFort } from '../src/games/goblin-siege/dev';
+import { moverOffset, startingRiders } from '../src/games/goblin-siege/movers';
 import {
   fireworkBursts,
   FIREWORK_LIFE,
@@ -248,13 +250,15 @@ describe('calls', () => {
     expect(outcomeLine('Sky Castle', 7)).toBe('You cleared the Sky Castle with 7 rocks!');
     expect(outcomeLine('Crystal Caves', 5)).toBe('You cleared the Crystal Caves with 5 rocks!');
     expect(outcomeLine('Pirate Cove', 6)).toBe('You cleared the Pirate Cove with 6 rocks!');
-    expect(finalOutcomeLine(1)).toBe('You beat all 80 goblin forts with 1 rock!');
-    expect(finalOutcomeLine(63)).toBe('You beat all 80 goblin forts with 63 rocks!');
+    expect(outcomeLine('Candy Land', 8)).toBe('You cleared the Candy Land with 8 rocks!');
+    expect(finalOutcomeLine(1)).toBe('You beat all 90 goblin forts with 1 rock!');
+    expect(finalOutcomeLine(63)).toBe('You beat all 90 goblin forts with 63 rocks!');
     expect(worldStartSpeech(0)).toBe('World 1: Meadow!');
     expect(worldStartSpeech(4)).toBe('World 5: Volcano!');
     expect(worldStartSpeech(5)).toBe('World 6: Sky Castle!');
     expect(worldStartSpeech(6)).toBe('World 7: Crystal Caves!');
     expect(worldStartSpeech(7)).toBe('World 8: Pirate Cove!');
+    expect(worldStartSpeech(8)).toBe('World 9: Candy Land!');
   });
 });
 
@@ -284,7 +288,7 @@ describe('the Mega Boulder rule', () => {
 });
 
 describe('worlds', () => {
-  it('has the eight names in order', () => {
+  it('has the nine names in order', () => {
     expect(WORLDS.map((w) => w.name)).toEqual([
       'Meadow',
       'Snowy Peaks',
@@ -294,13 +298,14 @@ describe('worlds', () => {
       'Sky Castle',
       'Crystal Caves',
       'Pirate Cove',
+      'Candy Land',
     ]);
     expect(WORLDS.filter((w) => w.extras === 'snow').map((w) => w.name)).toEqual(['Snowy Peaks']);
   });
 
   it('groups forts in tens', () => {
-    expect([0, 9, 10, 15, 49, 50, 59, 60, 69, 70, 79].map(worldOf)).toEqual([
-      0, 0, 1, 1, 4, 5, 5, 6, 6, 7, 7,
+    expect([0, 9, 10, 15, 49, 50, 59, 60, 69, 70, 79, 80, 89].map(worldOf)).toEqual([
+      0, 0, 1, 1, 4, 5, 5, 6, 6, 7, 7, 8, 8,
     ]);
     expect([0, 9, 10, 15, 49, 59, 69].map(isWorldFort)).toEqual([
       false,
@@ -429,6 +434,7 @@ describe('the Desert Dunes forts', () => {
       'sky',
       'caves',
       'pirate',
+      'candy',
     ]);
   });
 });
@@ -544,7 +550,8 @@ describe('the Spooky Swamp forts', () => {
         worldOf(i) !== 4 &&
         worldOf(i) !== 5 &&
         worldOf(i) !== 6 &&
-        worldOf(i) !== 7
+        worldOf(i) !== 7 &&
+        worldOf(i) !== 8
       )
         expect(f.hooks, f.name).toBeUndefined();
     });
@@ -612,6 +619,7 @@ describe('the Volcano forts', () => {
       0xe9e4f2,
       0x6f6a85,
       0x9b8b73,
+      0xf5e6c8,
     ]);
     expect(STONE_GREY).toBe(0x8d8f94);
     expect(WORLDS.filter((w) => w.extras === 'volcano').map((w) => w.name)).toEqual(['Volcano']);
@@ -730,11 +738,12 @@ describe('the Sky Castle forts', () => {
     expect(isFinalFort(49)).toBe(false);
     expect(isFinalFort(59)).toBe(false);
     expect(isFinalFort(69)).toBe(false);
-    expect(isFinalFort(79)).toBe(true);
+    expect(isFinalFort(79)).toBe(false);
+    expect(isFinalFort(89)).toBe(true);
     expect(isFinalFort(15, 16)).toBe(true);
     expect(isFinalFort(14, 16)).toBe(false);
     expect(nextFort(FORTS.length - 1)).toBe(0);
-    expect(finalOutcomeLine(7)).toBe('You beat all 80 goblin forts with 7 rocks!');
+    expect(finalOutcomeLine(7)).toBe('You beat all 90 goblin forts with 7 rocks!');
     expect(finalOutcomeLine(9, 3)).toBe('You beat all 3 goblin forts with 9 rocks!');
   });
 
@@ -1034,14 +1043,11 @@ describe('the Pirate Cove forts', () => {
     FORTS[i].goblins.filter((g) => (g.kind ?? 'plain') === kind).length;
   const blocks = (i: number, kind: string) => FORTS[i].blocks.filter((b) => b.kind === kind).length;
 
-  it('completes world 8: fort 80 is the last fort and the grand finish, where ?king=1 goes', () => {
-    expect(FORTS).toHaveLength(80);
-    expect(WORLDS).toHaveLength(8);
-    expect(FORTS.slice(70)).toHaveLength(10);
+  it('completes world 8: fort 80 is an ordinary world fort now, where ?king=1 goes for Pirate Cove', () => {
+    expect(FORTS.slice(70, 80)).toHaveLength(10);
     expect(isWorldFort(79)).toBe(true);
     expect(FORTS[79].goblins.some((g) => g.kind === 'king')).toBe(true);
     expect(FORTS[79].name).toBe("Pirate King's Galleon");
-    expect(kingFort(FORTS.length - 1)).toBe(79);
     expect(kingFort(75)).toBe(79);
     const call = callFor({
       knocked: 1,
@@ -1057,11 +1063,11 @@ describe('the Pirate Cove forts', () => {
     expect(VOICE_LINES).toContain('You beat the Goblin King! Pirate Cove cleared!');
   });
 
-  it('gives the finale to fort 80 only; the old last fort (70) is ordinary', () => {
-    FORTS.forEach((_, i) => expect(isFinalFort(i), `fort ${i}`).toBe(i === 79));
-    expect(nextFort(79)).toBe(0);
-    expect(nextFort(69)).toBe(70);
-    expect(finalOutcomeLine(7)).toBe('You beat all 80 goblin forts with 7 rocks!');
+  it('gives fort 80 the ordinary world-fort ending (no finale): its call, then on to Candy Land', () => {
+    expect(isFinalFort(79)).toBe(false);
+    expect(nextFort(79)).toBe(80);
+    expect(isWorldStart(nextFort(79))).toBe(true);
+    expect(worldStartSpeech(worldOf(80))).toBe('World 9: Candy Land!');
     expect(outcomeLine(WORLDS[worldOf(79)].name, 5)).toBe(
       'You cleared the Pirate Cove with 5 rocks!',
     );
@@ -1181,7 +1187,302 @@ describe('the Pirate Cove forts', () => {
   });
 
   it('keeps every fort within the goblin counts of its place in the world', () => {
-    FORTS.slice(70).forEach((f, n) => {
+    FORTS.slice(70, 80).forEach((f, n) => {
+      const goblins = f.goblins.length;
+      const [lo, hi] = n < 3 ? [3, 4] : n < 7 ? [4, 5] : n < 9 ? [5, 6] : [5, 7];
+      expect(goblins, f.name).toBeGreaterThanOrEqual(lo);
+      expect(goblins, f.name).toBeLessThanOrEqual(hi);
+    });
+  });
+});
+
+describe('the Candy Land forts', () => {
+  const FIRST = 80;
+  const count = (i: number, kind: string) =>
+    FORTS[i].goblins.filter((g) => (g.kind ?? 'plain') === kind).length;
+  const blocks = (i: number, kind: string) => FORTS[i].blocks.filter((b) => b.kind === kind).length;
+  const movers = (i: number) => FORTS[i].movers ?? [];
+  const ridingGoblins = (i: number) =>
+    startingRiders(FORTS[i]).filter((r) => r.kind === 'goblin').length;
+
+  it('completes world 9: fort 90 is the last fort and the grand finish, where ?king=1 goes', () => {
+    expect(FORTS).toHaveLength(90);
+    expect(WORLDS).toHaveLength(9);
+    expect(FORTS.slice(80)).toHaveLength(10);
+    expect(isWorldFort(89)).toBe(true);
+    expect(FORTS[89].goblins.some((g) => g.kind === 'king')).toBe(true);
+    expect(FORTS[89].name).toBe("Candy King's Gingerbread Castle");
+    expect(kingFort(FORTS.length - 1)).toBe(89);
+    expect(kingFort(85)).toBe(89);
+    const call = callFor({
+      knocked: 1,
+      touchedFort: true,
+      fortCleared: true,
+      worldFort: true,
+      worldName: WORLDS[worldOf(89)].name,
+    });
+    expect(call.speech).toBe('You beat the Goblin King! Candy Land cleared!');
+    expect(CALL_LINES).toContain(call.speech);
+    expect(CALL_LINES).toContain('World 9: Candy Land!');
+    expect(VOICE_LINES).toContain('World 9: Candy Land!');
+    expect(VOICE_LINES).toContain('You beat the Goblin King! Candy Land cleared!');
+  });
+
+  it('gives the finale to fort 90 only; the old last fort (80) is ordinary', () => {
+    FORTS.forEach((_, i) => expect(isFinalFort(i), `fort ${i}`).toBe(i === 89));
+    expect(nextFort(89)).toBe(0);
+    expect(nextFort(79)).toBe(80);
+    expect(finalOutcomeLine(7)).toBe('You beat all 90 goblin forts with 7 rocks!');
+    expect(outcomeLine(WORLDS[worldOf(89)].name, 5)).toBe(
+      'You cleared the Candy Land with 5 rocks!',
+    );
+  });
+
+  it('has the Candy Land theme: mint grass, a pink sky, a candy King and sturdiness 2.1', () => {
+    expect(WORLDS[8]).toMatchObject({
+      name: 'Candy Land',
+      sky: 0xffc8e6,
+      ground: 0xb8f2d8,
+      dirt: 0xffd1dc,
+      hills: [0xff9ec7, 0xffb3d6, 0xa8e6cf],
+      extras: 'candy',
+      stoneTint: 0xf5e6c8,
+      kingCape: 0xff6fb5,
+      kingTrim: 0xffffff,
+      kingGear: 'candy',
+      sturdiness: 2.1,
+    });
+    expect(WORLDS.filter((w) => w.extras === 'candy')).toHaveLength(1);
+  });
+
+  it('brings moving platforms in alone: none before fort 82, each a valid wood or stone plank', () => {
+    FORTS.slice(0, FIRST + 1).forEach((f) => expect(f.movers, f.name).toBeUndefined());
+    expect(movers(FIRST + 1)).toHaveLength(1);
+    FORTS.forEach((f) => {
+      const seen = new Set<number>();
+      for (const m of f.movers ?? []) {
+        expect(f.blocks[m.block], `${f.name}: mover block`).toBeDefined();
+        expect(seen.has(m.block), `${f.name}: one mover a block`).toBe(false);
+        seen.add(m.block);
+        expect(['x', 'y']).toContain(m.axis);
+        expect(m.range).toBeGreaterThanOrEqual(0.5);
+        expect(m.range).toBeLessThanOrEqual(2);
+        expect(m.period).toBeGreaterThanOrEqual(4);
+        expect(m.period).toBeLessThanOrEqual(7);
+        expect(['wood', 'stone'], `${f.name}: a mover never breaks`).toContain(
+          f.blocks[m.block].kind,
+        );
+        expect(isHung(f, m.block), `${f.name}: a mover is not hung`).toBe(false);
+      }
+    });
+  });
+
+  it('follows start + range x sin(2 pi t / period)', () => {
+    const m = { block: 0, axis: 'x' as const, range: 1.5, period: 5 };
+    expect(moverOffset(m, 0)).toBe(0);
+    expect(moverOffset(m, 1.25)).toBeCloseTo(1.5, 9);
+    expect(moverOffset(m, 2.5)).toBeCloseTo(0, 9);
+    expect(moverOffset(m, 3.75)).toBeCloseTo(-1.5, 9);
+    expect(moverOffset(m, 5)).toBeCloseTo(0, 9);
+  });
+
+  it('keeps every mover sweep clear of other blocks, hooks, pads and goblins', () => {
+    FORTS.forEach((f) => {
+      const ms = f.movers ?? [];
+      if (ms.length === 0) return;
+      const riders = startingRiders(f);
+      const rider = (kind: 'block' | 'goblin', index: number) =>
+        riders.find((r) => r.kind === kind && r.index === index);
+      /** The region something occupies over a whole swing of mover `mi`. */
+      const sweep = (box: { x0: number; x1: number; y0: number; y1: number }, mi: number) => {
+        const m = ms[mi];
+        return m.axis === 'x'
+          ? { ...box, x0: box.x0 - m.range, x1: box.x1 + m.range }
+          : { ...box, y0: box.y0 - m.range, y1: box.y1 + m.range };
+      };
+      const hit = (
+        a: { x0: number; x1: number; y0: number; y1: number },
+        b: { x0: number; x1: number; y0: number; y1: number },
+      ) =>
+        Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > EPS &&
+        Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > EPS;
+      const blockBox = (b: BlockSpec) => ({
+        x0: b.x - b.w / 2,
+        x1: b.x + b.w / 2,
+        y0: b.y - b.h / 2,
+        y1: b.y + b.h / 2,
+      });
+      const goblinBox = (g: (typeof f.goblins)[number]) => {
+        const [x0, x1] = goblinSpan(g);
+        const y = goblinY(f, g);
+        const h = goblinSize(g).h;
+        // A balloon goblin takes the balloon over him too.
+        return {
+          x0,
+          x1,
+          y0: y - h / 2,
+          y1: y + h / 2 + (g.kind === 'balloon' ? BALLOON_UP + BALLOON_R : 0),
+        };
+      };
+      // What moves: each mover, then what rides it, as boxes swept over its swing.
+      const moving: { label: string; mi: number; box: ReturnType<typeof blockBox> }[] = [];
+      ms.forEach((m, mi) =>
+        moving.push({ label: `mover ${m.block}`, mi, box: sweep(blockBox(f.blocks[m.block]), mi) }),
+      );
+      for (const r of riders) {
+        const box =
+          r.kind === 'block' ? blockBox(f.blocks[r.index]) : goblinBox(f.goblins[r.index]);
+        moving.push({
+          label: `${r.kind} ${r.index} on mover ${r.mover}`,
+          mi: r.mover,
+          box: sweep(box, r.mover),
+        });
+      }
+      for (const a of moving) {
+        f.blocks.forEach((b, n) => {
+          if (isMover(f, n) || rider('block', n)) return;
+          expect(hit(a.box, blockBox(b)), `${f.name}: ${a.label} sweeps into block ${n}`).toBe(
+            false,
+          );
+        });
+        f.goblins.forEach((g, n) => {
+          if (rider('goblin', n)) return;
+          expect(hit(a.box, goblinBox(g)), `${f.name}: ${a.label} sweeps into goblin ${n}`).toBe(
+            false,
+          );
+        });
+        for (const h of f.hooks ?? []) {
+          const base = h.base ?? h.x;
+          const tree = { x0: base - HOOK_TRUNK_W / 2, x1: base + HOOK_TRUNK_W / 2, y0: 0, y1: h.y };
+          expect(hit(a.box, tree), `${f.name}: ${a.label} sweeps into a hook tree`).toBe(false);
+        }
+        for (const p of f.pads ?? []) {
+          const pad = { x0: p.x - PAD_W / 2, x1: p.x + PAD_W / 2, y0: 0, y1: PAD_H };
+          expect(hit(a.box, pad), `${f.name}: ${a.label} sweeps into a pad`).toBe(false);
+        }
+        // And never down into the ground.
+        expect(a.box.y0, `${f.name}: ${a.label} sweeps down to the ground`).toBeGreaterThanOrEqual(
+          1.3,
+        );
+      }
+      // Two movers (and their riders) never sweep into each other.
+      moving.forEach((a, n) =>
+        moving.slice(n + 1).forEach((b) => {
+          if (a.mi === b.mi) return;
+          expect(hit(a.box, b.box), `${f.name}: ${a.label} and ${b.label}`).toBe(false);
+        }),
+      );
+      // Everything stays inside the fort's bounds, sweeps included.
+      const bounds = fortBounds(f);
+      for (const a of moving) {
+        expect(a.box.x0).toBeGreaterThanOrEqual(bounds.minX - EPS);
+        expect(a.box.x1).toBeLessThanOrEqual(bounds.maxX + EPS);
+        expect(a.box.y1).toBeLessThanOrEqual(bounds.maxY + EPS);
+      }
+      expect(bounds.maxX - bounds.minX, f.name).toBeLessThanOrEqual(MAX_FORT_W);
+      expect(bounds.maxY, f.name).toBeLessThanOrEqual(MAX_FORT_H);
+    });
+  });
+
+  it('seats every goblin on a mover at least 0.2 m from the plank ends, with the plank under him', () => {
+    FORTS.forEach((f) => {
+      for (const r of startingRiders(f)) {
+        if (r.kind !== 'goblin') continue;
+        const g = f.goblins[r.index];
+        const plank = f.blocks[f.movers![r.mover].block];
+        const [left, right] = goblinSpan(g);
+        expect(
+          left - (plank.x - plank.w / 2),
+          `${f.name}: goblin ${r.index}`,
+        ).toBeGreaterThanOrEqual(0.2 - EPS);
+        expect(
+          plank.x + plank.w / 2 - right,
+          `${f.name}: goblin ${r.index}`,
+        ).toBeGreaterThanOrEqual(0.2 - EPS);
+        expect(goblinY(f, g) - goblinSize(g).h / 2).toBeCloseTo(plank.y + plank.h / 2, 6);
+      }
+    });
+  });
+
+  it('counts the sweep of a mover in the fort bounds', () => {
+    const plank: BlockSpec = { kind: 'wood', x: 0, y: 3, w: 2, h: 0.3 };
+    const bare = { name: 'x', blocks: [plank], goblins: [] };
+    expect(fortBounds(bare)).toMatchObject({ minX: -1, maxX: 1 });
+    const sideways = { ...bare, movers: [{ block: 0, axis: 'x' as const, range: 1.5, period: 5 }] };
+    expect(fortBounds(sideways)).toMatchObject({ minX: -2.5, maxX: 2.5 });
+    const upDown = { ...bare, movers: [{ block: 0, axis: 'y' as const, range: 1, period: 5 }] };
+    expect(fortBounds(upDown).maxY).toBeCloseTo(3.15 + 1, 9);
+    // A goblin on an up-and-down mover rises with it.
+    const withGoblin = { ...upDown, goblins: [{ x: 0 }] };
+    expect(fortBounds(withGoblin).maxY).toBeCloseTo(3.15 + 0.9 + 1, 9);
+  });
+
+  it('has each fort as the table says', () => {
+    // Gumdrop Hut: the warm-up, four goblins, nothing moves.
+    expect(FORTS[80].goblins).toHaveLength(4);
+    expect(movers(80)).toHaveLength(0);
+    // Sliding Sweets: one slow platform sliding side to side with one goblin on it.
+    expect(movers(81)).toHaveLength(1);
+    expect(movers(81)[0].axis).toBe('x');
+    expect(movers(81)[0].period).toBeGreaterThanOrEqual(5);
+    expect(ridingGoblins(81)).toBe(1);
+    // Lollipop Lane: tall thin posts and balloons.
+    expect(
+      FORTS[82].blocks.filter((b) => b.w <= 0.4 + EPS && b.h >= 4).length,
+    ).toBeGreaterThanOrEqual(4);
+    expect(count(82, 'balloon')).toBeGreaterThanOrEqual(1);
+    // Cookie Bridge: a rope bridge and an up-and-down mover.
+    expect(FORTS[83].links!.length).toBe(5);
+    expect(FORTS[83].ropes!.length).toBeGreaterThanOrEqual(2);
+    expect(movers(83).map((m) => m.axis)).toEqual(['y']);
+    expect(ridingGoblins(83)).toBeGreaterThanOrEqual(1);
+    // Jelly Bean Tower: jelly and glass.
+    expect(blocks(84, 'jelly')).toBeGreaterThan(0);
+    expect(blocks(84, 'glass')).toBeGreaterThan(0);
+    // Taffy Twister: two movers on different axes.
+    expect(movers(85)).toHaveLength(2);
+    expect(new Set(movers(85).map((m) => m.axis)).size).toBe(2);
+    // Cupcake Castle: shields and helmets, TNT.
+    expect(count(86, 'shield')).toBeGreaterThanOrEqual(1);
+    expect(count(86, 'helmet')).toBeGreaterThanOrEqual(1);
+    expect(blocks(86, 'tnt')).toBeGreaterThanOrEqual(1);
+    // Peppermint Pier: a pad and a mover.
+    expect(FORTS[87].pads!.length).toBeGreaterThanOrEqual(1);
+    expect(movers(87).length).toBeGreaterThanOrEqual(1);
+    // Sugar Rush Gate and the Gingerbread Castle: every element.
+    for (const i of [88, 89]) {
+      for (const kind of ['wood', 'stone', 'ice', 'tnt', 'jelly', 'glass']) {
+        expect(blocks(i, kind), `${FORTS[i].name} ${kind}`).toBeGreaterThan(0);
+      }
+      for (const kind of ['helmet', 'balloon', 'shield']) {
+        expect(count(i, kind), `${FORTS[i].name} ${kind}`).toBeGreaterThan(0);
+      }
+      expect(FORTS[i].pads!.length, FORTS[i].name).toBeGreaterThan(0);
+      expect(FORTS[i].links!.length, FORTS[i].name).toBeGreaterThan(0);
+      expect(FORTS[i].ropes!.length, FORTS[i].name).toBeGreaterThan(0);
+      expect(movers(i).length, FORTS[i].name).toBeGreaterThan(0);
+    }
+  });
+
+  it('puts the Candy King on a mover at the top of his castle, with seven goblins', () => {
+    const castle = FORTS[89];
+    expect(castle.goblins).toHaveLength(7);
+    expect(count(89, 'king')).toBe(1);
+    const king = castle.goblins.findIndex((g) => g.kind === 'king');
+    const ride = startingRiders(castle).find((r) => r.kind === 'goblin' && r.index === king);
+    expect(ride, 'the King rides a mover').toBeDefined();
+    const plank = castle.blocks[castle.movers![ride!.mover].block];
+    // His platform is the highest block of the fort, and the King the highest goblin.
+    expect(plank.y + plank.h / 2).toBe(Math.max(...castle.blocks.map((b) => b.y + b.h / 2)));
+    const standing = castle.goblins.filter((g) => g.kind !== 'balloon');
+    expect(goblinY(castle, castle.goblins[king])).toBe(
+      Math.max(...standing.map((g) => goblinY(castle, g))),
+    );
+    expect(plank.w).toBeGreaterThanOrEqual(KING_W + 0.4);
+  });
+
+  it('keeps every fort within the goblin counts of its place in the world', () => {
+    FORTS.slice(80, 90).forEach((f, n) => {
       const goblins = f.goblins.length;
       const [lo, hi] = n < 3 ? [3, 4] : n < 7 ? [4, 5] : n < 9 ? [5, 6] : [5, 7];
       expect(goblins, f.name).toBeGreaterThanOrEqual(lo);
@@ -1231,8 +1532,8 @@ const ys = (b: BlockSpec): [number, number] => [b.y - b.h / 2, b.y + b.h / 2];
 const EPS = 1e-6;
 
 describe('forts', () => {
-  it('are the eighty agreed ones, the old six first', () => {
-    expect(FORTS).toHaveLength(80);
+  it('are the ninety agreed ones, the old six first', () => {
+    expect(FORTS).toHaveLength(90);
     expect(FORTS.map((f) => f.name)).toEqual([
       'Hut',
       'Watchtower',
@@ -1314,6 +1615,16 @@ describe('forts', () => {
       'Lighthouse',
       'Shipwreck Reef',
       "Pirate King's Galleon",
+      'Gumdrop Hut',
+      'Sliding Sweets',
+      'Lollipop Lane',
+      'Cookie Bridge',
+      'Jelly Bean Tower',
+      'Taffy Twister',
+      'Cupcake Castle',
+      'Peppermint Pier',
+      'Sugar Rush Gate',
+      "Candy King's Gingerbread Castle",
     ]);
     expect(FORTS.slice(0, 6).map((f) => f.goblins.length)).toEqual([2, 2, 3, 4, 4, 5]);
     // The Meadow's ten forts are as they were before forts got sturdier (the harder-forts change
@@ -1356,9 +1667,15 @@ describe('forts', () => {
         .update(JSON.stringify(FORTS.slice(0, 70)))
         .digest('hex'),
     ).toBe('554b76d2bbad909405bd022b8e67fe2f9880b6f6e5821f1dfab046fbe44ba458');
-    // And all eighty, with Pirate Cove (shield goblins included).
+    // The first eighty, with Pirate Cove (shield goblins included).
+    expect(
+      createHash('sha256')
+        .update(JSON.stringify(FORTS.slice(0, 80)))
+        .digest('hex'),
+    ).toBe('58f96f0160d595ca4175545fddc5682e43350ab247c364ca2f6ac712542794a9');
+    // And all ninety, with Candy Land (moving platforms included).
     expect(createHash('sha256').update(JSON.stringify(FORTS)).digest('hex')).toBe(
-      '58f96f0160d595ca4175545fddc5682e43350ab247c364ca2f6ac712542794a9',
+      'f3044988eaa5ef0be3f0e8175c7b4d01d6df40ccc79298a1975dc07c7f5e2a1b',
     );
     // The old six never use the new kinds.
     for (const f of FORTS.slice(0, 6)) {
@@ -1515,9 +1832,10 @@ describe('forts', () => {
   describe.each(FORTS.map((f, i) => [i, f.name] as const))('fort %i (%s)', (i) => {
     const fort = FORTS[i];
 
-    it('rests every block on the ground or on a block it overlaps by 0.2 m (a hung block need not)', () => {
+    it('rests every block on the ground or on a block it overlaps by 0.2 m (a hung block or a mover need not)', () => {
       fort.blocks.forEach((b, n) => {
-        if (isHung(fort, n)) return;
+        // A moving platform floats on purpose (it is kinematic).
+        if (isHung(fort, n) || isMover(fort, n)) return;
         const bottom = b.y - b.h / 2;
         const onGround = Math.abs(bottom) < EPS;
         const onBlock = fort.blocks.some(

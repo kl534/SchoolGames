@@ -4,6 +4,7 @@ import {
   FORT_X,
   FORTS,
   isHung,
+  isMover,
   MAX_THICK,
   PAD_H,
   SHIELD_W,
@@ -41,6 +42,12 @@ import {
 } from '../src/games/goblin-siege/rules';
 import { GRAVITY } from '../src/games/goblin-siege/rules';
 import { padAim } from '../src/games/goblin-siege/dev';
+import {
+  carriedBodies,
+  moverOffset,
+  moverSpeed,
+  startingRiders,
+} from '../src/games/goblin-siege/movers';
 import { WORLDS, worldOf } from '../src/games/goblin-siege/worlds';
 
 /** Real physics for a whole fort takes a second or so a shot. */
@@ -72,6 +79,10 @@ describe('forts at rest', () => {
       run(physics, 4.5);
       const before = fort.blocks.map((_, b) => physics.block(b)!);
       run(physics, 0.5);
+      // A mover (and what rides it) is somewhere along its swing, not still.
+      const riding = new Map<number, number>();
+      (fort.movers ?? []).forEach((m, mi) => riding.set(m.block, mi));
+      for (const r of startingRiders(fort)) if (r.kind === 'block') riding.set(r.index, r.mover);
       expect(physics.takeEvents().filter((e) => e.type !== 'thud')).toEqual([]);
       expect(physics.goblinsOut().every((o) => !o)).toBe(true);
       fort.goblins.forEach((g, n) => {
@@ -81,10 +92,15 @@ describe('forts at rest', () => {
         const pose = physics.block(b)!;
         // A hung block (a rope bridge sags a little) settles within 0.25 m of its place, but still.
         const tol = isHung(fort, b) ? 0.25 : 0.05;
-        expect(Math.abs(pose.x - (FORT_X + spec.x))).toBeLessThan(tol);
-        expect(Math.abs(pose.y - spec.y)).toBeLessThan(tol);
+        const mi = riding.get(b);
+        const m = mi === undefined ? null : fort.movers![mi];
+        const along = m ? moverOffset(m, physics.time) : 0;
+        expect(Math.abs(pose.x - (FORT_X + spec.x + (m?.axis === 'x' ? along : 0)))).toBeLessThan(
+          tol,
+        );
+        expect(Math.abs(pose.y - (spec.y + (m?.axis === 'y' ? along : 0)))).toBeLessThan(tol);
         expect(Math.abs(pose.angle)).toBeLessThan(0.3);
-        expect(Math.hypot(pose.x - before[b].x, pose.y - before[b].y)).toBeLessThan(0.02);
+        if (!m) expect(Math.hypot(pose.x - before[b].x, pose.y - before[b].y)).toBeLessThan(0.02);
       });
     },
   );
@@ -537,6 +553,12 @@ describe('snapshot and restore', () => {
     [71, { angle: 40, power: 0.8 }],
     [74, { angle: 35, power: 0.85 }],
     [79, { angle: 40, power: 0.8 }],
+    // Candy Land: forts with a moving platform (a plain one, a bridge, two, a pad and the King's).
+    [81, { angle: 40, power: 0.7 }],
+    [83, { angle: 35, power: 0.8 }],
+    [85, { angle: 40, power: 0.75 }],
+    [87, { angle: 45, power: 0.8 }],
+    [89, { angle: 45, power: 0.8 }],
   ];
 
   it.each(cases)(
@@ -1421,6 +1443,231 @@ describe('shield goblins', () => {
       run(physics, 1.5);
       physics.launch({ angle: 40, power: 0.8 });
       expect(runToSettled(physics)).toBeLessThanOrEqual(SETTLE_MAX + 1e-6);
+    },
+  );
+});
+
+describe('moving platforms', () => {
+  const XMOVER = { block: 0, axis: 'x' as const, range: 1.5, period: 5 };
+  const YMOVER = { block: 0, axis: 'y' as const, range: 1.0, period: 4 };
+  /** A mover plank 2 m wide at height 3 (top 3.3), a goblin and a stone block riding it. */
+  const ride = (mover: typeof XMOVER | typeof YMOVER): Fort => ({
+    name: 'Ride',
+    blocks: [
+      { kind: 'wood', x: 0, y: 3.15, w: 2.4, h: 0.3 },
+      { kind: 'stone', x: -0.6, y: 3.55, w: 0.4, h: 0.5 },
+    ],
+    goblins: [{ x: 0.5 }],
+    movers: [mover],
+  });
+  const start = (b: Fort['blocks'][number]) => ({ x: FORT_X + b.x, y: b.y });
+
+  it('follows start + range x sin(2 pi t / period) along its axis', { timeout: LONG }, () => {
+    for (const mover of [XMOVER, YMOVER]) {
+      const fort = ride(mover);
+      const physics = createPhysics();
+      physics.build(fort);
+      const home = start(fort.blocks[0]);
+      for (let i = 1; i <= 8 / FIXED_STEP; i++) {
+        physics.step(FIXED_STEP);
+        if (i % 60 !== 0) continue;
+        const t = physics.time;
+        const pose = physics.block(0)!;
+        const along = mover.range * Math.sin((2 * Math.PI * t) / mover.period);
+        expect(pose.x).toBeCloseTo(home.x + (mover.axis === 'x' ? along : 0), 4);
+        expect(pose.y).toBeCloseTo(home.y + (mover.axis === 'y' ? along : 0), 4);
+        expect(pose.angle).toBeCloseTo(0, 6);
+      }
+      expect(isMover(fort, 0)).toBe(true);
+      expect(isMover(fort, 1)).toBe(false);
+    }
+  });
+
+  it('has the derivative of its place as its speed', () => {
+    const t = 1.3;
+    const h = 1e-5;
+    const numeric = (moverOffset(XMOVER, t + h) - moverOffset(XMOVER, t - h)) / (2 * h);
+    expect(moverSpeed(XMOVER, t)).toBeCloseTo(numeric, 5);
+    expect(moverSpeed(XMOVER, 0)).toBeCloseTo((XMOVER.range * 2 * Math.PI) / XMOVER.period, 9);
+  });
+
+  it('carries a goblin and a block along and keeps them on for 10 s', { timeout: LONG }, () => {
+    for (const mover of [XMOVER, YMOVER]) {
+      const fort = ride(mover);
+      const physics = createPhysics();
+      physics.build(fort);
+      let worst = 0;
+      for (let i = 1; i <= 10 / FIXED_STEP; i++) {
+        physics.step(FIXED_STEP);
+        if (i % 30 !== 0) continue;
+        const plank = physics.block(0)!;
+        const goblin = physics.goblin(0);
+        const block = physics.block(1)!;
+        // They stay put on the plank, as they were at the start.
+        worst = Math.max(
+          worst,
+          Math.abs(goblin.x - plank.x - 0.5),
+          Math.abs(goblin.y - plank.y - (0.15 + 0.45)),
+          Math.abs(block.x - plank.x + 0.6),
+          Math.abs(block.y - plank.y - (0.15 + 0.25)),
+        );
+      }
+      expect(physics.goblinsOut()[0]).toBe(false);
+      expect(worst, `${mover.axis} mover: how far they slipped`).toBeLessThan(0.1);
+    }
+  });
+
+  it(
+    'does not keep a shot from settling: a fort of riders settles before SETTLE_MAX',
+    { timeout: LONG },
+    () => {
+      const physics = createPhysics();
+      physics.build(ride(XMOVER));
+      run(physics, 1.0);
+      // A rock lands on the grass in front of the fort.
+      physics.launch({ angle: 40, power: 0.5 });
+      expect(runToSettled(physics)).toBeLessThan(SETTLE_MAX - 0.05);
+      // And the same on a real mover fort of Candy Land, after a hit shot at it.
+      const sweets = FORTS.findIndex((f) => f.name === 'Sliding Sweets');
+      const real = createPhysics();
+      real.build(FORTS[sweets], { sturdiness: WORLDS[worldOf(sweets)].sturdiness });
+      run(real, 1.5);
+      real.launch({ angle: 35, power: 0.6 });
+      expect(runToSettled(real)).toBeLessThan(SETTLE_MAX - 0.05);
+    },
+  );
+
+  it('bounces the rock off it, and is neither moved nor broken by it', { timeout: LONG }, () => {
+    const fort: Fort = {
+      name: 'Plank',
+      blocks: [{ kind: 'wood', x: 0, y: 3.15, w: 2.4, h: 0.3 }],
+      goblins: [],
+      movers: [XMOVER],
+    };
+    let touched = 0;
+    // Shots through the plank's height at points along its swing: some meet it, wherever it is.
+    for (const x of [-2.4, -1.2, 0, 1.2, 2.4]) {
+      const aim = aimThrough(FORT_X + x, 3.15, 35)!;
+      const physics = createPhysics();
+      physics.build(fort);
+      run(physics, 0.5);
+      // A launch restarts `physics.time`: keep our own clock.
+      physics.launch(aim);
+      let clock = 0.5;
+      for (let i = 1; i <= 3 / FIXED_STEP; i++) {
+        physics.step(FIXED_STEP);
+        clock += FIXED_STEP;
+        const pose = physics.block(0)!;
+        expect(pose.x).toBeCloseTo(FORT_X + moverOffset(XMOVER, clock), 4);
+        expect(pose.y).toBeCloseTo(3.15, 4);
+      }
+      expect(physics.block(0)).not.toBeNull();
+      if (physics.touchedFort) touched++;
+    }
+    expect(touched).toBeGreaterThan(0);
+  });
+
+  it('is not moved by a blast', { timeout: LONG }, () => {
+    const fort: Fort = {
+      name: 'Blast',
+      blocks: [
+        { kind: 'wood', x: 0, y: 3.15, w: 2.4, h: 0.3 },
+        { kind: 'tnt', x: 2.8, y: 3.5, w: 1, h: 1 },
+        { kind: 'stone', x: 2.8, y: 1.5, w: 0.5, h: 3.0 },
+      ],
+      goblins: [],
+      movers: [XMOVER],
+    };
+    const physics = createPhysics();
+    physics.build(fort);
+    run(physics, 1);
+    let clock = 1;
+    throwAtBlock(physics, 2.8, 3.5, 40);
+    let blasted = false;
+    for (let i = 1; i <= 4 / FIXED_STEP; i++) {
+      physics.step(FIXED_STEP);
+      clock += FIXED_STEP;
+      if (physics.takeEvents().some((e) => e.type === 'blast')) blasted = true;
+      const pose = physics.block(0)!;
+      expect(pose.x).toBeCloseTo(FORT_X + moverOffset(XMOVER, clock), 4);
+      expect(pose.y).toBeCloseTo(3.15, 4);
+    }
+    expect(blasted).toBe(true);
+    expect(physics.block(1)).toBeNull();
+  });
+
+  it(
+    'keeps a goblin on a mover as a target: a direct rock knocks him out',
+    { timeout: LONG },
+    () => {
+      const fort: Fort = {
+        name: 'Target',
+        blocks: [{ kind: 'wood', x: 0, y: 3.15, w: 2.4, h: 0.3 }],
+        goblins: [{ x: 0 }],
+        movers: [{ ...XMOVER, range: 0.5 }],
+      };
+      let out = false;
+      // Some aim along the grid hits him, whatever the plank is doing.
+      for (const angle of [25, 30, 35, 40, 45]) {
+        for (const power of [0.5, 0.6, 0.7, 0.8, 0.9]) {
+          const physics = createPhysics();
+          physics.build(fort);
+          run(physics, 0.5);
+          physics.launch({ angle, power });
+          run(physics, 4);
+          if (physics.goblinsOut()[0]) out = true;
+        }
+      }
+      expect(out).toBe(true);
+    },
+  );
+
+  it('finds what a mover carries from the contacts, and only what sits on it', () => {
+    const at = (y: number) => ({ position: { y }, velocity: { x: 1, y: 0 } });
+    const plank = at(3);
+    const a = at(4);
+    const b = at(5);
+    const beside = at(2);
+    const mover = { spec: XMOVER, body: plank, x0: 0, y0: 3 };
+    const contact = (bi: unknown, bj: unknown) => ({ bi, bj });
+    const carried = carriedBodies(
+      [contact(plank, a), contact(a, b), contact(beside, a)] as never,
+      [mover] as never,
+      () => true,
+    );
+    expect(carried.has(a as never)).toBe(true);
+    expect(carried.has(b as never)).toBe(true);
+    // A body below a carried one is not carried by it.
+    expect(carried.has(beside as never)).toBe(false);
+  });
+
+  it('lists what starts out riding a mover', () => {
+    const fort = ride(XMOVER);
+    const riders = startingRiders(fort);
+    expect(riders).toContainEqual({ kind: 'block', index: 1, mover: 0 });
+    expect(riders).toContainEqual({ kind: 'goblin', index: 0, mover: 0 });
+    expect(riders.some((r) => r.kind === 'block' && r.index === 0)).toBe(false);
+  });
+
+  it(
+    'puts the mover and its riders back with a snapshot, at the same moment of the swing',
+    { timeout: LONG },
+    () => {
+      const fort = ride(XMOVER);
+      const physics = createPhysics();
+      physics.build(fort);
+      run(physics, 2.3);
+      const snap = physics.snapshot();
+      const t = physics.time;
+      const before = look(physics, fort);
+      run(physics, 3);
+      const later = look(physics, fort);
+      expect(later).not.toEqual(before);
+      physics.restore(snap);
+      expect(physics.time).toBeCloseTo(t, 9);
+      expect(look(physics, fort)).toEqual(before);
+      run(physics, 3);
+      expect(look(physics, fort)).toEqual(later);
     },
   );
 });
