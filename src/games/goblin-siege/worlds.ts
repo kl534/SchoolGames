@@ -9,12 +9,12 @@ export interface WorldTheme {
   dirt: number;
   hills: [number, number, number];
   /** The world's own scenery on top of the hills: snow, desert dunes and cacti, and so on. */
-  extras: 'none' | 'snow' | 'desert' | 'swamp' | 'volcano' | 'sky' | 'caves' | 'pirate';
+  extras: 'none' | 'snow' | 'desert' | 'swamp' | 'volcano' | 'sky' | 'caves' | 'pirate' | 'candy';
   /** The Goblin King's cape and crown trim in this world. */
   kingCape: number;
   kingTrim: number;
   /** What else he wears: a fur collar, a headscarf instead of the beard, moss or an iron crown. */
-  kingGear: 'crown' | 'fur' | 'scarf' | 'moss' | 'iron' | 'wings' | 'crystal' | 'pirate';
+  kingGear: 'crown' | 'fur' | 'scarf' | 'moss' | 'iron' | 'wings' | 'crystal' | 'pirate' | 'candy';
   /** The colour of stone blocks here (a dark obsidian in the Volcano). */
   stoneTint: number;
   /** How sturdy the forts here are: 1 in the Meadow, more in each later world (see `physics.build`). */
@@ -128,6 +128,19 @@ export const WORLDS: WorldTheme[] = [
     kingGear: 'pirate',
     stoneTint: 0x9b8b73,
     sturdiness: 2.0,
+  },
+  {
+    name: 'Candy Land',
+    sky: 0xffc8e6,
+    ground: 0xb8f2d8,
+    dirt: 0xffd1dc,
+    hills: [0xff9ec7, 0xffb3d6, 0xa8e6cf],
+    extras: 'candy',
+    kingCape: 0xff6fb5,
+    kingTrim: 0xffffff,
+    kingGear: 'candy',
+    stoneTint: 0xf5e6c8,
+    sturdiness: 2.1,
   },
 ];
 

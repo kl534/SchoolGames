@@ -85,12 +85,12 @@ const woodTexture = () =>
 const stoneTexture = (tint: number) =>
   canvas((g) => {
     const mix = (to: number, k: number) => {
-      const c = [16, 8, 0].map((sh) => {
+      const [red, green, blue] = [16, 8, 0].map((sh) => {
         const a = (tint >> sh) & 255;
-        const b = (to >> sh) & 255;
-        return Math.round(a + (b - a) * k);
+        const z = (to >> sh) & 255;
+        return Math.round(a + (z - a) * k);
       });
-      return `rgb(${c[2]},${c[1]},${c[0]})`;
+      return `rgb(${red},${green},${blue})`;
     };
     g.fillStyle = mix(tint, 0);
     g.fillRect(0, 0, 128, 128);
