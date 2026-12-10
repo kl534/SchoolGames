@@ -52,6 +52,7 @@ describe('the audit rules', () => {
     expect(shotBudget(two, 9)).toBe(6);
     expect(shotBudget(two, 10)).toBe(7);
     expect(shotBudget(two, 69)).toBe(12);
+    expect(shotBudget(two, 79)).toBe(13);
     expect(shotBudget(king, 0)).toBe(7);
     expect(shotBudget(FORTS[0], 0)).toBe(6);
   });
@@ -124,7 +125,8 @@ describe('each world is a little harder than the last', () => {
     FORTS.forEach((_, i) => expect(AUDIT_BASELINE[i], `fort ${i}`).toBeGreaterThanOrEqual(1));
   });
 
-  it.runIf(FULL).each(WORLDS.map((w, i) => [i, w.name] as const))(
+  // Pirate Cove (world index 7) has no old baseline: it has its own test below.
+  it.runIf(FULL).each(WORLDS.slice(0, 7).map((w, i) => [i, w.name] as const))(
     'world %i (%s) averages its baseline plus 2 x world / 6 rocks, less 0.3',
     (w) => {
       const ids = worldForts(w);
@@ -136,7 +138,7 @@ describe('each world is a little harder than the last', () => {
   );
 
   it.runIf(FULL)('takes no fort in worlds 2 to 7 fewer rocks than it did on main', () => {
-    for (let i = FORTS_PER_WORLD; i < FORTS.length; i++) {
+    for (let i = FORTS_PER_WORLD; i < 7 * FORTS_PER_WORLD; i++) {
       expect(average(i), `${FORTS[i].name} (index ${i})`).toBeGreaterThanOrEqual(
         AUDIT_BASELINE[i] - 1e-3,
       );
@@ -155,6 +157,37 @@ describe('each world is a little harder than the last', () => {
     for (let w = 1; w < WORLDS.length; w++) {
       expect(WORLDS[w].sturdiness, WORLDS[w].name).toBeGreaterThan(WORLDS[w - 1].sturdiness);
     }
-    expect(worldOf(69)).toBe(6);
+    expect(worldOf(79)).toBe(7);
+    expect(WORLDS[7].sturdiness).toBe(2.0);
+  });
+});
+
+describe('Pirate Cove needs the most rocks yet', () => {
+  // Forts 71 to 80 average at least 5.5 rocks (over seeds 1 to 3) and no fort averages under 3:
+  // shield goblins must not make a fort easier. It reads what the full run above recorded.
+  const pirate = () =>
+    [...used].filter(([key]) => Number(key.split(':')[0]) >= 70).map(([, n]) => n);
+
+  it.runIf(FULL)('takes the sloppy player 5.5 rocks or more a fort on average', () => {
+    const shots = pirate();
+    expect(shots).toHaveLength(30);
+    const average = shots.reduce((a, b) => a + b, 0) / shots.length;
+    expect(average, `rocks per run ${shots.join(' ')}`).toBeGreaterThanOrEqual(5.5);
+  });
+
+  it.runIf(FULL)('takes no single fort under 3 rocks on average', () => {
+    for (let i = 70; i < 80; i++) {
+      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
+      const average = shots.reduce((a, b) => a + b, 0) / shots.length;
+      expect(average, `${FORTS[i].name}: ${shots.join(' ')}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it.runIf(FULL)('keeps every fort at or over its measured baseline', () => {
+    for (let i = 70; i < 80; i++) {
+      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
+      const average = shots.reduce((a, b) => a + b, 0) / shots.length;
+      expect(average, FORTS[i].name).toBeGreaterThanOrEqual(AUDIT_BASELINE[i] - 1e-3);
+    }
   });
 });
