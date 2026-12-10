@@ -22,6 +22,8 @@ import {
   balloonAim,
   jellyAim,
   glassAim,
+  shieldAim,
+  devShield,
   blastAim,
   devAim,
   devBalloon,
@@ -57,6 +59,7 @@ import {
   POP_BANNER,
   BOING_BANNER,
   SMASH_BANNER,
+  BLOCKED_BANNER,
   SNAP_BANNER,
   KING_WOBBLE_BANNER,
   LAUNCH_POINT,
@@ -232,6 +235,7 @@ function run(session: GameSession): void {
   let smashShown = false;
   let devRopePending = devRope();
   let devPadPending = devPad();
+  let devShieldPending = devShield();
 
   // Fling state.
   let flingReady = false;
@@ -599,7 +603,10 @@ function run(session: GameSession): void {
     // `?pad=1` aims the first fling at the fort's first bounce pad.
     const pad = devPadPending ? padAim(playedFort, playedSturdy) : null;
     devPadPending = false;
-    const shot = devShot() ?? blast ?? pop ?? jelly ?? glass ?? rope ?? pad;
+    // `?shield=1` aims the first fling at the fort's first shield goblin.
+    const shield = devShieldPending ? shieldAim(playedFort, playedSturdy) : null;
+    devShieldPending = false;
+    const shot = devShot() ?? blast ?? pop ?? jelly ?? glass ?? rope ?? pad ?? shield;
     if (shot) {
       const thisTurn = turn;
       after(0.5, () => {
@@ -851,6 +858,9 @@ function run(session: GameSession): void {
       } else if (e.type === 'helmetOff') {
         sfx.bat();
         showBanner(HELMET_OFF_BANNER, '', 'good');
+      } else if (e.type === 'shieldBlock') {
+        sfx.bat();
+        showBanner(BLOCKED_BANNER, '', 'good');
       } else if (e.type === 'kingHit') {
         sfx.bat();
         if (e.hitsLeft > 0) showBanner(KING_WOBBLE_BANNER, '', 'good');

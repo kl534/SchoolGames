@@ -1,7 +1,7 @@
 /**
  * Dev-only hooks for checking every state by eye. They compile away in production builds.
  *
- * - `?fort=<0-69>`: the round starts on that fort (later forts follow `nextFort`).
+ * - `?fort=<0-79>`: the round starts on that fort (later forts follow `nextFort`).
  * - `?fling=1`: the first turn skips its question and opens straight on the fling (nothing recorded).
  * - `?aim=<deg>,<power>`: in the fling phase, hold the catapult wound to that aim with its arc shown.
  * - `?shot=<deg>,<power>`: every fling fires by itself with that aim 0.5 s after it opens.
@@ -9,19 +9,30 @@
  *   in the clear sequence.
  * - `?king=1`: start on the current world's world fort with only the Goblin King left (for the
  *   world-cleared call and the results). Replaces `?castle=1`.
- * - `?finale=1`: start on the last fort (70) with only the Goblin King left, for the grand finish
- *   (the world-cleared call, the firework show and the "all 70 forts" results).
- * - `?world=<1-7>`: show that world's scenery on whatever fort (for checking the themes).
+ * - `?finale=1`: start on the last fort (the last fort) with only the Goblin King left, for the grand finish
+ *   (the world-cleared call, the firework show and the "all forts" results).
+ * - `?world=<1-8>`: show that world's scenery on whatever fort (for checking the themes).
  * - `?blast=1`: the first fling's rock is aimed by itself at the first TNT crate of the fort.
  * - `?balloon=1`: the first fling's rock is aimed by itself at the fort's first balloon.
  * - `?jelly=1`: the first fling's rock is aimed by itself at the fort's first jelly block.
  * - `?glass=1`: the first fling's rock is aimed by itself at the fort's first glass block.
  * - `?pad=1`: the first fling's rock is aimed by itself at the fort's first bounce pad.
+ * - `?shield=1`: the first fling's rock is aimed by itself at the fort's first shield goblin.
  * - `?mega=1`: every rock is the Mega Boulder.
  * - `?rope=1`: the first fling's rock is aimed by itself at the middle of the fort's first rope.
  * - `?jeer=1`: after the intro, the first turn plays the jeer and reveal as if timed out.
  */
-import { BALLOON_UP, FORT_X, FORTS, goblinY, PAD_H, ropeEnd, type Fort } from './forts';
+import {
+  BALLOON_UP,
+  FORT_X,
+  FORTS,
+  goblinY,
+  PAD_H,
+  ropeEnd,
+  SHIELD_W,
+  GOBLIN_W,
+  type Fort,
+} from './forts';
 import { createPhysics, FIXED_STEP, SETTLE_MAX } from './physics';
 import { GRAVITY, LAUNCH_POINT, MAX_SPEED, MIN_SPEED, type Aim } from './rules';
 import { FORTS_PER_WORLD, WORLDS, worldOf } from './worlds';
@@ -277,6 +288,36 @@ export function ropeAim(fort: Fort, sturdiness = 1): Aim | null {
     for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
       physics.step(FIXED_STEP);
       for (const e of physics.takeEvents()) if (e.type === 'ropeSnap' && e.index === 0) return aim;
+    }
+  }
+  return null;
+}
+
+export function devShield(): boolean {
+  return import.meta.env.DEV && params().get('shield') === '1';
+}
+
+/**
+ * An aim that hits the fort's first shield goblin on its shield: the flight is solved to end on the
+ * shield's face at a few launch angles, and each is tried in the physics until it is blocked.
+ */
+export function shieldAim(fort: Fort, sturdiness = 1): Aim | null {
+  const index = fort.goblins.findIndex((g) => g.kind === 'shield');
+  if (index < 0) return null;
+  const goblin = fort.goblins[index];
+  const x = FORT_X + goblin.x - GOBLIN_W / 2 - SHIELD_W - 0.1;
+  const y = goblinY(fort, goblin);
+  for (const angle of [30, 20, 40, 25, 35, 45, 50, 55, 60, 65, 15, 70]) {
+    const aim = aimThrough(x, y, angle);
+    if (!aim) continue;
+    const physics = createPhysics();
+    physics.build(fort, { sturdiness });
+    physics.launch(aim);
+    for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
+      physics.step(FIXED_STEP);
+      for (const e of physics.takeEvents()) {
+        if (e.type === 'shieldBlock' && e.index === index) return aim;
+      }
     }
   }
   return null;
