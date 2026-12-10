@@ -95,9 +95,16 @@
 .sg-play-mini {
   display: block;
   flex: none;
-  width: 46%;
+  width: var(--sg-play-share, 46%);
   height: auto;
   border-radius: 10px;
+}
+.sg-wc-card.is-stacked {
+  flex-direction: column;
+  gap: 6px;
+}
+.sg-wc-card.is-stacked .sg-play-why {
+  text-align: center;
 }
 .sg-play-why {
   margin: 0;

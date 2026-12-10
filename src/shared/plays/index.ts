@@ -2,7 +2,7 @@ import './plays.css';
 import type { TapCard } from '../tapmarks';
 import type { MissPicture } from '../pictures';
 import type { Fact } from '../topics';
-import { FIT_SCALES, WORD_CARD_MAX_WIDTH } from '../wordcard/card';
+import { FIT_SCALES } from '../wordcard/card';
 import { drawDiamond } from './draw';
 
 export { drawDiamond } from './draw';
@@ -81,6 +81,12 @@ export function devPlayCard(): 'off' | null {
 }
 
 const MIN_WIDTH = 220;
+/** The play card may be wider than the word card: the green arrows need the room. */
+export const PLAY_CARD_MAX_WIDTH = 560;
+/** Below this width the diagram sits above the why instead of beside it. */
+const STACK_BELOW = 460;
+/** Shares of the card the diagram may take, biggest first. */
+const SHARES = [46, 40, 34, 28];
 
 /** The miss card's element: the right play drawn small, and the why beside it. */
 export function createPlayMissCardElement(fact: Fact): TapCard | null {
@@ -98,13 +104,19 @@ export function createPlayMissCardElement(fact: Fact): TapCard | null {
   return {
     element: card,
     fit(maxWidth, maxHeight) {
-      const width = Math.min(Math.max(maxWidth, MIN_WIDTH), WORD_CARD_MAX_WIDTH);
+      const width = Math.min(Math.max(maxWidth, MIN_WIDTH), PLAY_CARD_MAX_WIDTH);
       card.style.width = `${width}px`;
-      const fits = FIT_SCALES.some((scale) => {
-        card.style.setProperty('--sg-wc-scale', String(scale));
-        return card.offsetHeight <= maxHeight;
-      });
-      if (!fits) card.style.setProperty('--sg-wc-scale', String(FIT_SCALES.at(-1)));
+      const stacked = width < STACK_BELOW && !!play.diagram;
+      card.classList.toggle('is-stacked', stacked);
+      const shares = stacked ? [78, 64, 50, 40] : SHARES;
+      for (const share of shares) {
+        card.style.setProperty('--sg-play-share', `${share}%`);
+        const fits = FIT_SCALES.some((scale) => {
+          card.style.setProperty('--sg-wc-scale', String(scale));
+          return card.offsetHeight <= maxHeight;
+        });
+        if (fits) return;
+      }
     },
   };
 }

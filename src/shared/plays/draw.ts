@@ -28,6 +28,14 @@ function el(
   return node;
 }
 
+/** The point `gap` before `to` on the way from `from` (the two when they are closer than that). */
+function pullBack(from: [number, number], to: [number, number], gap: number): [number, number] {
+  const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  if (length <= gap) return to;
+  const f = (length - gap) / length;
+  return [from[0] + (to[0] - from[0]) * f, from[1] + (to[1] - from[1]) * f];
+}
+
 const fmt = (n: number): string => String(Math.round(n * 10) / 10);
 const pts = (points: [number, number][]): string =>
   points.map((p) => p.map(fmt).join(',')).join(' ');
@@ -190,7 +198,13 @@ export function drawDiamond(
 
   // The batted ball's path goes under the players.
   const hit = diagram.hit;
-  if (hit) svg.appendChild(hitPath(hit.kind, SPOT_XY[hit.to]));
+  // A ball hit to a fielder stops at the edge of his dot, so the letter stays readable.
+  const landing = hit
+    ? FIELDERS.includes(hit.to as Fielder)
+      ? pullBack(SPOT_XY.home, SPOT_XY[hit.to], 17)
+      : SPOT_XY[hit.to]
+    : null;
+  if (hit && landing) svg.appendChild(hitPath(hit.kind, landing));
 
   // Fielders; in answer mode the ones that move are drawn at their target, green.
   const moves = new Map(mode === 'answer' ? (diagram.show?.moves ?? []) : []);
@@ -203,7 +217,11 @@ export function drawDiamond(
     ink: string,
   ) => {
     const group = el('g', { class: `sg-play-fielder ${extra}`.trim() }, svg);
-    el('circle', { cx: at[0], cy: at[1], r: 11, fill, stroke: '#fff', 'stroke-width': 1.5 }, group);
+    el(
+      'circle',
+      { cx: at[0], cy: at[1], r: 12.5, fill, stroke: '#fff', 'stroke-width': 1.5 },
+      group,
+    );
     const text = el(
       'text',
       {
@@ -211,7 +229,7 @@ export function drawDiamond(
         y: at[1],
         'text-anchor': 'middle',
         'dominant-baseline': 'central',
-        'font-size': 10,
+        'font-size': 12,
         'font-weight': 700,
         'font-family': 'system-ui, sans-serif',
         fill: ink,
@@ -254,8 +272,8 @@ export function drawDiamond(
     );
   }
 
-  if (hit) {
-    const [bx, by] = SPOT_XY[hit.to];
+  if (hit && landing) {
+    const [bx, by] = landing;
     el(
       'circle',
       {
@@ -325,9 +343,20 @@ export function drawDiamond(
   // The right play, in green, on top.
   const show = mode === 'answer' ? diagram.show : undefined;
   if (show) {
-    for (const [a, b] of show.throws ?? []) arrow(svg, SPOT_XY[a], SPOT_XY[b]);
+    // Arrows start and stop at the edge of a player's dot, so the letters stay readable.
+    const dots = new Set<Spot>([...FIELDERS, ...(show.moves ?? []).map(([, target]) => target)]);
+    const trimmed = (a: Spot, b: Spot): [[number, number], [number, number]] => {
+      const from = SPOT_XY[a];
+      const to = SPOT_XY[b];
+      return [
+        dots.has(a) ? pullBack(to, from, 14) : from,
+        dots.has(b) ? pullBack(from, to, 14) : pullBack(from, to, 6),
+      ];
+    };
+    for (const [a, b] of show.throws ?? []) arrow(svg, ...trimmed(a, b));
     for (const [fielder, target] of show.moves ?? []) {
-      arrow(svg, SPOT_XY[fielder], SPOT_XY[target], '7 6');
+      const [from, to] = [SPOT_XY[fielder], SPOT_XY[target]];
+      arrow(svg, pullBack(to, from, 14), pullBack(from, to, 14), '7 6');
     }
     for (const [a, b] of show.runs ?? []) runArrow(svg, a, b);
     for (const spot of show.marks ?? []) {
