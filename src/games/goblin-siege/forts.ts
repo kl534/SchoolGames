@@ -8,7 +8,9 @@ import { PIRATE_FORTS } from './forts-pirate';
 import { CANDY_FORTS } from './forts-candy';
 import { MOON_FORTS } from './forts-moon';
 import { JUNGLE_FORTS } from './forts-jungle';
+import { HAUNTED_FORTS } from './forts-haunted';
 import type { BoulderSpec, RampSpec } from './boulders';
+import type { PortalPairSpec } from './portals';
 import { SKY_FORTS } from './forts-sky';
 import { VOLCANO_FORTS } from './forts-volcano';
 
@@ -98,8 +100,10 @@ export interface Fort {
   boulders?: BoulderSpec[];
   /** Stone ramps (Jungle Temple): static wedges the boulders roll down. */
   ramps?: RampSpec[];
+  /** Teleport portals (Haunted Castle): the rock that enters one ring comes out of the other. */
+  portals?: PortalPairSpec[];
 }
-export type { BoulderSpec, RampSpec };
+export type { BoulderSpec, RampSpec, PortalPairSpec };
 
 export const FORT_X = 26; // world x of fort-local x = 0
 export const BLOCK_DEPTH = 1; // z thickness of every block
@@ -146,6 +150,7 @@ export const FORTS: Fort[] = [
   ...CANDY_FORTS,
   ...MOON_FORTS,
   ...JUNGLE_FORTS,
+  ...HAUNTED_FORTS,
 ];
 
 /** The top of a hook's tree: a little over the hook, or the top of its leaning trunk. */

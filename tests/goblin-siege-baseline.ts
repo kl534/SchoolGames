@@ -120,6 +120,18 @@ export const AUDIT_BASELINE: Record<number, number> = {
   107: 6.667,
   108: 6.333,
   109: 11.333,
+  // Haunted Castle (forts 111 to 120): no old baseline, what the first full audit measured
+  // (2026-12-11, sturdiness 3.2, with teleport portals).
+  110: 11,
+  111: 11.333,
+  112: 8.333,
+  113: 5.333,
+  114: 10.667,
+  115: 9,
+  116: 12.333,
+  117: 8.667,
+  118: 13.667,
+  119: 13.333,
 };
 
 /**

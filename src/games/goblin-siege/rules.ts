@@ -144,6 +144,7 @@ export const BOING_BANNER = 'Boing!';
 export const SMASH_BANNER = 'Smash!';
 export const BLOCKED_BANNER = 'Blocked!';
 export const LOOK_OUT_BANNER = 'Look out!';
+export const WHOOSH_BANNER = 'Whoosh!';
 export const KING_WOBBLE_BANNER = 'The King is wobbling!';
 /** Shown after the clear banner when the last built fort loops round to fort 1. */
 export function loopBanner(worldName: string): string {

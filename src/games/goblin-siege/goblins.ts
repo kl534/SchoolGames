@@ -365,6 +365,27 @@ export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WOR
         ),
       );
     }
+    if (theme.kingGear === 'ghost') {
+      // A see-through glowing ghost sheet draped over his crown: a soft dome with two friendly eye
+      // holes on its front and wavy flaps hanging down either side of his head.
+      const sheet = new MeshStandardMaterial({
+        color: 0xf2f2ff,
+        emissive: 0x9fa0ff,
+        emissiveIntensity: 0.6,
+        transparent: true,
+        opacity: 0.4,
+        roughness: 0.6,
+        depthWrite: false,
+      });
+      head.add(ball(sheet, [0.46, 0.4, 0.42], [0, 0.18, -0.02]));
+      for (const x of [-0.3, 0.3]) {
+        head.add(ball(sheet, [0.1, 0.24, 0.1], [x, -0.04, -0.02]));
+      }
+      const hole = new MeshStandardMaterial({ color: 0x2a1f4f, roughness: 0.8 });
+      for (const x of [-0.14, 0.14]) {
+        head.add(ball(hole, [0.06, 0.085, 0.03], [x, 0.33, 0.36]));
+      }
+    }
     if (theme.kingGear === 'wings') {
       // Two small white feathered wings on his back, hinged at the shoulder.
       const feather = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });

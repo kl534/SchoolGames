@@ -20,7 +20,8 @@ export interface WorldTheme {
     | 'pirate'
     | 'candy'
     | 'moon'
-    | 'jungle';
+    | 'jungle'
+    | 'haunted';
   /** The Goblin King's cape and crown trim in this world. */
   kingCape: number;
   kingTrim: number;
@@ -36,7 +37,8 @@ export interface WorldTheme {
     | 'pirate'
     | 'candy'
     | 'space'
-    | 'feathers';
+    | 'feathers'
+    | 'ghost';
   /** The colour of stone blocks here (a dark obsidian in the Volcano). */
   stoneTint: number;
   /** How sturdy the forts here are: 1 in the Meadow, more in each later world (see `physics.build`). */
@@ -189,6 +191,19 @@ export const WORLDS: WorldTheme[] = [
     kingGear: 'feathers',
     stoneTint: 0x8f9a7a,
     sturdiness: 3.0,
+  },
+  {
+    name: 'Haunted Castle',
+    sky: 0x2a1f4f,
+    ground: 0x4a5a3a,
+    dirt: 0x3e3328,
+    hills: [0x2f3d2a, 0x283424, 0x37472f],
+    extras: 'haunted',
+    kingCape: 0x5e35b1,
+    kingTrim: 0xc6ff00,
+    kingGear: 'ghost',
+    stoneTint: 0x7d7f8c,
+    sturdiness: 3.2,
   },
 ];
 
