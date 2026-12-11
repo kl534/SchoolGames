@@ -1,7 +1,7 @@
 /**
  * Dev-only hooks for checking every state by eye. They compile away in production builds.
  *
- * - `?fort=<0-89>`: the round starts on that fort (later forts follow `nextFort`).
+ * - `?fort=<0-99>`: the round starts on that fort (later forts follow `nextFort`).
  * - `?fling=1`: the first turn skips its question and opens straight on the fling (nothing recorded).
  * - `?aim=<deg>,<power>`: in the fling phase, hold the catapult wound to that aim with its arc shown.
  * - `?shot=<deg>,<power>`: every fling fires by itself with that aim 0.5 s after it opens.
@@ -11,7 +11,7 @@
  *   world-cleared call and the results). Replaces `?castle=1`.
  * - `?finale=1`: start on the last fort (the last fort) with only the Goblin King left, for the grand finish
  *   (the world-cleared call, the firework show and the "all forts" results).
- * - `?world=<1-9>`: show that world's scenery on whatever fort (for checking the themes).
+ * - `?world=<1-10>`: show that world's scenery on whatever fort (for checking the themes).
  * - `?blast=1`: the first fling's rock is aimed by itself at the first TNT crate of the fort.
  * - `?balloon=1`: the first fling's rock is aimed by itself at the fort's first balloon.
  * - `?jelly=1`: the first fling's rock is aimed by itself at the fort's first jelly block.
@@ -19,6 +19,7 @@
  * - `?pad=1`: the first fling's rock is aimed by itself at the fort's first bounce pad.
  * - `?shield=1`: the first fling's rock is aimed by itself at the fort's first shield goblin.
  * - `?mover=1`: the first fling's rock is aimed by itself at the goblin on the fort's first mover.
+ * - `?zone=1`: the first fling's rock is aimed by itself straight through the fort's first low gravity zone.
  * - `?mega=1`: every rock is the Mega Boulder.
  * - `?rope=1`: the first fling's rock is aimed by itself at the middle of the fort's first rope.
  * - `?jeer=1`: after the intro, the first turn plays the jeer and reveal as if timed out.
@@ -36,6 +37,7 @@ import {
 } from './forts';
 import { createPhysics, FIXED_STEP, SETTLE_MAX } from './physics';
 import { startingRiders } from './movers';
+import { inZone } from './zones';
 import { GRAVITY, LAUNCH_POINT, MAX_SPEED, MIN_SPEED, type Aim } from './rules';
 import { FORTS_PER_WORLD, WORLDS, worldOf } from './worlds';
 
@@ -261,6 +263,33 @@ export function padAim(fort: Fort, sturdiness = 1): Aim | null {
     for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
       physics.step(FIXED_STEP);
       for (const e of physics.takeEvents()) if (e.type === 'padBoing' && e.index === 0) return aim;
+    }
+  }
+  return null;
+}
+
+export function devZone(): boolean {
+  return import.meta.env.DEV && params().get('zone') === '1';
+}
+
+/**
+ * An aim that flies the rock straight through the fort's first zone: the flight is solved to pass
+ * the zone's centre at a few launch angles (as it would without a zone), and each is tried in the
+ * physics until the rock really gets inside.
+ */
+export function zoneAim(fort: Fort, sturdiness = 1): Aim | null {
+  const zone = fort.zones?.[0];
+  if (!zone) return null;
+  for (const angle of [40, 45, 35, 50, 30, 55, 25, 60, 20, 65, 70]) {
+    const aim = aimThrough(FORT_X + zone.x, zone.y, angle);
+    if (!aim) continue;
+    const physics = createPhysics();
+    physics.build(fort, { sturdiness });
+    physics.launch(aim);
+    for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
+      physics.step(FIXED_STEP);
+      const rock = physics.rock();
+      if (rock && inZone(zone, rock.x, rock.y)) return aim;
     }
   }
   return null;

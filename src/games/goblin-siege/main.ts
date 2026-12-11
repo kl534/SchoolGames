@@ -34,6 +34,8 @@ import {
   devRope,
   devPad,
   padAim,
+  devZone,
+  zoneAim,
   ropeAim,
   devBlast,
   devCleared,
@@ -50,6 +52,8 @@ import {
 } from './dev';
 import { FORT_X, FORTS, type Fort } from './forts';
 import { progressScore } from './audit';
+import { createZoneView } from './zone-view';
+import { inZone } from './zones';
 import { createPhysics, MEGA_R, SETTLE_MAX, type ProgressState } from './physics';
 import {
   aimFromDrag,
@@ -140,6 +144,7 @@ function run(session: GameSession): void {
   const catapult = createCatapult();
   scene.add(catapult.object);
   const fortView = createFortView(scene);
+  const zoneView = createZoneView(scene);
   const fireworks = createFireworks(scene, () => sfx.firework());
   const rockMesh = createRock();
   rockMesh.visible = false;
@@ -237,6 +242,9 @@ function run(session: GameSession): void {
   let smashShown = false;
   let devRopePending = devRope();
   let devPadPending = devPad();
+  let devZonePending = devZone();
+  /** The zones the rock has already puffed in this shot (one puff per zone per shot). */
+  let zonesPuffed = new Set<number>();
   let devShieldPending = devShield();
   let devMoverPending = devMover();
 
@@ -380,6 +388,8 @@ function run(session: GameSession): void {
     playedSturdy = devSturdy() ?? WORLDS[worldOf(index)].sturdiness;
     physics.build(spec, { sturdiness: playedSturdy });
     fortView.build(spec, popIn, themeOf(index));
+    zoneView.build(spec.zones);
+    zonesPuffed = new Set();
     alive = spec.goblins.length;
     renderChips();
   };
@@ -612,7 +622,11 @@ function run(session: GameSession): void {
     // `?mover=1` aims the first fling at the goblin on the fort's first moving platform.
     const mover = devMoverPending ? moverAim(playedFort, playedSturdy) : null;
     devMoverPending = false;
-    const shot = devShot() ?? blast ?? pop ?? jelly ?? glass ?? rope ?? pad ?? shield ?? mover;
+    // `?zone=1` aims the first fling straight through the fort's first low gravity zone.
+    const zone = devZonePending ? zoneAim(playedFort, playedSturdy) : null;
+    devZonePending = false;
+    const shot =
+      devShot() ?? blast ?? pop ?? jelly ?? glass ?? rope ?? pad ?? shield ?? mover ?? zone;
     if (shot) {
       const thisTurn = turn;
       after(0.5, () => {
@@ -648,6 +662,7 @@ function run(session: GameSession): void {
       if (turn !== thisTurn || phase !== 'flight') return;
       physics.launch(shot, firedMega);
       smashShown = false;
+      zonesPuffed = new Set();
       launched = true;
       following = true;
     });
@@ -877,6 +892,7 @@ function run(session: GameSession): void {
       }
     }
     fortView.update(delta, elapsed);
+    zoneView.update(delta, elapsed);
     catapult.update(delta);
     scenery.update(delta, elapsed);
     fireworks.update(delta);
@@ -888,6 +904,13 @@ function run(session: GameSession): void {
       held.visible = true;
       held.position.set(rock.x, rock.y, 0);
       held.rotation.z = rock.angle;
+      // A tiny sparkle puff the first time the rock goes into each low gravity zone in a shot.
+      playedFort.zones?.forEach((z, i) => {
+        if (!zonesPuffed.has(i) && inZone(z, rock.x, rock.y)) {
+          zonesPuffed.add(i);
+          zoneView.puff(rock.x, rock.y);
+        }
+      });
       // The Mega Boulder's first impact: a big dust puff and a boom.
       if (firedMega && !megaLanded && (physics.touchedFort || rock.y <= MEGA_R + 0.1)) {
         megaLanded = true;
@@ -955,6 +978,7 @@ function run(session: GameSession): void {
     pause.dispose();
     mute.dispose();
     fortView.dispose();
+    zoneView.dispose();
     megaRock.dispose();
     fireworks.dispose();
     ctx.dispose();
