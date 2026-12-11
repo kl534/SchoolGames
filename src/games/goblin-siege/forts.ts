@@ -6,6 +6,7 @@ import { SWAMP_FORTS } from './forts-swamp';
 import { CAVE_FORTS } from './forts-caves';
 import { PIRATE_FORTS } from './forts-pirate';
 import { CANDY_FORTS } from './forts-candy';
+import { MOON_FORTS } from './forts-moon';
 import { SKY_FORTS } from './forts-sky';
 import { VOLCANO_FORTS } from './forts-volcano';
 
@@ -69,6 +70,12 @@ export interface MoverSpec {
   /** Seconds for one full swing there and back: 4 to 7. */
   period: number;
 }
+/** A low gravity zone: a round patch (fort-local centre and radius, metres) with half gravity. */
+export interface ZoneSpec {
+  x: number;
+  y: number;
+  r: number;
+}
 export interface Fort {
   name: string;
   blocks: BlockSpec[];
@@ -83,6 +90,8 @@ export interface Fort {
   pads?: PadSpec[];
   /** Moving platforms (kinematic blocks that slide to and fro, carrying what stands on them). */
   movers?: MoverSpec[];
+  /** Low gravity zones (Moon Base): the rock, blocks and goblins feel half gravity inside. */
+  zones?: ZoneSpec[];
 }
 
 export const FORT_X = 26; // world x of fort-local x = 0
@@ -127,6 +136,7 @@ export const FORTS: Fort[] = [
   ...CAVE_FORTS,
   ...PIRATE_FORTS,
   ...CANDY_FORTS,
+  ...MOON_FORTS,
 ];
 
 /** The top of a hook's tree: a little over the hook, or the top of its leaning trunk. */

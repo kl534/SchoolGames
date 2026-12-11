@@ -24,6 +24,7 @@ import {
 import { buildCaves } from './caves';
 import { buildPirate } from './pirate';
 import { buildCandy } from './candy';
+import { buildMoon } from './moon';
 import { FORT_X } from './forts';
 import { WORLDS, type WorldTheme } from './worlds';
 
@@ -406,6 +407,10 @@ export function buildScenery(scene: Scene): Scenery {
   const candy = buildCandy();
   scene.add(candy.group);
 
+  // Moon Base extras: stars, the Earth, craters, domes, antennas and a parked rocket.
+  const moon = buildMoon();
+  scene.add(moon.group);
+
   // Five puffy clouds drifting slowly to the right, and round again.
   const clouds: { group: Group; speed: number }[] = [];
   const puff = new SphereGeometry(1, 12, 8);
@@ -454,6 +459,7 @@ export function buildScenery(scene: Scene): Scenery {
       if (caves.group.visible) caves.update(elapsed);
       if (pirate.group.visible) pirate.update(elapsed, delta);
       if (candy.group.visible) candy.update(elapsed, delta);
+      if (moon.group.visible) moon.update(elapsed);
       if (swamp.visible) {
         for (let i = 0; i < FIREFLIES; i++) {
           flyData[i * 3] = flyHome[i * 3] + Math.sin(elapsed * 0.5 + i * 1.7) * 1.2;
@@ -510,18 +516,21 @@ export function buildScenery(scene: Scene): Scenery {
       pirate.group.visible = isPirate;
       const isCandy = theme.extras === 'candy';
       candy.group.visible = isCandy;
-      // Underground: no clouds or sun, and the light a little dimmer and cooler.
-      for (const c of clouds) c.group.visible = !isCaves;
-      sunDisc.visible = !isCaves;
-      hemi.color.set(isCaves ? 0xb4b8ff : 0xffffff);
-      hemi.intensity = isCaves ? 1.2 : 1.4;
-      sun.color.set(isCaves ? 0xc8d0ff : 0xffffff);
-      sun.intensity = isCaves ? 1.35 : 1.6;
+      const isMoon = theme.extras === 'moon';
+      moon.group.visible = isMoon;
+      // Underground and on the Moon: no clouds or sun disc. The caves light is a little dimmer and
+      // cooler; the Moon's a little bright and cool, so everything reads clearly.
+      for (const c of clouds) c.group.visible = !isCaves && !isMoon;
+      sunDisc.visible = !isCaves && !isMoon;
+      hemi.color.set(isCaves ? 0xb4b8ff : isMoon ? 0xdfe6ff : 0xffffff);
+      hemi.intensity = isCaves ? 1.2 : isMoon ? 1.7 : 1.4;
+      sun.color.set(isCaves ? 0xc8d0ff : isMoon ? 0xe6edff : 0xffffff);
+      sun.intensity = isCaves ? 1.35 : isMoon ? 1.7 : 1.6;
       // A soft grey-green mist in the swamp, and none anywhere else.
       scene.fog =
         theme.extras === 'swamp' ? new Fog(SWAMP_FOG.color, SWAMP_FOG.near, SWAMP_FOG.far) : null;
       hillList.forEach((hill) =>
-        hill.scale.set(...(isDesert || isPirate || isCandy ? DUNE_SCALE : HILL_SCALE)),
+        hill.scale.set(...(isDesert || isPirate || isCandy || isMoon ? DUNE_SCALE : HILL_SCALE)),
       );
       // A big pale sun disc in the desert.
       sunDisc.scale.setScalar(isDesert ? 2.2 : isSky ? 3.4 : 1);

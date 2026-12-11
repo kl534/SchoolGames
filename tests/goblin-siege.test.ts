@@ -55,6 +55,7 @@ import {
 } from '../src/games/goblin-siege/rules';
 import { kingFort } from '../src/games/goblin-siege/dev';
 import { moverOffset, startingRiders } from '../src/games/goblin-siege/movers';
+import { inZone, ZONE_R_MAX, ZONE_R_MIN, ZONE_X_MIN } from '../src/games/goblin-siege/zones';
 import {
   fireworkBursts,
   FIREWORK_LIFE,
@@ -251,14 +252,16 @@ describe('calls', () => {
     expect(outcomeLine('Crystal Caves', 5)).toBe('You cleared the Crystal Caves with 5 rocks!');
     expect(outcomeLine('Pirate Cove', 6)).toBe('You cleared the Pirate Cove with 6 rocks!');
     expect(outcomeLine('Candy Land', 8)).toBe('You cleared the Candy Land with 8 rocks!');
-    expect(finalOutcomeLine(1)).toBe('You beat all 90 goblin forts with 1 rock!');
-    expect(finalOutcomeLine(63)).toBe('You beat all 90 goblin forts with 63 rocks!');
+    expect(outcomeLine('Moon Base', 9)).toBe('You cleared the Moon Base with 9 rocks!');
+    expect(finalOutcomeLine(1)).toBe('You beat all 100 goblin forts with 1 rock!');
+    expect(finalOutcomeLine(63)).toBe('You beat all 100 goblin forts with 63 rocks!');
     expect(worldStartSpeech(0)).toBe('World 1: Meadow!');
     expect(worldStartSpeech(4)).toBe('World 5: Volcano!');
     expect(worldStartSpeech(5)).toBe('World 6: Sky Castle!');
     expect(worldStartSpeech(6)).toBe('World 7: Crystal Caves!');
     expect(worldStartSpeech(7)).toBe('World 8: Pirate Cove!');
     expect(worldStartSpeech(8)).toBe('World 9: Candy Land!');
+    expect(worldStartSpeech(9)).toBe('World 10: Moon Base!');
   });
 });
 
@@ -288,7 +291,7 @@ describe('the Mega Boulder rule', () => {
 });
 
 describe('worlds', () => {
-  it('has the nine names in order', () => {
+  it('has the ten names in order', () => {
     expect(WORLDS.map((w) => w.name)).toEqual([
       'Meadow',
       'Snowy Peaks',
@@ -299,13 +302,14 @@ describe('worlds', () => {
       'Crystal Caves',
       'Pirate Cove',
       'Candy Land',
+      'Moon Base',
     ]);
     expect(WORLDS.filter((w) => w.extras === 'snow').map((w) => w.name)).toEqual(['Snowy Peaks']);
   });
 
   it('groups forts in tens', () => {
-    expect([0, 9, 10, 15, 49, 50, 59, 60, 69, 70, 79, 80, 89].map(worldOf)).toEqual([
-      0, 0, 1, 1, 4, 5, 5, 6, 6, 7, 7, 8, 8,
+    expect([0, 9, 10, 15, 49, 50, 59, 60, 69, 70, 79, 80, 89, 90, 99].map(worldOf)).toEqual([
+      0, 0, 1, 1, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9,
     ]);
     expect([0, 9, 10, 15, 49, 59, 69].map(isWorldFort)).toEqual([
       false,
@@ -435,6 +439,7 @@ describe('the Desert Dunes forts', () => {
       'caves',
       'pirate',
       'candy',
+      'moon',
     ]);
   });
 });
@@ -545,15 +550,7 @@ describe('the Spooky Swamp forts', () => {
 
   it('puts ropes in the swamp onward only', () => {
     FORTS.forEach((f, i) => {
-      if (
-        worldOf(i) !== 3 &&
-        worldOf(i) !== 4 &&
-        worldOf(i) !== 5 &&
-        worldOf(i) !== 6 &&
-        worldOf(i) !== 7 &&
-        worldOf(i) !== 8
-      )
-        expect(f.hooks, f.name).toBeUndefined();
+      if (worldOf(i) < 3) expect(f.hooks, f.name).toBeUndefined();
     });
     expect(WORLDS.filter((w) => w.extras === 'swamp').map((w) => w.name)).toEqual(['Spooky Swamp']);
   });
@@ -620,6 +617,7 @@ describe('the Volcano forts', () => {
       0x6f6a85,
       0x9b8b73,
       0xf5e6c8,
+      0xa8adb8,
     ]);
     expect(STONE_GREY).toBe(0x8d8f94);
     expect(WORLDS.filter((w) => w.extras === 'volcano').map((w) => w.name)).toEqual(['Volcano']);
@@ -739,11 +737,12 @@ describe('the Sky Castle forts', () => {
     expect(isFinalFort(59)).toBe(false);
     expect(isFinalFort(69)).toBe(false);
     expect(isFinalFort(79)).toBe(false);
-    expect(isFinalFort(89)).toBe(true);
+    expect(isFinalFort(89)).toBe(false);
+    expect(isFinalFort(99)).toBe(true);
     expect(isFinalFort(15, 16)).toBe(true);
     expect(isFinalFort(14, 16)).toBe(false);
     expect(nextFort(FORTS.length - 1)).toBe(0);
-    expect(finalOutcomeLine(7)).toBe('You beat all 90 goblin forts with 7 rocks!');
+    expect(finalOutcomeLine(7)).toBe('You beat all 100 goblin forts with 7 rocks!');
     expect(finalOutcomeLine(9, 3)).toBe('You beat all 3 goblin forts with 9 rocks!');
   });
 
@@ -1205,14 +1204,11 @@ describe('the Candy Land forts', () => {
   const ridingGoblins = (i: number) =>
     startingRiders(FORTS[i]).filter((r) => r.kind === 'goblin').length;
 
-  it('completes world 9: fort 90 is the last fort and the grand finish, where ?king=1 goes', () => {
-    expect(FORTS).toHaveLength(90);
-    expect(WORLDS).toHaveLength(9);
-    expect(FORTS.slice(80)).toHaveLength(10);
+  it('completes world 9: fort 90 is an ordinary world fort now, where ?king=1 goes from Candy Land', () => {
+    expect(FORTS.slice(80, 90)).toHaveLength(10);
     expect(isWorldFort(89)).toBe(true);
     expect(FORTS[89].goblins.some((g) => g.kind === 'king')).toBe(true);
     expect(FORTS[89].name).toBe("Candy King's Gingerbread Castle");
-    expect(kingFort(FORTS.length - 1)).toBe(89);
     expect(kingFort(85)).toBe(89);
     const call = callFor({
       knocked: 1,
@@ -1228,11 +1224,12 @@ describe('the Candy Land forts', () => {
     expect(VOICE_LINES).toContain('You beat the Goblin King! Candy Land cleared!');
   });
 
-  it('gives the finale to fort 90 only; the old last fort (80) is ordinary', () => {
-    FORTS.forEach((_, i) => expect(isFinalFort(i), `fort ${i}`).toBe(i === 89));
-    expect(nextFort(89)).toBe(0);
+  it('gives fort 90 the ordinary world-fort ending (no finale): its call, then on to Moon Base', () => {
+    expect(isFinalFort(89)).toBe(false);
+    expect(nextFort(89)).toBe(90);
+    expect(isWorldStart(nextFort(89))).toBe(true);
+    expect(worldStartSpeech(worldOf(90))).toBe('World 10: Moon Base!');
     expect(nextFort(79)).toBe(80);
-    expect(finalOutcomeLine(7)).toBe('You beat all 90 goblin forts with 7 rocks!');
     expect(outcomeLine(WORLDS[worldOf(89)].name, 5)).toBe(
       'You cleared the Candy Land with 5 rocks!',
     );
@@ -1491,6 +1488,141 @@ describe('the Candy Land forts', () => {
   });
 });
 
+describe('the Moon Base forts', () => {
+  const FIRST = 90;
+  const count = (i: number, kind: string) =>
+    FORTS[i].goblins.filter((g) => (g.kind ?? 'plain') === kind).length;
+  const blocks = (i: number, kind: string) => FORTS[i].blocks.filter((b) => b.kind === kind).length;
+  const zones = (i: number) => FORTS[i].zones ?? [];
+
+  it('completes world 10: fort 100 is the last fort and the grand finish, where ?king=1 goes', () => {
+    expect(FORTS).toHaveLength(100);
+    expect(WORLDS).toHaveLength(10);
+    expect(FORTS.slice(90)).toHaveLength(10);
+    expect(isWorldFort(99)).toBe(true);
+    expect(FORTS[99].goblins.some((g) => g.kind === 'king')).toBe(true);
+    expect(FORTS[99].name).toBe("Goblin Emperor's Moon Fortress");
+    expect(kingFort(FORTS.length - 1)).toBe(99);
+    expect(kingFort(95)).toBe(99);
+    const call = callFor({
+      knocked: 1,
+      touchedFort: true,
+      fortCleared: true,
+      worldFort: true,
+      worldName: WORLDS[worldOf(99)].name,
+    });
+    expect(call.speech).toBe('You beat the Goblin King! Moon Base cleared!');
+    expect(CALL_LINES).toContain(call.speech);
+    expect(CALL_LINES).toContain('World 10: Moon Base!');
+    expect(VOICE_LINES).toContain('World 10: Moon Base!');
+    expect(VOICE_LINES).toContain('You beat the Goblin King! Moon Base cleared!');
+  });
+
+  it('gives the finale to fort 100 only; fort 90 is ordinary', () => {
+    FORTS.forEach((_, i) => expect(isFinalFort(i), `fort ${i}`).toBe(i === 99));
+    expect(nextFort(99)).toBe(0);
+    expect(nextFort(89)).toBe(90);
+    expect(finalOutcomeLine(7)).toBe('You beat all 100 goblin forts with 7 rocks!');
+    expect(outcomeLine(WORLDS[worldOf(99)].name, 5)).toBe(
+      'You cleared the Moon Base with 5 rocks!',
+    );
+    expect(outcomeLine(WORLDS[worldOf(89)].name, 5)).toBe(
+      'You cleared the Candy Land with 5 rocks!',
+    );
+  });
+
+  it('has the Moon Base theme: a black sky, grey ground, a space King and sturdiness 2.2', () => {
+    expect(WORLDS[9]).toMatchObject({
+      name: 'Moon Base',
+      sky: 0x0b0f2a,
+      ground: 0xb8b8c0,
+      dirt: 0x9a9aa4,
+      hills: [0xa6a6b0, 0x93939e, 0xc2c2ca],
+      extras: 'moon',
+      stoneTint: 0xa8adb8,
+      kingCape: 0x3f51b5,
+      kingTrim: 0xffd54f,
+      kingGear: 'space',
+      sturdiness: 2.2,
+    });
+    expect(WORLDS.filter((w) => w.extras === 'moon')).toHaveLength(1);
+  });
+
+  it('brings low gravity zones in alone: none before fort 92, each one valid', () => {
+    FORTS.slice(0, FIRST + 1).forEach((f) => expect(f.zones, f.name).toBeUndefined());
+    expect(zones(FIRST + 1)).toHaveLength(1);
+    FORTS.forEach((f) => {
+      for (const z of f.zones ?? []) {
+        expect(z.r, `${f.name}: radius`).toBeGreaterThanOrEqual(ZONE_R_MIN);
+        expect(z.r, `${f.name}: radius`).toBeLessThanOrEqual(ZONE_R_MAX);
+        expect(z.x, `${f.name}: x`).toBeGreaterThanOrEqual(ZONE_X_MIN);
+        expect(z.x + z.r, `${f.name}: x`).toBeLessThanOrEqual(8);
+        expect(z.y - z.r, `${f.name}: y`).toBeGreaterThanOrEqual(0);
+        expect(z.y + z.r, `${f.name}: y`).toBeLessThanOrEqual(MAX_FORT_H + 2);
+      }
+    });
+  });
+
+  it('has each fort as the table says', () => {
+    expect(FORTS[90].goblins).toHaveLength(4); // Crater Camp: the warm-up
+    // Floaty Hut: the zone sits over the small fort, over some blocks.
+    const hut = FORTS[91];
+    expect(hut.blocks.some((b) => zones(91).some((z) => inZone(z, FORT_X + b.x, b.y)))).toBe(true);
+    // Antenna Array: tall posts and balloons.
+    expect(fortBounds(FORTS[92]).maxY).toBeGreaterThanOrEqual(9);
+    expect(count(92, 'balloon')).toBeGreaterThanOrEqual(2);
+    // Dome Village: glass and stone, shields.
+    expect(blocks(93, 'glass')).toBeGreaterThan(0);
+    expect(blocks(93, 'stone')).toBeGreaterThan(0);
+    expect(count(93, 'shield')).toBeGreaterThanOrEqual(2);
+    // Moon Rover Garage: a mover and TNT.
+    expect(FORTS[94].movers!.length).toBeGreaterThanOrEqual(1);
+    expect(blocks(94, 'tnt')).toBeGreaterThanOrEqual(1);
+    // Rocket Pad: a pad and a zone above it.
+    expect(FORTS[95].pads!.length).toBeGreaterThanOrEqual(1);
+    const pad = FORTS[95].pads![0];
+    expect(zones(95).some((z) => Math.abs(z.x - pad.x) <= z.r && z.y > PAD_H)).toBe(true);
+    // Asteroid Belt: two zones in front of the fort, balloons.
+    expect(zones(96)).toHaveLength(2);
+    const fortMinX = Math.min(...FORTS[96].blocks.map((b) => b.x - b.w / 2));
+    zones(96).forEach((z) => expect(z.x + z.r).toBeLessThanOrEqual(fortMinX + 1.5));
+    expect(count(96, 'balloon')).toBeGreaterThanOrEqual(1);
+    // Satellite Dish: hanging platforms and a zone.
+    expect(FORTS[97].ropes!.length).toBeGreaterThanOrEqual(2);
+    expect(zones(97).length).toBeGreaterThanOrEqual(1);
+    // Star Gate and the Emperor's Fortress: every element.
+    for (const i of [98, 99]) {
+      for (const kind of ['wood', 'stone', 'ice', 'tnt', 'jelly', 'glass']) {
+        expect(blocks(i, kind), `${FORTS[i].name} ${kind}`).toBeGreaterThan(0);
+      }
+      for (const kind of ['helmet', 'balloon', 'shield']) {
+        expect(count(i, kind), `${FORTS[i].name} ${kind}`).toBeGreaterThan(0);
+      }
+      expect(FORTS[i].pads!.length, FORTS[i].name).toBeGreaterThan(0);
+      expect(FORTS[i].links!.length, FORTS[i].name).toBeGreaterThan(0);
+      expect(FORTS[i].ropes!.length, FORTS[i].name).toBeGreaterThan(0);
+      expect(FORTS[i].movers!.length, FORTS[i].name).toBeGreaterThan(0);
+      expect(zones(i).length, FORTS[i].name).toBeGreaterThan(0);
+    }
+  });
+
+  it('puts the Goblin Emperor on top of his fortress, with seven goblins, 12 x 12 m at most', () => {
+    const castle = FORTS[99];
+    expect(castle.goblins).toHaveLength(7);
+    expect(count(99, 'king')).toBe(1);
+    const king = castle.goblins.find((g) => g.kind === 'king')!;
+    const standing = castle.goblins.filter((g) => g.kind !== 'balloon');
+    expect(goblinY(castle, king)).toBe(Math.max(...standing.map((g) => goblinY(castle, g))));
+    const bounds = fortBounds(castle);
+    expect(bounds.maxX - bounds.minX).toBeLessThanOrEqual(MAX_FORT_W);
+    expect(bounds.maxY).toBeLessThanOrEqual(MAX_FORT_H);
+  });
+
+  it('keeps every Moon Base fort at four goblins or more', () => {
+    FORTS.slice(90, 100).forEach((f) => expect(f.goblins.length, f.name).toBeGreaterThanOrEqual(4));
+  });
+});
+
 describe('the firework show', () => {
   it('has nine bursts over the fort inside the three seconds, none too low', () => {
     const bursts = fireworkBursts();
@@ -1532,8 +1664,8 @@ const ys = (b: BlockSpec): [number, number] => [b.y - b.h / 2, b.y + b.h / 2];
 const EPS = 1e-6;
 
 describe('forts', () => {
-  it('are the ninety agreed ones, the old six first', () => {
-    expect(FORTS).toHaveLength(90);
+  it('are the hundred agreed ones, the old six first', () => {
+    expect(FORTS).toHaveLength(100);
     expect(FORTS.map((f) => f.name)).toEqual([
       'Hut',
       'Watchtower',
@@ -1625,6 +1757,16 @@ describe('forts', () => {
       'Peppermint Pier',
       'Sugar Rush Gate',
       "Candy King's Gingerbread Castle",
+      'Crater Camp',
+      'Floaty Hut',
+      'Antenna Array',
+      'Dome Village',
+      'Moon Rover Garage',
+      'Rocket Pad',
+      'Asteroid Belt',
+      'Satellite Dish',
+      'Star Gate',
+      "Goblin Emperor's Moon Fortress",
     ]);
     expect(FORTS.slice(0, 6).map((f) => f.goblins.length)).toEqual([2, 2, 3, 4, 4, 5]);
     // The Meadow's ten forts are as they were before forts got sturdier (the harder-forts change
@@ -1673,9 +1815,15 @@ describe('forts', () => {
         .update(JSON.stringify(FORTS.slice(0, 80)))
         .digest('hex'),
     ).toBe('58f96f0160d595ca4175545fddc5682e43350ab247c364ca2f6ac712542794a9');
-    // And all ninety, with Candy Land (moving platforms included).
+    // The first ninety, with Candy Land (moving platforms included).
+    expect(
+      createHash('sha256')
+        .update(JSON.stringify(FORTS.slice(0, 90)))
+        .digest('hex'),
+    ).toBe('f3044988eaa5ef0be3f0e8175c7b4d01d6df40ccc79298a1975dc07c7f5e2a1b');
+    // And all hundred, with Moon Base (low gravity zones included).
     expect(createHash('sha256').update(JSON.stringify(FORTS)).digest('hex')).toBe(
-      'f3044988eaa5ef0be3f0e8175c7b4d01d6df40ccc79298a1975dc07c7f5e2a1b',
+      '3712e62707c2e12a1c9a630775fd39dd898049da71065254724f033a42642110',
     );
     // The old six never use the new kinds.
     for (const f of FORTS.slice(0, 6)) {

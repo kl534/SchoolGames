@@ -101,4 +101,18 @@ export const AUDIT_BASELINE: Record<number, number> = {
   87: 9,
   88: 7.333,
   89: 6.333,
+  // Moon Base (forts 91 to 100) is new too: these are what its forts measured at their first full
+  // audit (sturdiness 2.2, seeds 1 to 3, none stuck; each fort's sideways nudge `SHIFT` in
+  // `forts-moon.ts` was found with the audit). The audit tests want the world to average 7.4 or
+  // more, no fort under 4, and none under these.
+  90: 7.667,
+  91: 8.333,
+  92: 7.333,
+  93: 7,
+  94: 9,
+  95: 8,
+  96: 7,
+  97: 6.333,
+  98: 7,
+  99: 11,
 };

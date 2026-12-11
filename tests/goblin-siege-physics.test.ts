@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { Body, Vec3 } from 'cannon-es';
+import { tower } from '../src/games/goblin-siege/fort-column';
+import { applyZones, ZONE_GRAVITY } from '../src/games/goblin-siege/zones';
 import {
   BALLOON_UP,
   FORT_X,
@@ -559,6 +562,12 @@ describe('snapshot and restore', () => {
     [85, { angle: 40, power: 0.75 }],
     [87, { angle: 45, power: 0.8 }],
     [89, { angle: 45, power: 0.8 }],
+    // Moon Base: forts with low gravity zones (a first one, a pad under one, two in front, every element).
+    [91, { angle: 40, power: 0.75 }],
+    [95, { angle: 50, power: 0.8 }],
+    [96, { angle: 40, power: 0.8 }],
+    [98, { angle: 45, power: 0.8 }],
+    [99, { angle: 45, power: 0.8 }],
   ];
 
   it.each(cases)(
@@ -1670,4 +1679,116 @@ describe('moving platforms', () => {
       expect(look(physics, fort)).toEqual(later);
     },
   );
+});
+
+describe('low gravity zones', () => {
+  // A zone's centre is fort-local; the rock starts at the catapult, left of the fort (x = 0).
+  /** How high the rock is when it gets to the far side of the zone (world x 22). */
+  const heightAtExit = (fort: Fort, aim: Aim): number => {
+    const physics = createPhysics();
+    physics.build(fort);
+    physics.launch(aim);
+    for (let i = 0; i < 3 / FIXED_STEP; i++) {
+      physics.step(FIXED_STEP);
+      const rock = physics.rock();
+      if (rock && rock.x >= 22) return rock.y;
+    }
+    throw new Error('the rock never got there');
+  };
+
+  it('pulls half as hard inside a zone: a dropped block falls about half as fast', () => {
+    const fallen = (zones: Fort['zones']) => {
+      const fort: Fort = {
+        name: 'Drop',
+        blocks: [{ kind: 'stone', x: 0, y: 12, w: 0.5, h: 0.5 }],
+        goblins: [],
+        zones,
+      };
+      const physics = createPhysics();
+      physics.build(fort);
+      const y0 = physics.block(0)!.y;
+      run(physics, 0.6);
+      return y0 - physics.block(0)!.y;
+    };
+    const normal = fallen(undefined);
+    const floaty = fallen([{ x: 0, y: 10, r: 3.5 }]);
+    expect(normal).toBeGreaterThan(1.5);
+    expect(floaty / normal).toBeGreaterThan(0.45);
+    expect(floaty / normal).toBeLessThan(0.55);
+  });
+
+  it(
+    'lets a block rest inside a zone and keeps a tower standing for 5 s',
+    { timeout: LONG },
+    () => {
+      const fort: Fort = {
+        name: 'Rest',
+        blocks: [{ kind: 'stone', x: 0, y: 0.25, w: 0.5, h: 0.5 }, ...tower(2, 1.8, [1.8, 1.8])],
+        goblins: [{ x: 2 }],
+        zones: [{ x: 1, y: 1.5, r: 3.5 }],
+      };
+      const physics = createPhysics();
+      physics.build(fort);
+      run(physics, 1.5);
+      const before = look(physics, fort);
+      run(physics, 5);
+      const after = look(physics, fort);
+      expect(after.out).toEqual([false]);
+      after.blocks.forEach((b, i) => {
+        expect(b!.x).toBeCloseTo(before.blocks[i]!.x, 2);
+        expect(b!.y).toBeCloseTo(before.blocks[i]!.y, 2);
+      });
+    },
+  );
+
+  it('gives sleeping and kinematic bodies no force, and bodies outside no force', () => {
+    const zones = [{ x: 0, y: 0, r: 2 }];
+    const at = (x: number, y: number, type: Body['type'] = Body.DYNAMIC) => {
+      const body = new Body({ mass: type === Body.DYNAMIC ? 3 : 0, position: new Vec3(x, y, 0) });
+      body.type = type;
+      return body;
+    };
+    const inside = at(FORT_X, 0);
+    const outside = at(FORT_X + 2.5, 0);
+    const asleep = at(FORT_X, 1);
+    asleep.sleepState = Body.SLEEPING;
+    const kinematic = at(FORT_X, -1, Body.KINEMATIC);
+    applyZones(zones, [inside, outside, asleep, kinematic]);
+    expect(inside.force.y).toBeCloseTo(3 * GRAVITY * (1 - ZONE_GRAVITY), 9);
+    expect(outside.force.y).toBe(0);
+    expect(asleep.force.y).toBe(0);
+    expect(kinematic.force.y).toBe(0);
+  });
+
+  it('lifts the rock: it comes out of a zone higher than the same aim without one', () => {
+    const base: Fort = { name: 'Flight', blocks: [], goblins: [] };
+    const aim = { angle: 40, power: 0.8 };
+    const plain = heightAtExit(base, aim);
+    const bent = heightAtExit({ ...base, zones: [{ x: -8, y: 8, r: 3.5 }] }, aim);
+    expect(bent).toBeGreaterThan(plain + 0.5);
+  });
+
+  it('puts a zone shot back exactly with a snapshot', { timeout: LONG }, () => {
+    const fort: Fort = {
+      name: 'Zone replay',
+      blocks: [...tower(2, 1.8, [1.8, 1.8]), ...tower(-1, 1.8, [1.4])],
+      goblins: [{ x: 2 }, { x: -1 }],
+      zones: [{ x: 0.5, y: 3, r: 3.2 }],
+    };
+    const physics = createPhysics();
+    physics.build(fort);
+    run(physics, 1.5);
+    const start = physics.snapshot();
+    const aim = { angle: 40, power: 0.75 };
+    physics.launch(aim);
+    runToSettled(physics);
+    const first = look(physics, fort);
+    physics.restore(start);
+    physics.launch({ angle: 55, power: 0.5 });
+    runToSettled(physics);
+    physics.restore(start);
+    physics.launch(aim);
+    runToSettled(physics);
+    expect(look(physics, fort)).toEqual(first);
+  });
 });

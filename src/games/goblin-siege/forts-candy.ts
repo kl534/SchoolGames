@@ -4,7 +4,7 @@ import type { BlockKind, BlockSpec, Fort, GoblinSpec, MoverSpec } from './forts'
 import { Parts, topOf } from './forts-swamp';
 
 /** A lone perch: a thin post and a plank on top, with room for one goblin (and a shield). */
-const perch = (
+export const perch = (
   x: number,
   h: number,
   w = 1.8,
@@ -16,7 +16,7 @@ const perch = (
  * A sturdy stack: storeys of three posts under a plank (a middle post besides the two at the ends),
  * so a rock that knocks one post out does not bring the storey down.
  */
-const keep = (
+export const keep = (
   x: number,
   w: number,
   storeys: number[],
@@ -33,10 +33,11 @@ const keep = (
 };
 
 /** A pane of glass: a thin upright sheet that shatters at a touch. */
-const pane = (x: number, h: number, base = 0): BlockSpec[] => column(x, 0.4, [['glass', h]], base);
+export const pane = (x: number, h: number, base = 0): BlockSpec[] =>
+  column(x, 0.4, [['glass', h]], base);
 
 /** Parts, and moving platforms: a flat wafer that slides to and fro over empty air. */
-class CandyParts extends Parts {
+export class CandyParts extends Parts {
   movers: MoverSpec[] = [];
 
   /**
@@ -64,14 +65,15 @@ class CandyParts extends Parts {
 }
 
 /** A tower on each side of a gap with a rope bridge between (as `bridgeFort`, with movers). */
-const bridge = (
+export const bridge = (
   name: string,
   left: (x: number) => BlockSpec[],
   right: (x: number) => BlockSpec[],
   goblins: GoblinSpec[],
   extra: (p: CandyParts) => void,
+  make: () => CandyParts = () => new CandyParts(),
 ): Fort => {
-  const p = new CandyParts();
+  const p = make();
   const l = left(-3.5);
   const r = right(3.5);
   const top = topOf(l);

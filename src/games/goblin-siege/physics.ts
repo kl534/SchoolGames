@@ -31,8 +31,10 @@ import {
   goblinY,
   type BlockKind,
   type Fort,
+  type ZoneSpec,
   ropeEnd,
 } from './forts';
+import { applyZones } from './zones';
 import { addShield, onShield, type ShapeContact } from './shields';
 import {
   carriedBodies,
@@ -299,6 +301,7 @@ export function createPhysics(): Physics {
   let shieldShot = false;
   /** The fort's moving platforms (kinematic blocks), and what each carries right now. */
   let movers: MoverBody[] = [];
+  let zones: ZoneSpec[] = [];
   let carried = new Map<Body, { x: number; y: number }>();
   /** The ropes of the fort (then its plank links): constraints, the knot body and both ends. */
   let ropeList: {
@@ -607,6 +610,7 @@ export function createPhysics(): Physics {
     shields = [];
     shieldShot = false;
     movers = [];
+    zones = [];
     carried = new Map();
     pendingBlasts = [];
     rockBody = null;
@@ -675,6 +679,7 @@ export function createPhysics(): Physics {
     goblins.forEach((body, i) => {
       if (balloons[i]) body.force.y += body.mass * GRAVITY;
     });
+    applyZones(zones, world.bodies);
     driveMovers(movers, sinceBuild, FIXED_STEP);
     world.step(FIXED_STEP);
     placeMovers(movers, sinceBuild + FIXED_STEP);
@@ -1119,6 +1124,7 @@ export function createPhysics(): Physics {
           balloons[index] = { rope, anchor, block: tie.block, x: tie.x };
         }
       });
+      zones = (fort.zones ?? []).slice();
       // Moving platforms: their blocks turn kinematic, and what stands on them starts at their speed
       // and never sleeps.
       (fort.movers ?? []).forEach((spec) => {
