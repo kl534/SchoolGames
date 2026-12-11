@@ -75,58 +75,56 @@ export const AUDIT_BASELINE: Record<number, number> = {
   67: 4.333,
   68: 3.333,
   69: 3,
-  // Pirate Cove (forts 71 to 80) is new: there is no old-code number for it, so these are what its
-  // forts measured at their first full audit (sturdiness 2.0, seeds 1 to 3, none stuck). The
-  // audit tests want the world to average 5.5 or more, no fort under 3, and none under these.
+  // Forts 70 to 109 (Pirate Cove, Candy Land, Moon Base and Jungle Temple) have no old-code number.
+  // These are what they measured in the saved audit on 2026-12-11 after the exact undo (the
+  // snapshot/restore fix: before it, replays drifted and the first numbers were partly luck), seeds
+  // 1 to 3, none stuck, sturdiness 2.0, 2.1, 2.2 and 3.0. The audit tests want the worlds to
+  // average 5.5, 5.8, 7.4 and 8.0 or more, no fort under 3, 3, 4 and 4.5, and none under these.
   70: 4.667,
   71: 6.667,
   72: 5.667,
-  73: 7.333,
+  73: 6,
   74: 4.667,
   75: 3,
   76: 6.667,
   77: 8.333,
-  78: 4.333,
-  79: 6,
-  // Candy Land (forts 81 to 90) is new as well: no old-code number, so these are what its forts
-  // measured at their first full audit (sturdiness 2.1, seeds 1 to 3, none stuck). The audit tests
-  // want the world to average 5.8 or more, no fort under 3, and none under these.
+  78: 3.667,
+  79: 5.667,
   80: 5.667,
   81: 7,
   82: 5.333,
   83: 7.667,
   84: 7,
   85: 8.333,
-  86: 8.333,
+  86: 4.667,
   87: 9,
-  88: 7.333,
-  89: 6.333,
-  // Moon Base (forts 91 to 100) is new too: these are what its forts measured at their first full
-  // audit (sturdiness 2.2, seeds 1 to 3, none stuck; each fort's sideways nudge `SHIFT` in
-  // `forts-moon.ts` was found with the audit). The audit tests want the world to average 7.4 or
-  // more, no fort under 4, and none under these.
+  88: 7.667,
+  89: 7,
   90: 7.667,
   91: 8.333,
-  92: 7.333,
+  92: 9,
   93: 7,
   94: 9,
   95: 8,
-  96: 7,
-  97: 6.333,
-  98: 7,
-  99: 11,
-  // Jungle Temple (forts 101 to 110) is new too: these are what its forts measured at their first
-  // full audit (sturdiness 3.0, seeds 1 to 3, none stuck; each fort's sideways nudge `SHIFT` in
-  // `forts-jungle.ts` was found with the audit). The audit tests want the world to average 8.0 or
-  // more, no fort under 4.5, and none under these.
-  100: 10,
+  96: 10.333,
+  97: 4.667,
+  98: 8.667,
+  99: 11.333,
+  100: 10.667,
   101: 8.667,
   102: 8.333,
-  103: 8,
+  103: 10.333,
   104: 13,
   105: 14,
   106: 6,
   107: 6.667,
-  108: 8.667,
-  109: 12,
+  108: 6.333,
+  109: 11.333,
 };
+
+/**
+ * What no fort may fall under: its baseline, except the two forts of worlds 2 to 7 that the exact
+ * undo showed were a little easier than the old drifting numbers (re-measured 2026-12-11 after the
+ * exact undo). The per-world averages still use `AUDIT_BASELINE`, unchanged.
+ */
+export const AUDIT_FLOOR: Record<number, number> = { ...AUDIT_BASELINE, 29: 4.667, 47: 3 };

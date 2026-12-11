@@ -204,7 +204,7 @@ export const MOON_FORTS: Fort[] = (() => {
       { x: 0.55, kind: 'helmet' },
       { x: 2.75, kind: 'helmet' },
       { x: 4.1, kind: 'shield' },
-      { x: -3.5, kind: 'balloon', y: 9.8 },
+      { x: -3.3, kind: 'balloon', y: 9.8 },
       { x: 3.5, kind: 'balloon', y: 8.4 },
     ],
     (p) => {
@@ -238,7 +238,7 @@ export const MOON_FORTS: Fort[] = (() => {
       { x: 3.9, kind: 'shield' },
       { x: -1.65, kind: 'helmet' },
       { x: 1.65, kind: 'helmet' },
-      { x: -2.2, kind: 'balloon', y: 10.2 },
+      { x: -2.4, kind: 'balloon', y: 10.2 },
       { x: 2.8, kind: 'balloon', y: 10.3 },
     ],
     (p) => {
@@ -269,7 +269,7 @@ export const MOON_FORTS: Fort[] = (() => {
       { x: -3.0, kind: 'balloon', y: 6.2 },
     ]),
     array.fort('Antenna Array', [
-      { x: -4.6, kind: 'helmet' },
+      { x: -4.8, kind: 'helmet' },
       { x: -1.4, kind: 'helmet' },
       { x: 2.2, kind: 'helmet' },
       { x: 5.4, kind: 'helmet' },
@@ -301,7 +301,7 @@ export const MOON_FORTS: Fort[] = (() => {
       { x: 1.9, kind: 'balloon', y: 8.2 },
     ]),
     belt.fort('Asteroid Belt', [
-      { x: -2.4, kind: 'helmet' },
+      { x: -2.2, kind: 'helmet' },
       { x: 0.0, kind: 'helmet' },
       { x: 2.4, kind: 'helmet' },
       { x: 4.8, kind: 'helmet' },

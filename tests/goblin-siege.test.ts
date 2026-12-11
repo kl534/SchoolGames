@@ -1959,59 +1959,59 @@ describe('forts', () => {
         .digest('hex'),
     ).toBe('e5285a9665ff8a4b2080d35d17e55126b2cda95a194995687dab2c164b4835e2');
     // Progress stores only the fort index, so the first thirty layouts were rebuilt on purpose here (no thick
-    // blocks, see MAX_THICK) and then nudged a little on purpose for the harder forts (a goblin or a
+    // blocks, see MAX_THICK) and then nudged a little on purpose for the harder forts and the exact undo (a goblin or a
     // balloon moved so the audit's averages and floors hold): this checksum is of that data. Change a fort on purpose, and
     // change the checksum with it.
     expect(
       createHash('sha256')
         .update(JSON.stringify(FORTS.slice(0, 30)))
         .digest('hex'),
-    ).toBe('9255c78fec548bfdd15730269f186fd4137d67999e76d57314771a3e47cd4463');
+    ).toBe('a49b0078a7fac3a7d7afef4a91ae945f5668d37e882d5a1b342fee93b1779774');
     // The first forty, with the swamp (ropes and hooks included).
     expect(
       createHash('sha256')
         .update(JSON.stringify(FORTS.slice(0, 40)))
         .digest('hex'),
-    ).toBe('2eb93c553e6f4d30e3603cc429f9728e9c0d847fe9d1af6122675e4c1524d5f1');
+    ).toBe('159223c95d5dfa8b1bacf5039767b2e1d5b5d971218cdd592216868a1502dc61');
     // The first fifty, with the volcano.
     expect(
       createHash('sha256')
         .update(JSON.stringify(FORTS.slice(0, 50)))
         .digest('hex'),
-    ).toBe('e3ea0ad9d1c90e7db47ebef24549e6c6e3eb1db04412801133c83f9c26d22bc7');
+    ).toBe('61b4010ef5765cd5f0e72f454dde3058d491f9898c3e5290b33c3c11fc93c5dd');
     // The first sixty, with the Sky Castle (bounce pads included).
     expect(
       createHash('sha256')
         .update(JSON.stringify(FORTS.slice(0, 60)))
         .digest('hex'),
-    ).toBe('083e351e0599e715b39791dc4162c16832720d449be23d37697b4f3709f426b8');
+    ).toBe('f1dce10229183d2967c656b65390a16170e2719616306b7c6095c8e4da0ab2f1');
     // The first seventy, with the Crystal Caves (glass included).
     expect(
       createHash('sha256')
         .update(JSON.stringify(FORTS.slice(0, 70)))
         .digest('hex'),
-    ).toBe('554b76d2bbad909405bd022b8e67fe2f9880b6f6e5821f1dfab046fbe44ba458');
+    ).toBe('02f2a4c63f666d919e3dc83987a11ae685ce839cbe61aa8d2d704d946c5fd1d5');
     // The first eighty, with Pirate Cove (shield goblins included).
     expect(
       createHash('sha256')
         .update(JSON.stringify(FORTS.slice(0, 80)))
         .digest('hex'),
-    ).toBe('58f96f0160d595ca4175545fddc5682e43350ab247c364ca2f6ac712542794a9');
+    ).toBe('74ee634abe3be7d82365817e50571d39d8dffe2598051d302c0006505a18cedf');
     // The first ninety, with Candy Land (moving platforms included).
     expect(
       createHash('sha256')
         .update(JSON.stringify(FORTS.slice(0, 90)))
         .digest('hex'),
-    ).toBe('f3044988eaa5ef0be3f0e8175c7b4d01d6df40ccc79298a1975dc07c7f5e2a1b');
+    ).toBe('1cef50742b90fb68a9b7ead7464cb584d6db043bd1c024c97367c3dd8b1ef909');
     // The first hundred, with Moon Base (low gravity zones included).
     expect(
       createHash('sha256')
         .update(JSON.stringify(FORTS.slice(0, 100)))
         .digest('hex'),
-    ).toBe('3712e62707c2e12a1c9a630775fd39dd898049da71065254724f033a42642110');
+    ).toBe('80007c279f1d116374ab003fe889d96357a509550d9f9440d9d73555d5350407');
     // And all hundred and ten, with the Jungle Temple (boulders and ramps included).
     expect(createHash('sha256').update(JSON.stringify(FORTS)).digest('hex')).toBe(
-      'ce7ea1ac10fd9298cc737e9da808efc69f08d8216aae04534b2a3ba8af1390e5',
+      '51400222c997d1c3cfda43722eb517118c8c80bf5627408c41cb8bb3269179b4',
     );
     // The old six never use the new kinds.
     for (const f of FORTS.slice(0, 6)) {

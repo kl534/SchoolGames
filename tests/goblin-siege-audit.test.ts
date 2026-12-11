@@ -10,7 +10,7 @@ import {
   shotBudget,
 } from '../src/games/goblin-siege/audit';
 import { FORTS_PER_WORLD, WORLDS, worldOf } from '../src/games/goblin-siege/worlds';
-import { AUDIT_BASELINE } from './goblin-siege-baseline';
+import { AUDIT_BASELINE, AUDIT_FLOOR } from './goblin-siege-baseline';
 import { AUDIT_SEEDS, loadSaved, staleForts } from './goblin-siege-audit-cache';
 
 const none = {
@@ -178,7 +178,7 @@ describe('each world is a little harder than the last', () => {
   it('takes no fort in worlds 2 to 7 fewer rocks than it did on main', () => {
     for (let i = FORTS_PER_WORLD; i < 7 * FORTS_PER_WORLD; i++) {
       expect(average(i), `${FORTS[i].name} (index ${i})`).toBeGreaterThanOrEqual(
-        AUDIT_BASELINE[i] - 1e-3,
+        AUDIT_FLOOR[i] - 1e-3,
       );
     }
   });
@@ -233,7 +233,7 @@ describe('Pirate Cove needs the most rocks yet', () => {
     for (let i = 70; i < 80; i++) {
       const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
       const average = shots.reduce((a, b) => a + b, 0) / shots.length;
-      expect(average, FORTS[i].name).toBeGreaterThanOrEqual(AUDIT_BASELINE[i] - 1e-3);
+      expect(average, FORTS[i].name).toBeGreaterThanOrEqual(AUDIT_FLOOR[i] - 1e-3);
     }
   });
 });
@@ -265,7 +265,7 @@ describe('Candy Land needs the most rocks yet', () => {
     for (let i = 80; i < 90; i++) {
       const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
       const average = shots.reduce((a, b) => a + b, 0) / shots.length;
-      expect(average, FORTS[i].name).toBeGreaterThanOrEqual(AUDIT_BASELINE[i] - 1e-3);
+      expect(average, FORTS[i].name).toBeGreaterThanOrEqual(AUDIT_FLOOR[i] - 1e-3);
     }
   });
 });
@@ -297,7 +297,7 @@ describe('Moon Base needs the most rocks yet', () => {
     for (let i = 90; i < 100; i++) {
       const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
       const average = shots.reduce((a, b) => a + b, 0) / shots.length;
-      expect(average, FORTS[i].name).toBeGreaterThanOrEqual(AUDIT_BASELINE[i] - 1e-3);
+      expect(average, FORTS[i].name).toBeGreaterThanOrEqual(AUDIT_FLOOR[i] - 1e-3);
     }
   });
 });
@@ -329,7 +329,7 @@ describe('Jungle Temple needs the most rocks yet', () => {
     for (let i = 100; i < 110; i++) {
       const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
       const average = shots.reduce((a, b) => a + b, 0) / shots.length;
-      expect(average, FORTS[i].name).toBeGreaterThanOrEqual(AUDIT_BASELINE[i] - 1e-3);
+      expect(average, FORTS[i].name).toBeGreaterThanOrEqual(AUDIT_FLOOR[i] - 1e-3);
     }
   });
 });

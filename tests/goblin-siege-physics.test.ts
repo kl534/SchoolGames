@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Body, Material, Vec3 } from 'cannon-es';
+import { runs } from './helpers/full';
 import { tower } from '../src/games/goblin-siege/fort-column';
 import { applyZones, ZONE_GRAVITY } from '../src/games/goblin-siege/zones';
 import {
@@ -587,8 +588,7 @@ describe('snapshot and restore', () => {
     [99, { angle: 45, power: 0.8 }],
     // Jungle Temple: forts with a boulder (and a ramp) that rolls.
     [101, { angle: 30, power: 0.8 }],
-    // Fort 103 (Waterfall Bridge) is left out: restore does not yet put back a sleeping body's
-    // stale bounding box and world inertia, so its replays differ in the last bits.
+    [103, { angle: 35, power: 0.8 }],
     [106, { angle: 30, power: 0.8 }],
     [108, { angle: 40, power: 0.8 }],
     [109, { angle: 35, power: 0.85 }],
@@ -622,6 +622,28 @@ describe('snapshot and restore', () => {
       expect(look(physics, fort)).toEqual(first);
     },
   );
+
+  it('puts every fort back exactly with one aim', { timeout: LONG * 4 }, () => {
+    const all = FORTS.map((_, i) => i);
+    // Full mode: every fort. Quick mode: 10 random ones.
+    const sample =
+      runs(all.length, 10) >= all.length ? all : all.sort(() => Math.random() - 0.5).slice(0, 10);
+    for (const i of sample) {
+      const fort = FORTS[i];
+      const aim = { angle: 30 + (i % 7) * 4, power: 0.65 + (i % 4) * 0.07 };
+      const physics = createPhysics();
+      physics.build(fort);
+      run(physics, 1.5);
+      const start = physics.snapshot();
+      physics.launch(aim);
+      runToSettled(physics);
+      const first = look(physics, fort);
+      physics.restore(start);
+      physics.launch(aim);
+      runToSettled(physics);
+      expect(look(physics, fort), `fort ${i} ${fort.name}`).toEqual(first);
+    }
+  });
 
   it('brings back goblins that were out, broken ice and exploded TNT', { timeout: LONG }, () => {
     const fort = FORTS[13]; // Igloo Stack: ice, TNT and four goblins
