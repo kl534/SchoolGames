@@ -20,6 +20,7 @@
  * - `?shield=1`: the first fling's rock is aimed by itself at the fort's first shield goblin.
  * - `?mover=1`: the first fling's rock is aimed by itself at the goblin on the fort's first mover.
  * - `?zone=1`: the first fling's rock is aimed by itself straight through the fort's first low gravity zone.
+ * - `?portal=1`: the first fling's rock is aimed by itself into the first portal's ring a.
  * - `?boulder=1`: the first fling's rock is aimed by itself at the fort's first rolling boulder.
  * - `?mega=1`: every rock is the Mega Boulder.
  * - `?rope=1`: the first fling's rock is aimed by itself at the middle of the fort's first rope.
@@ -292,6 +293,31 @@ export function zoneAim(fort: Fort, sturdiness = 1): Aim | null {
       physics.step(FIXED_STEP);
       const rock = physics.rock();
       if (rock && inZone(zone, rock.x, rock.y)) return aim;
+    }
+  }
+  return null;
+}
+
+export function devPortal(): boolean {
+  return import.meta.env.DEV && params().get('portal') === '1';
+}
+
+/**
+ * An aim that flies the rock into the first portal's ring a: the flight is solved to pass the
+ * ring's centre at a few launch angles, and each is tried in the physics until the rock goes through.
+ */
+export function portalAim(fort: Fort, sturdiness = 1): Aim | null {
+  const pair = fort.portals?.[0];
+  if (!pair) return null;
+  for (const angle of [40, 45, 35, 50, 30, 55, 25, 60, 20, 65, 70]) {
+    const aim = aimThrough(FORT_X + pair.a.x, pair.a.y, angle);
+    if (!aim) continue;
+    const physics = createPhysics();
+    physics.build(fort, { sturdiness });
+    physics.launch(aim);
+    for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
+      physics.step(FIXED_STEP);
+      for (const e of physics.takeEvents()) if (e.type === 'portal' && e.pair === 0) return aim;
     }
   }
   return null;

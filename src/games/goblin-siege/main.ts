@@ -37,6 +37,8 @@ import {
   devPad,
   padAim,
   devZone,
+  devPortal,
+  portalAim,
   zoneAim,
   ropeAim,
   devBlast,
@@ -55,6 +57,7 @@ import {
 import { FORT_X, FORTS, type Fort } from './forts';
 import { progressScore } from './audit';
 import { createZoneView } from './zone-view';
+import { createPortalView } from './portal-view';
 import { inZone } from './zones';
 import { createPhysics, MEGA_R, SETTLE_MAX, type ProgressState } from './physics';
 import {
@@ -69,6 +72,7 @@ import {
   SMASH_BANNER,
   BLOCKED_BANNER,
   LOOK_OUT_BANNER,
+  WHOOSH_BANNER,
   SNAP_BANNER,
   KING_WOBBLE_BANNER,
   LAUNCH_POINT,
@@ -148,6 +152,7 @@ function run(session: GameSession): void {
   scene.add(catapult.object);
   const fortView = createFortView(scene);
   const zoneView = createZoneView(scene);
+  const portalView = createPortalView(scene);
   const fireworks = createFireworks(scene, () => sfx.firework());
   const rockMesh = createRock();
   rockMesh.visible = false;
@@ -248,6 +253,9 @@ function run(session: GameSession): void {
   let devRopePending = devRope();
   let devPadPending = devPad();
   let devZonePending = devZone();
+  let devPortalPending = devPortal();
+  /** Whether this shot has shown its Whoosh! banner (the rock went through a portal). */
+  let whooshShown = false;
   /** The zones the rock has already puffed in this shot (one puff per zone per shot). */
   let zonesPuffed = new Set<number>();
   let devShieldPending = devShield();
@@ -395,6 +403,7 @@ function run(session: GameSession): void {
     physics.build(spec, { sturdiness: playedSturdy });
     fortView.build(spec, popIn, themeOf(index));
     zoneView.build(spec.zones);
+    portalView.build(spec.portals);
     zonesPuffed = new Set();
     alive = spec.goblins.length;
     renderChips();
@@ -631,6 +640,9 @@ function run(session: GameSession): void {
     // `?zone=1` aims the first fling straight through the fort's first low gravity zone.
     const zone = devZonePending ? zoneAim(playedFort, playedSturdy) : null;
     devZonePending = false;
+    // `?portal=1` aims the first fling into the first portal's ring a.
+    const portal = devPortalPending ? portalAim(playedFort, playedSturdy) : null;
+    devPortalPending = false;
     // `?boulder=1` aims the first fling at the fort's first boulder, to knock it loose.
     const boulder = devBoulderPending ? boulderAim(playedFort, playedSturdy) : null;
     devBoulderPending = false;
@@ -645,6 +657,7 @@ function run(session: GameSession): void {
       shield ??
       mover ??
       zone ??
+      portal ??
       boulder;
     if (shot) {
       const thisTurn = turn;
@@ -682,6 +695,7 @@ function run(session: GameSession): void {
       physics.launch(shot, firedMega);
       smashShown = false;
       lookOutShown = false;
+      whooshShown = false;
       zonesPuffed = new Set();
       launched = true;
       following = true;
@@ -889,6 +903,16 @@ function run(session: GameSession): void {
         sfx.roll(1.2);
         if (!lookOutShown) showBanner(LOOK_OUT_BANNER, '', 'good');
         lookOutShown = true;
+      } else if (e.type === 'portal') {
+        sfx.zap();
+        const pair = playedFort.portals?.[e.pair];
+        if (pair) {
+          const other = e.from === 'a' ? 'b' : 'a';
+          portalView.flash(e.x, e.y, e.from);
+          portalView.flash(FORT_X + pair[other].x, pair[other].y, other);
+        }
+        if (!whooshShown) showBanner(WHOOSH_BANNER, '', 'good');
+        whooshShown = true;
       } else if (e.type === 'blast') sfx.boom();
       else if (e.type === 'jellyBoing') sfx.boing();
       else if (e.type === 'padBoing') {
@@ -917,6 +941,7 @@ function run(session: GameSession): void {
     }
     fortView.update(delta, elapsed);
     zoneView.update(delta, elapsed);
+    portalView.update(delta, elapsed);
     catapult.update(delta);
     scenery.update(delta, elapsed);
     fireworks.update(delta);
@@ -1003,6 +1028,7 @@ function run(session: GameSession): void {
     mute.dispose();
     fortView.dispose();
     zoneView.dispose();
+    portalView.dispose();
     megaRock.dispose();
     fireworks.dispose();
     ctx.dispose();

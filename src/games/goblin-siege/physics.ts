@@ -44,6 +44,7 @@ import {
   makeBoulder,
   makeRamp,
 } from './boulders';
+import { PORTAL_GAP, portalHit, type PortalPairSpec } from './portals';
 import { addShield, onShield, type ShapeContact } from './shields';
 import {
   carriedBodies,
@@ -152,6 +153,7 @@ export type PhysicsEvent =
   | { type: 'shieldBlock'; index: number; x: number; y: number }
   | { type: 'padBoing'; index: number; x: number; y: number }
   | { type: 'boulderRoll'; index: number; x: number; y: number }
+  | { type: 'portal'; pair: number; from: 'a' | 'b'; x: number; y: number }
   | { type: 'thud'; speed: number; x: number; y: number };
 
 /** Opaque: made by `snapshot()`, given back to `restore()`. */
@@ -332,6 +334,9 @@ export function createPhysics(): Physics {
   /** The fort's moving platforms (kinematic blocks), and what each carries right now. */
   let movers: MoverBody[] = [];
   let zones: ZoneSpec[] = [];
+  /** The fort's teleport portals, and the clock time the rock may next enter one. */
+  let portals: PortalPairSpec[] = [];
+  let portalUntil = -Infinity;
   let carried = new Map<Body, { x: number; y: number }>();
   /** The ropes of the fort (then its plank links): constraints, the knot body and both ends. */
   let ropeList: {
@@ -647,6 +652,8 @@ export function createPhysics(): Physics {
     shieldShot = false;
     movers = [];
     zones = [];
+    portals = [];
+    portalUntil = -Infinity;
     carried = new Map();
     pendingBlasts = [];
     rockBody = null;
@@ -728,6 +735,25 @@ export function createPhysics(): Physics {
     sinceBuild += FIXED_STEP;
     thudWait -= FIXED_STEP;
     if (guard > 0 && !dropping) guard -= FIXED_STEP;
+
+    // The rock that flies into a ring comes out of the other, same velocity and spin.
+    if (rockBody && portals.length > 0 && clock >= portalUntil) {
+      const hit = portalHit(portals, rockBody.position.x, rockBody.position.y);
+      if (hit) {
+        rockBody.position.set(hit.exit.x, hit.exit.y, 0);
+        rockBody.previousPosition.copy(rockBody.position);
+        rockBody.interpolatedPosition.copy(rockBody.position);
+        rockBody.aabbNeedsUpdate = true;
+        portalUntil = clock + PORTAL_GAP;
+        events.push({
+          type: 'portal',
+          pair: hit.pair,
+          from: hit.from,
+          x: hit.enter.x,
+          y: hit.enter.y,
+        });
+      }
+    }
 
     for (const body of removals) {
       if (world.bodies.includes(body)) world.removeBody(body);
@@ -887,6 +913,7 @@ export function createPhysics(): Physics {
     scalars: [number, number, number, number, number, number, number, boolean, boolean];
     sturdiness: number;
     supportCheck: number;
+    portalUntil: number;
     carried: [Body, { x: number; y: number }][];
   }
 
@@ -940,6 +967,7 @@ export function createPhysics(): Physics {
       rockRadius,
       sturdiness,
       supportCheck,
+      portalUntil,
       carried: [...carried].map(([b, v]) => [b, { ...v }]),
       scalars: [clock, time, acc, stillFor, thudWait, guard, sinceBuild, dropping, touched],
     };
@@ -1006,6 +1034,7 @@ export function createPhysics(): Physics {
     // wakeUnsupported runs every few steps: its counter must come back too, or a replay checks for
     // lost support on different steps and plays out differently.
     supportCheck = snap.supportCheck;
+    portalUntil = snap.portalUntil;
     carried = new Map(snap.carried.map(([b, v]) => [b, { ...v }]));
     [clock, time, acc, stillFor, thudWait, guard, sinceBuild] = snap.scalars as unknown as number[];
     dropping = snap.scalars[7];
@@ -1215,6 +1244,7 @@ export function createPhysics(): Physics {
         }
       });
       zones = (fort.zones ?? []).slice();
+      portals = (fort.portals ?? []).slice();
       // Moving platforms: their blocks turn kinematic, and what stands on them starts at their speed
       // and never sleeps.
       (fort.movers ?? []).forEach((spec) => {
@@ -1269,6 +1299,7 @@ export function createPhysics(): Physics {
       touched = false;
       shieldShot = false;
       rolled = rolled.map(() => false);
+      portalUntil = -Infinity;
       time = 0;
       stillFor = 0;
       acc = 0;
