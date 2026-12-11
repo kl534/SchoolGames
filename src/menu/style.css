@@ -1324,10 +1324,9 @@ h3.pick-subject {
 .mix-count {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
+  font-size: 15px;
   font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.2;
 }
 
 .mix-clear,
