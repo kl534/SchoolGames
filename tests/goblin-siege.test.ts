@@ -1959,14 +1959,14 @@ describe('forts', () => {
         .digest('hex'),
     ).toBe('e5285a9665ff8a4b2080d35d17e55126b2cda95a194995687dab2c164b4835e2');
     // Progress stores only the fort index, so the first thirty layouts were rebuilt on purpose here (no thick
-    // blocks, see MAX_THICK) and then nudged a little on purpose for the harder forts (a goblin or a
+    // blocks, see MAX_THICK) and then nudged a little on purpose for the harder forts and the exact undo (a goblin or a
     // balloon moved so the audit's averages and floors hold): this checksum is of that data. Change a fort on purpose, and
     // change the checksum with it.
     expect(
       createHash('sha256')
         .update(JSON.stringify(FORTS.slice(0, 30)))
         .digest('hex'),
-    ).toBe('9255c78fec548bfdd15730269f186fd4137d67999e76d57314771a3e47cd4463');
+    ).toBe('a49b0078a7fac3a7d7afef4a91ae945f5668d37e882d5a1b342fee93b1779774');
     // The first forty, with the swamp (ropes and hooks included).
     expect(
       createHash('sha256')

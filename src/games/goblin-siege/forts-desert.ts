@@ -167,8 +167,8 @@ export const DESERT_FORTS: Fort[] = [
       { x: 0, kind: 'king' },
       { x: -2.0, kind: 'helmet' },
       { x: 2.0, kind: 'helmet' },
-      { x: -2.8 },
-      { x: 2.8 },
+      { x: -3.05 },
+      { x: 3.05 },
     ],
   },
 ];

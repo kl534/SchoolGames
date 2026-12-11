@@ -174,7 +174,7 @@ export const SKY_FORTS: Fort[] = (() => {
       { x: -1.6, kind: 'helmet' },
       { x: 0.8 },
       { x: -4.2, kind: 'balloon', y: 7.5 },
-      { x: 5.2, kind: 'balloon', y: 8.5 },
+      { x: 5.5, kind: 'balloon', y: 8.5 },
     ]),
     storm,
     palace.fort("Cloud King's Sky Palace", [
