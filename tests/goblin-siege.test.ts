@@ -28,6 +28,16 @@ import {
   type BlockSpec,
 } from '../src/games/goblin-siege/forts';
 import {
+  BOULDER_MASS,
+  BOULDER_R,
+  CHOCK,
+  RAMP_FLAT,
+  RAMP_MAX_SLOPE,
+  rampSlope,
+  rampTopAt,
+} from '../src/games/goblin-siege/boulders';
+import { buildJungle, MONKEYS, PARROTS, VINE_BOTTOM_MIN } from '../src/games/goblin-siege/jungle';
+import {
   aimFromDrag,
   CALL_LINES,
   callFor,
@@ -253,8 +263,9 @@ describe('calls', () => {
     expect(outcomeLine('Pirate Cove', 6)).toBe('You cleared the Pirate Cove with 6 rocks!');
     expect(outcomeLine('Candy Land', 8)).toBe('You cleared the Candy Land with 8 rocks!');
     expect(outcomeLine('Moon Base', 9)).toBe('You cleared the Moon Base with 9 rocks!');
-    expect(finalOutcomeLine(1)).toBe('You beat all 100 goblin forts with 1 rock!');
-    expect(finalOutcomeLine(63)).toBe('You beat all 100 goblin forts with 63 rocks!');
+    expect(outcomeLine('Jungle Temple', 8)).toBe('You cleared the Jungle Temple with 8 rocks!');
+    expect(finalOutcomeLine(1)).toBe('You beat all 110 goblin forts with 1 rock!');
+    expect(finalOutcomeLine(63)).toBe('You beat all 110 goblin forts with 63 rocks!');
     expect(worldStartSpeech(0)).toBe('World 1: Meadow!');
     expect(worldStartSpeech(4)).toBe('World 5: Volcano!');
     expect(worldStartSpeech(5)).toBe('World 6: Sky Castle!');
@@ -262,6 +273,7 @@ describe('calls', () => {
     expect(worldStartSpeech(7)).toBe('World 8: Pirate Cove!');
     expect(worldStartSpeech(8)).toBe('World 9: Candy Land!');
     expect(worldStartSpeech(9)).toBe('World 10: Moon Base!');
+    expect(worldStartSpeech(10)).toBe('World 11: Jungle Temple!');
   });
 });
 
@@ -291,7 +303,7 @@ describe('the Mega Boulder rule', () => {
 });
 
 describe('worlds', () => {
-  it('has the ten names in order', () => {
+  it('has the eleven names in order', () => {
     expect(WORLDS.map((w) => w.name)).toEqual([
       'Meadow',
       'Snowy Peaks',
@@ -303,14 +315,15 @@ describe('worlds', () => {
       'Pirate Cove',
       'Candy Land',
       'Moon Base',
+      'Jungle Temple',
     ]);
     expect(WORLDS.filter((w) => w.extras === 'snow').map((w) => w.name)).toEqual(['Snowy Peaks']);
   });
 
   it('groups forts in tens', () => {
-    expect([0, 9, 10, 15, 49, 50, 59, 60, 69, 70, 79, 80, 89, 90, 99].map(worldOf)).toEqual([
-      0, 0, 1, 1, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9,
-    ]);
+    expect(
+      [0, 9, 10, 15, 49, 50, 59, 60, 69, 70, 79, 80, 89, 90, 99, 100, 109].map(worldOf),
+    ).toEqual([0, 0, 1, 1, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10]);
     expect([0, 9, 10, 15, 49, 59, 69].map(isWorldFort)).toEqual([
       false,
       true,
@@ -440,6 +453,7 @@ describe('the Desert Dunes forts', () => {
       'pirate',
       'candy',
       'moon',
+      'jungle',
     ]);
   });
 });
@@ -618,6 +632,7 @@ describe('the Volcano forts', () => {
       0x9b8b73,
       0xf5e6c8,
       0xa8adb8,
+      0x8f9a7a,
     ]);
     expect(STONE_GREY).toBe(0x8d8f94);
     expect(WORLDS.filter((w) => w.extras === 'volcano').map((w) => w.name)).toEqual(['Volcano']);
@@ -738,11 +753,12 @@ describe('the Sky Castle forts', () => {
     expect(isFinalFort(69)).toBe(false);
     expect(isFinalFort(79)).toBe(false);
     expect(isFinalFort(89)).toBe(false);
-    expect(isFinalFort(99)).toBe(true);
+    expect(isFinalFort(99)).toBe(false);
+    expect(isFinalFort(109)).toBe(true);
     expect(isFinalFort(15, 16)).toBe(true);
     expect(isFinalFort(14, 16)).toBe(false);
     expect(nextFort(FORTS.length - 1)).toBe(0);
-    expect(finalOutcomeLine(7)).toBe('You beat all 100 goblin forts with 7 rocks!');
+    expect(finalOutcomeLine(7)).toBe('You beat all 110 goblin forts with 7 rocks!');
     expect(finalOutcomeLine(9, 3)).toBe('You beat all 3 goblin forts with 9 rocks!');
   });
 
@@ -1495,14 +1511,11 @@ describe('the Moon Base forts', () => {
   const blocks = (i: number, kind: string) => FORTS[i].blocks.filter((b) => b.kind === kind).length;
   const zones = (i: number) => FORTS[i].zones ?? [];
 
-  it('completes world 10: fort 100 is the last fort and the grand finish, where ?king=1 goes', () => {
-    expect(FORTS).toHaveLength(100);
-    expect(WORLDS).toHaveLength(10);
-    expect(FORTS.slice(90)).toHaveLength(10);
+  it('completes world 10: fort 100 is an ordinary world fort now, where ?king=1 goes for Moon Base', () => {
+    expect(FORTS.slice(90, 100)).toHaveLength(10);
     expect(isWorldFort(99)).toBe(true);
     expect(FORTS[99].goblins.some((g) => g.kind === 'king')).toBe(true);
     expect(FORTS[99].name).toBe("Goblin Emperor's Moon Fortress");
-    expect(kingFort(FORTS.length - 1)).toBe(99);
     expect(kingFort(95)).toBe(99);
     const call = callFor({
       knocked: 1,
@@ -1518,11 +1531,12 @@ describe('the Moon Base forts', () => {
     expect(VOICE_LINES).toContain('You beat the Goblin King! Moon Base cleared!');
   });
 
-  it('gives the finale to fort 100 only; fort 90 is ordinary', () => {
-    FORTS.forEach((_, i) => expect(isFinalFort(i), `fort ${i}`).toBe(i === 99));
-    expect(nextFort(99)).toBe(0);
+  it('gives fort 100 the ordinary world-fort ending (no finale): its call, then on to Jungle Temple', () => {
+    expect(isFinalFort(99)).toBe(false);
+    expect(nextFort(99)).toBe(100);
+    expect(isWorldStart(nextFort(99))).toBe(true);
+    expect(worldStartSpeech(worldOf(100))).toBe('World 11: Jungle Temple!');
     expect(nextFort(89)).toBe(90);
-    expect(finalOutcomeLine(7)).toBe('You beat all 100 goblin forts with 7 rocks!');
     expect(outcomeLine(WORLDS[worldOf(99)].name, 5)).toBe(
       'You cleared the Moon Base with 5 rocks!',
     );
@@ -1623,6 +1637,164 @@ describe('the Moon Base forts', () => {
   });
 });
 
+describe('the Jungle Temple forts', () => {
+  const FIRST = 100;
+  const count = (i: number, kind: string) =>
+    FORTS[i].goblins.filter((g) => (g.kind ?? 'plain') === kind).length;
+  const blocks = (i: number, kind: string) => FORTS[i].blocks.filter((b) => b.kind === kind).length;
+
+  it('completes world 11: fort 110 is the last fort and the grand finish, where ?king=1 goes', () => {
+    expect(FORTS).toHaveLength(110);
+    expect(WORLDS).toHaveLength(11);
+    expect(FORTS.slice(100)).toHaveLength(10);
+    expect(isWorldFort(109)).toBe(true);
+    expect(FORTS[109].goblins.some((g) => g.kind === 'king')).toBe(true);
+    expect(FORTS[109].name).toBe("Jungle King's Temple");
+    expect(kingFort(FORTS.length - 1)).toBe(109);
+    expect(kingFort(105)).toBe(109);
+    const call = callFor({
+      knocked: 1,
+      touchedFort: true,
+      fortCleared: true,
+      worldFort: true,
+      worldName: WORLDS[worldOf(109)].name,
+    });
+    expect(call.speech).toBe('You beat the Goblin King! Jungle Temple cleared!');
+    expect(CALL_LINES).toContain(call.speech);
+    expect(CALL_LINES).toContain('World 11: Jungle Temple!');
+    expect(VOICE_LINES).toContain('World 11: Jungle Temple!');
+    expect(VOICE_LINES).toContain('You beat the Goblin King! Jungle Temple cleared!');
+  });
+
+  it('gives the finale to fort 110 only; fort 100 is ordinary', () => {
+    FORTS.forEach((_, i) => expect(isFinalFort(i), `fort ${i}`).toBe(i === 109));
+    expect(nextFort(109)).toBe(0);
+    expect(nextFort(99)).toBe(100);
+    expect(finalOutcomeLine(7)).toBe('You beat all 110 goblin forts with 7 rocks!');
+    expect(outcomeLine(WORLDS[worldOf(109)].name, 5)).toBe(
+      'You cleared the Jungle Temple with 5 rocks!',
+    );
+  });
+
+  it('has the Jungle Temple theme: a bright sky, leafy green, mossy stone, a feathered King and sturdiness 3', () => {
+    expect(WORLDS[10]).toMatchObject({
+      name: 'Jungle Temple',
+      sky: 0xa8e6ff,
+      ground: 0x5b8c3a,
+      dirt: 0x7a5a3a,
+      hills: [0x3f7a2e, 0x356b27, 0x4c8a36],
+      extras: 'jungle',
+      stoneTint: 0x8f9a7a,
+      kingCape: 0x2e7d32,
+      kingTrim: 0xffc107,
+      kingGear: 'feathers',
+      sturdiness: 3.0,
+    });
+    expect(WORLDS.filter((w) => w.extras === 'jungle')).toHaveLength(1);
+  });
+
+  it('has the jungle scenery: vines clear of the forts, three parrots, two monkeys', () => {
+    expect(VINE_BOTTOM_MIN).toBeGreaterThan(MAX_FORT_H);
+    expect([PARROTS, MONKEYS]).toEqual([3, 2]);
+    const jungle = buildJungle();
+    expect(jungle.group.visible).toBe(false);
+    jungle.update(1.5, 0.016);
+  });
+
+  it('brings boulders and ramps in alone: the first is fort 102, each one valid', () => {
+    FORTS.slice(0, FIRST + 1).forEach((f) => {
+      expect(f.boulders, f.name).toBeUndefined();
+      expect(f.ramps, f.name).toBeUndefined();
+    });
+    expect(FORTS[101].boulders).toHaveLength(1);
+    expect([BOULDER_R, BOULDER_MASS, RAMP_FLAT, RAMP_MAX_SLOPE, CHOCK]).toEqual([
+      0.5, 120, 1.2, 35, 0.2,
+    ]);
+    for (const f of FORTS) {
+      for (const r of f.ramps ?? []) {
+        expect(rampSlope(r), `${f.name}: slope`).toBeLessThanOrEqual(RAMP_MAX_SLOPE);
+        expect(r.y, `${f.name}: ramps stand on the ground`).toBe(0);
+        expect(r.w, `${f.name}: width`).toBeGreaterThan(RAMP_FLAT);
+      }
+    }
+  });
+
+  it('has each fort as the table says', () => {
+    expect(FORTS[100].goblins).toHaveLength(5); // Vine Hut: the warm-up
+    expect(FORTS[100].boulders).toBeUndefined();
+    // Rolling Stone: a boulder at the head of a ramp, a goblin tower where it rolls to.
+    const rolling = FORTS[101];
+    expect(rolling.ramps).toHaveLength(1);
+    expect(rolling.boulders).toHaveLength(1);
+    const ramp = rolling.ramps![0];
+    expect(
+      rolling.goblins.some(
+        (g) =>
+          g.kind !== 'balloon' && g.x - 0.35 >= ramp.x + ramp.w / 2 && goblinY(rolling, g) >= 4,
+      ),
+    ).toBe(true);
+    // Parrot Perch: tall thin posts and balloons.
+    expect(fortBounds(FORTS[102]).maxY).toBeGreaterThanOrEqual(8);
+    expect(count(102, 'balloon')).toBeGreaterThanOrEqual(2);
+    // Waterfall Bridge: a rope bridge, a boulder above it.
+    expect(FORTS[103].links!.length).toBeGreaterThan(0);
+    const bridgeY = FORTS[103].blocks[FORTS[103].links![0][0]].y;
+    expect(FORTS[103].boulders!.every((b) => b.y > bridgeY + 1)).toBe(true);
+    // Monkey Tower: a tower 11 to 12 m tall, shields.
+    expect(fortBounds(FORTS[104]).maxY).toBeGreaterThanOrEqual(11);
+    expect(count(104, 'shield')).toBeGreaterThanOrEqual(2);
+    // Idol Steps: a goblin on each of five rising steps, a ramp.
+    expect(FORTS[105].ramps!.length).toBeGreaterThanOrEqual(1);
+    const stepY = FORTS[105].goblins
+      .filter((g) => g.kind !== 'balloon')
+      .map((g) => goblinY(FORTS[105], g));
+    expect(stepY).toEqual([...stepY].sort((a, b) => a - b));
+    expect(new Set(stepY).size).toBeGreaterThanOrEqual(5);
+    // Boulder Run: two boulders and two ramps.
+    expect(FORTS[106].boulders).toHaveLength(2);
+    expect(FORTS[106].ramps).toHaveLength(2);
+    // Serpent Shrine: glass and jelly, a mover.
+    expect(blocks(107, 'glass')).toBeGreaterThan(0);
+    expect(blocks(107, 'jelly')).toBeGreaterThan(0);
+    expect(FORTS[107].movers!.length).toBeGreaterThanOrEqual(1);
+    // Lost City Gate: every element.
+    for (const i of [108, 109]) {
+      for (const kind of ['wood', 'stone', 'ice', 'tnt', 'jelly', 'glass']) {
+        expect(blocks(i, kind), `${FORTS[i].name} ${kind}`).toBeGreaterThan(0);
+      }
+      for (const kind of ['helmet', 'balloon', 'shield']) {
+        expect(count(i, kind), `${FORTS[i].name} ${kind}`).toBeGreaterThan(0);
+      }
+      expect(FORTS[i].pads!.length, FORTS[i].name).toBeGreaterThan(0);
+      expect(FORTS[i].movers!.length, FORTS[i].name).toBeGreaterThan(0);
+      expect(FORTS[i].boulders!.length, FORTS[i].name).toBeGreaterThan(0);
+      expect(FORTS[i].ramps!.length, FORTS[i].name).toBeGreaterThan(0);
+    }
+    // The gate has the rope bridge; the temple is a stepped stack with no ropes.
+    expect(FORTS[108].links!.length).toBeGreaterThan(0);
+    expect(FORTS[108].ropes!.length).toBeGreaterThan(0);
+  });
+
+  it('puts the Jungle King on top of his stepped temple, with seven goblins, two boulders, 12 x 12 m at most', () => {
+    const temple = FORTS[109];
+    expect(temple.goblins).toHaveLength(7);
+    expect(count(109, 'king')).toBe(1);
+    expect(temple.boulders).toHaveLength(2);
+    const king = temple.goblins.find((g) => g.kind === 'king')!;
+    const standing = temple.goblins.filter((g) => g.kind !== 'balloon');
+    expect(goblinY(temple, king)).toBe(Math.max(...standing.map((g) => goblinY(temple, g))));
+    const bounds = fortBounds(temple);
+    expect(bounds.maxX - bounds.minX).toBeLessThanOrEqual(MAX_FORT_W);
+    expect(bounds.maxY).toBeLessThanOrEqual(MAX_FORT_H);
+  });
+
+  it('keeps every Jungle Temple fort at four goblins or more', () => {
+    FORTS.slice(100, 110).forEach((f) =>
+      expect(f.goblins.length, f.name).toBeGreaterThanOrEqual(4),
+    );
+  });
+});
+
 describe('the firework show', () => {
   it('has nine bursts over the fort inside the three seconds, none too low', () => {
     const bursts = fireworkBursts();
@@ -1664,8 +1836,8 @@ const ys = (b: BlockSpec): [number, number] => [b.y - b.h / 2, b.y + b.h / 2];
 const EPS = 1e-6;
 
 describe('forts', () => {
-  it('are the hundred agreed ones, the old six first', () => {
-    expect(FORTS).toHaveLength(100);
+  it('are the hundred and ten agreed ones, the old six first', () => {
+    expect(FORTS).toHaveLength(110);
     expect(FORTS.map((f) => f.name)).toEqual([
       'Hut',
       'Watchtower',
@@ -1767,6 +1939,16 @@ describe('forts', () => {
       'Satellite Dish',
       'Star Gate',
       "Goblin Emperor's Moon Fortress",
+      'Vine Hut',
+      'Rolling Stone',
+      'Parrot Perch',
+      'Waterfall Bridge',
+      'Monkey Tower',
+      'Idol Steps',
+      'Boulder Run',
+      'Serpent Shrine',
+      'Lost City Gate',
+      "Jungle King's Temple",
     ]);
     expect(FORTS.slice(0, 6).map((f) => f.goblins.length)).toEqual([2, 2, 3, 4, 4, 5]);
     // The Meadow's ten forts are as they were before forts got sturdier (the harder-forts change
@@ -1821,9 +2003,15 @@ describe('forts', () => {
         .update(JSON.stringify(FORTS.slice(0, 90)))
         .digest('hex'),
     ).toBe('f3044988eaa5ef0be3f0e8175c7b4d01d6df40ccc79298a1975dc07c7f5e2a1b');
-    // And all hundred, with Moon Base (low gravity zones included).
+    // The first hundred, with Moon Base (low gravity zones included).
+    expect(
+      createHash('sha256')
+        .update(JSON.stringify(FORTS.slice(0, 100)))
+        .digest('hex'),
+    ).toBe('3712e62707c2e12a1c9a630775fd39dd898049da71065254724f033a42642110');
+    // And all hundred and ten, with the Jungle Temple (boulders and ramps included).
     expect(createHash('sha256').update(JSON.stringify(FORTS)).digest('hex')).toBe(
-      '3712e62707c2e12a1c9a630775fd39dd898049da71065254724f033a42642110',
+      'ce7ea1ac10fd9298cc737e9da808efc69f08d8216aae04534b2a3ba8af1390e5',
     );
     // The old six never use the new kinds.
     for (const f of FORTS.slice(0, 6)) {
@@ -1989,7 +2177,13 @@ describe('forts', () => {
         const onBlock = fort.blocks.some(
           (o) => o !== b && Math.abs(ys(o)[1] - bottom) < EPS && overlap(xs(o), xs(b)) >= 0.2 - EPS,
         );
-        expect(onGround || onBlock, `block at ${b.x},${b.y}`).toBe(true);
+        // A chock sits on a ramp's flat top.
+        const onRamp = (fort.ramps ?? []).some(
+          (r) =>
+            Math.abs(rampTopAt(r, b.x - b.w / 2) - bottom) < EPS &&
+            Math.abs(rampTopAt(r, b.x + b.w / 2) - bottom) < EPS,
+        );
+        expect(onGround || onBlock || onRamp, `block at ${b.x},${b.y}`).toBe(true);
       });
     });
 
@@ -2169,6 +2363,89 @@ describe('forts', () => {
           .slice(n + 1)
           .forEach((o) => expect(Math.abs(o.x - p.x)).toBeGreaterThanOrEqual(PAD_W - EPS));
       });
+    });
+
+    it('keeps ramps clear of blocks, hooks and pads, and boulders resting still on a flat top, chocked at a ramp head', () => {
+      for (const r of fort.ramps ?? []) {
+        const span: [number, number] = [r.x - r.w / 2, r.x + r.w / 2];
+        const rows: [number, number] = [r.y, r.y + r.h];
+        for (const b of fort.blocks) {
+          // A chock may stand on a ramp's flat top (its bottom is the ramp top there).
+          const onTop = Math.abs(ys(b)[0] - (r.y + r.h)) < EPS;
+          expect(
+            overlap(span, xs(b)) > EPS && overlap(rows, ys(b)) > EPS && !onTop,
+            `ramp in block ${JSON.stringify(b)}`,
+          ).toBe(false);
+        }
+        for (const p of fort.pads ?? []) {
+          expect(overlap(span, [p.x - PAD_W / 2, p.x + PAD_W / 2])).toBeLessThanOrEqual(EPS);
+        }
+        for (const h of fort.hooks ?? []) {
+          const base = h.base ?? h.x;
+          expect(
+            overlap(span, [base - HOOK_TRUNK_W / 2, base + HOOK_TRUNK_W / 2]),
+          ).toBeLessThanOrEqual(EPS);
+        }
+        for (const g of fort.goblins) {
+          if (g.kind === 'balloon') continue;
+          expect(overlap(span, goblinSpan(g)) > EPS && goblinY(fort, g) - 0.45 < r.y + r.h).toBe(
+            false,
+          );
+        }
+      }
+      for (const [n, o] of (fort.boulders ?? []).entries()) {
+        const left = o.x - BOULDER_R;
+        const right = o.x + BOULDER_R;
+        const bottom = o.y - BOULDER_R;
+        // It rests fully over a flat block top or a ramp's flat top.
+        const onBlock = fort.blocks.some(
+          (b) =>
+            Math.abs(ys(b)[1] - bottom) < EPS && xs(b)[0] <= left + EPS && xs(b)[1] >= right - EPS,
+        );
+        const ramp = (fort.ramps ?? []).find(
+          (r) => Math.abs(r.y + r.h - bottom) < EPS && Math.abs(rampTopAt(r, o.x) - bottom) < EPS,
+        );
+        let onRamp = false;
+        if (ramp) {
+          const flat: [number, number] =
+            ramp.dir === 'right'
+              ? [ramp.x - ramp.w / 2, ramp.x - ramp.w / 2 + RAMP_FLAT]
+              : [ramp.x + ramp.w / 2 - RAMP_FLAT, ramp.x + ramp.w / 2];
+          onRamp = left >= flat[0] - EPS && right <= flat[1] + EPS;
+          if (onRamp) {
+            // At the head of a ramp it is held on its downhill side by a chock (a wood 0.2 x 0.2 block).
+            const downhill = ramp.dir === 'right' ? right : left;
+            const chock = fort.blocks.find(
+              (b) =>
+                b.kind === 'wood' &&
+                b.w === CHOCK &&
+                b.h === CHOCK &&
+                Math.abs(b.y - b.h / 2 - bottom + BOULDER_R) < 1 &&
+                Math.abs(ramp.dir === 'right' ? xs(b)[0] - downhill : xs(b)[1] - downhill) < EPS,
+            );
+            expect(chock, `boulder ${n} needs a chock`).toBeDefined();
+          }
+        }
+        expect(onBlock || onRamp, `boulder ${n} rests on a flat top`).toBe(true);
+        // Nothing overlaps it.
+        for (const b of fort.blocks) {
+          const cx = Math.min(Math.max(o.x, xs(b)[0]), xs(b)[1]);
+          const cy = Math.min(Math.max(o.y, ys(b)[0]), ys(b)[1]);
+          expect(Math.hypot(o.x - cx, o.y - cy), `boulder ${n} in block`).toBeGreaterThan(
+            BOULDER_R - 1e-3,
+          );
+        }
+        for (const g of fort.goblins) {
+          if (g.kind === 'balloon') continue;
+          const [g0, g1] = goblinSpan(g);
+          const gy = goblinY(fort, g);
+          const cx = Math.min(Math.max(o.x, g0), g1);
+          const cy = Math.min(Math.max(o.y, gy - 0.45), gy + 0.45);
+          expect(Math.hypot(o.x - cx, o.y - cy), `boulder ${n} in goblin`).toBeGreaterThan(
+            BOULDER_R,
+          );
+        }
+      }
     });
 
     it('is at most 12 m wide and 12 m tall, uses two kinds of block and has 1 x 1 TNT', () => {

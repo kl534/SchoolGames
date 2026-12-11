@@ -25,6 +25,7 @@ import { buildCaves } from './caves';
 import { buildPirate } from './pirate';
 import { buildCandy } from './candy';
 import { buildMoon } from './moon';
+import { buildJungle } from './jungle';
 import { FORT_X } from './forts';
 import { WORLDS, type WorldTheme } from './worlds';
 
@@ -411,6 +412,10 @@ export function buildScenery(scene: Scene): Scenery {
   const moon = buildMoon();
   scene.add(moon.group);
 
+  // Jungle Temple extras: leafy trees, vines, a waterfall, a temple, parrots and monkeys.
+  const jungle = buildJungle();
+  scene.add(jungle.group);
+
   // Five puffy clouds drifting slowly to the right, and round again.
   const clouds: { group: Group; speed: number }[] = [];
   const puff = new SphereGeometry(1, 12, 8);
@@ -460,6 +465,7 @@ export function buildScenery(scene: Scene): Scenery {
       if (pirate.group.visible) pirate.update(elapsed, delta);
       if (candy.group.visible) candy.update(elapsed, delta);
       if (moon.group.visible) moon.update(elapsed);
+      if (jungle.group.visible) jungle.update(elapsed, delta);
       if (swamp.visible) {
         for (let i = 0; i < FIREFLIES; i++) {
           flyData[i * 3] = flyHome[i * 3] + Math.sin(elapsed * 0.5 + i * 1.7) * 1.2;
@@ -518,6 +524,7 @@ export function buildScenery(scene: Scene): Scenery {
       candy.group.visible = isCandy;
       const isMoon = theme.extras === 'moon';
       moon.group.visible = isMoon;
+      jungle.group.visible = theme.extras === 'jungle';
       // Underground and on the Moon: no clouds or sun disc. The caves light is a little dimmer and
       // cooler; the Moon's a little bright and cool, so everything reads clearly.
       for (const c of clouds) c.group.visible = !isCaves && !isMoon;

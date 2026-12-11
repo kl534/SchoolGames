@@ -1,5 +1,5 @@
 {
-  "code": "bdae6b0c87d1504050daa61db4e716e5664a70da5182c5385467828db46150e8",
+  "code": "6d10b74dad1600dad2f2dd3c8ca4cbfe6fb0053dbea2fd8bd5282cdfbc1ffc83",
   "forts": [
     {
       "index": 0,
@@ -999,6 +999,106 @@
         "1": { "cleared": true, "shots": 9, "stuckAt": null },
         "2": { "cleared": true, "shots": 11, "stuckAt": null },
         "3": { "cleared": true, "shots": 13, "stuckAt": null }
+      }
+    },
+    {
+      "index": 100,
+      "name": "Vine Hut",
+      "fort": "81ab56fb236df5e104966ea5819222344d15973db84c68e231f9eaa182f4d172",
+      "seeds": {
+        "1": { "cleared": true, "shots": 13, "stuckAt": null },
+        "2": { "cleared": true, "shots": 10, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
+    },
+    {
+      "index": 101,
+      "name": "Rolling Stone",
+      "fort": "0f7890074184742a330030daba29bfa6b0002643c07b874a7b8eaf9057b04cd5",
+      "seeds": {
+        "1": { "cleared": true, "shots": 5, "stuckAt": null },
+        "2": { "cleared": true, "shots": 12, "stuckAt": null },
+        "3": { "cleared": true, "shots": 9, "stuckAt": null }
+      }
+    },
+    {
+      "index": 102,
+      "name": "Parrot Perch",
+      "fort": "def4177fc16e0d248b3f43a6913626b70f82e6b83ed78cc06172d0092f984758",
+      "seeds": {
+        "1": { "cleared": true, "shots": 6, "stuckAt": null },
+        "2": { "cleared": true, "shots": 11, "stuckAt": null },
+        "3": { "cleared": true, "shots": 8, "stuckAt": null }
+      }
+    },
+    {
+      "index": 103,
+      "name": "Waterfall Bridge",
+      "fort": "759d89d6b49008f73a2f631545dc58391e77a03bf9abe3217924a71339bd62b0",
+      "seeds": {
+        "1": { "cleared": true, "shots": 12, "stuckAt": null },
+        "2": { "cleared": true, "shots": 4, "stuckAt": null },
+        "3": { "cleared": true, "shots": 8, "stuckAt": null }
+      }
+    },
+    {
+      "index": 104,
+      "name": "Monkey Tower",
+      "fort": "ad05981f9e5271f6547acb2f72607693f2dc55f4d29c525b7678d6f078698858",
+      "seeds": {
+        "1": { "cleared": true, "shots": 10, "stuckAt": null },
+        "2": { "cleared": true, "shots": 20, "stuckAt": null },
+        "3": { "cleared": true, "shots": 9, "stuckAt": null }
+      }
+    },
+    {
+      "index": 105,
+      "name": "Idol Steps",
+      "fort": "d8aecba6c4e8c70e6bd8d6e789a22c0c5cc79c78698cb32c142f125ef228be3b",
+      "seeds": {
+        "1": { "cleared": true, "shots": 15, "stuckAt": null },
+        "2": { "cleared": true, "shots": 14, "stuckAt": null },
+        "3": { "cleared": true, "shots": 13, "stuckAt": null }
+      }
+    },
+    {
+      "index": 106,
+      "name": "Boulder Run",
+      "fort": "844c1c76e7aaa662784439ca5492e8d9b5d0f06c2d2df1480a8d67c3e681b485",
+      "seeds": {
+        "1": { "cleared": true, "shots": 7, "stuckAt": null },
+        "2": { "cleared": true, "shots": 4, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
+    },
+    {
+      "index": 107,
+      "name": "Serpent Shrine",
+      "fort": "32b7828d8bce0f3a4bbb6087da70a6f7908add0140b8fdd0cd12eb55aa14821a",
+      "seeds": {
+        "1": { "cleared": true, "shots": 5, "stuckAt": null },
+        "2": { "cleared": true, "shots": 9, "stuckAt": null },
+        "3": { "cleared": true, "shots": 6, "stuckAt": null }
+      }
+    },
+    {
+      "index": 108,
+      "name": "Lost City Gate",
+      "fort": "fa456d5cc947018594a4a6073471c6858fcffecaab8407666b175f917333df3b",
+      "seeds": {
+        "1": { "cleared": true, "shots": 10, "stuckAt": null },
+        "2": { "cleared": true, "shots": 9, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
+    },
+    {
+      "index": 109,
+      "name": "Jungle King's Temple",
+      "fort": "35fc51148827c1e34080ef668fc847f88775f3500d1b3f119d0d5e65a19ae67d",
+      "seeds": {
+        "1": { "cleared": true, "shots": 22, "stuckAt": null },
+        "2": { "cleared": true, "shots": 7, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
       }
     }
   ]

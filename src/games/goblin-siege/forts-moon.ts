@@ -13,7 +13,7 @@ const POST_W = 0.4;
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
 /** A lone perch: a slim post and a thin plank on top, with room for one goblin (and a shield). */
-const perch = (
+export const perch = (
   x: number,
   h: number,
   w = 1.6,
@@ -22,7 +22,7 @@ const perch = (
 ): BlockSpec[] => [...column(x, POST_W, [[post, h]]), ...column(x, w, [[plank, SLAB]], h)];
 
 /** Two posts and a thin plank across their tops (the posts sit inside the plank's ends). */
-const frame = (
+export const frame = (
   x: number,
   w: number,
   base: number,
@@ -39,7 +39,7 @@ const frame = (
 };
 
 /** Frames stacked in storeys of the given heights. */
-const tower = (
+export const tower = (
   x: number,
   w: number,
   storeys: number[],
@@ -56,7 +56,7 @@ const tower = (
 };
 
 /** A frame with a third post in the middle, so one post knocked out does not bring it down. */
-const sturdyFrame = (
+export const sturdyFrame = (
   x: number,
   w: number,
   base: number,
@@ -80,7 +80,7 @@ export const shifted = (fort: Fort, dx: number): Fort => {
 };
 
 /** Storeys of three posts under a plank, so one post knocked out does not bring the storey down. */
-const keep = (
+export const keep = (
   x: number,
   w: number,
   storeys: number[],

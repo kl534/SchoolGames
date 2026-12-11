@@ -163,7 +163,7 @@ describe('each world is a little harder than the last', () => {
     FORTS.forEach((_, i) => expect(AUDIT_BASELINE[i], `fort ${i}`).toBeGreaterThanOrEqual(1));
   });
 
-  // Pirate Cove, Candy Land and Moon Base (world indexes 7 to 9) have no old baseline: they have their own tests below.
+  // Pirate Cove, Candy Land, Moon Base and Jungle Temple (world indexes 7 to 10) have no old baseline: they have their own tests below.
   it.each(WORLDS.slice(0, 7).map((w, i) => [i, w.name] as const))(
     'world %i (%s) averages its baseline plus 2 x world / 6 rocks, less 0.3',
     (w) => {
@@ -201,6 +201,8 @@ describe('each world is a little harder than the last', () => {
     expect(WORLDS[8].sturdiness).toBe(2.1);
     expect(worldOf(99)).toBe(9);
     expect(WORLDS[9].sturdiness).toBe(2.2);
+    expect(worldOf(109)).toBe(10);
+    expect(WORLDS[10].sturdiness).toBe(3.0);
   });
 });
 
@@ -293,6 +295,38 @@ describe('Moon Base needs the most rocks yet', () => {
 
   it('keeps every fort at or over its measured baseline', () => {
     for (let i = 90; i < 100; i++) {
+      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
+      const average = shots.reduce((a, b) => a + b, 0) / shots.length;
+      expect(average, FORTS[i].name).toBeGreaterThanOrEqual(AUDIT_BASELINE[i] - 1e-3);
+    }
+  });
+});
+
+describe('Jungle Temple needs the most rocks yet', () => {
+  // Forts 101 to 110 average at least 8.0 rocks (over seeds 1 to 3) and no fort averages under 4.5:
+  // rolling boulders must not make a fort easier. It reads the saved results.
+  const jungle = () =>
+    [...used]
+      .filter(([key]) => Number(key.split(':')[0]) >= 100 && Number(key.split(':')[0]) < 110)
+      .map(([, n]) => n);
+
+  it('takes the sloppy player 8.0 rocks or more a fort on average', () => {
+    const shots = jungle();
+    expect(shots).toHaveLength(30);
+    const average = shots.reduce((a, b) => a + b, 0) / shots.length;
+    expect(average, `rocks per run ${shots.join(' ')}`).toBeGreaterThanOrEqual(8);
+  });
+
+  it('takes no single fort under 4.5 rocks on average', () => {
+    for (let i = 100; i < 110; i++) {
+      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
+      const average = shots.reduce((a, b) => a + b, 0) / shots.length;
+      expect(average, `${FORTS[i].name}: ${shots.join(' ')}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('keeps every fort at or over its measured baseline', () => {
+    for (let i = 100; i < 110; i++) {
       const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
       const average = shots.reduce((a, b) => a + b, 0) / shots.length;
       expect(average, FORTS[i].name).toBeGreaterThanOrEqual(AUDIT_BASELINE[i] - 1e-3);

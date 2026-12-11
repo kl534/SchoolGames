@@ -30,6 +30,7 @@ import {
 import { createGoblin, type Goblin } from './goblins';
 import { createGlassLook } from './glass';
 import { createPad, type PadMesh } from './pads';
+import { createBoulderLook, createRampLook } from './boulder-view';
 import { FORT_X, goblinY, isMover } from './forts';
 import { STONE_GREY, type WorldTheme } from './worlds';
 import { MEGA_R, ROCK_R, TNT_RADIUS, type Physics, type PhysicsEvent } from './physics';
@@ -434,6 +435,9 @@ export function createFortView(scene: Scene): FortView {
   let trees: Group[] = [];
   let ropeMeshes: Mesh[] = [];
   let padList: PadMesh[] = [];
+  /** The ramps (still) and the boulders (moved from the physics each frame). */
+  let rampList: Group[] = [];
+  let boulderList: Group[] = [];
   let moverGears: Mesh[] = [];
   const stripes = candyTexture();
   let specs: BlockSpec[] = [];
@@ -458,6 +462,8 @@ export function createFortView(scene: Scene): FortView {
     ropeMeshes = [];
     for (const pad of padList) pad.dispose();
     padList = [];
+    rampList = [];
+    boulderList = [];
     moverGears = [];
   };
 
@@ -540,6 +546,16 @@ export function createFortView(scene: Scene): FortView {
         holder.add(pad.object);
         return pad;
       });
+      rampList = (fort.ramps ?? []).map((spec) => {
+        const ramp = createRampLook(spec, FORT_X, stoneMaterial(theme?.stoneTint ?? STONE_GREY));
+        holder.add(ramp);
+        return ramp;
+      });
+      boulderList = (fort.boulders ?? []).map(() => {
+        const boulder = createBoulderLook();
+        holder.add(boulder);
+        return boulder;
+      });
       ropeMeshes = [...(fort.ropes ?? []), ...(fort.links ?? [])].map(() => {
         const rope = new Mesh(ropeGeometry, ropeMaterial);
         rope.visible = false;
@@ -563,6 +579,11 @@ export function createFortView(scene: Scene): FortView {
           blockMeshes[i] = null;
           return;
         }
+        mesh.position.set(pose.x, pose.y, 0);
+        mesh.rotation.z = pose.angle;
+      });
+      boulderList.forEach((mesh, i) => {
+        const pose = physics.boulder(i);
         mesh.position.set(pose.x, pose.y, 0);
         mesh.rotation.z = pose.angle;
       });
@@ -792,6 +813,8 @@ export function createFortView(scene: Scene): FortView {
         blockMeshes.forEach((mesh, i) => mesh?.scale.setScalar(grow(specs[i].y - specs[i].h / 2)));
         trees.forEach((tree) => tree.scale.setScalar(grow(0)));
         padList.forEach((pad) => pad.object.scale.setScalar(grow(0)));
+        rampList.forEach((ramp) => ramp.scale.setScalar(grow(0)));
+        boulderList.forEach((boulder) => boulder.scale.setScalar(grow(0)));
         const fort = fortSpec;
         goblinList.forEach((g, i) =>
           g.object.scale.setScalar(grow(goblinY(fort, fort.goblins[i]))),
