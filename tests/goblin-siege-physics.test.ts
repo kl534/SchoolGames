@@ -46,7 +46,8 @@ import {
   type Aim,
 } from '../src/games/goblin-siege/rules';
 import { GRAVITY } from '../src/games/goblin-siege/rules';
-import { boulderAim, padAim } from '../src/games/goblin-siege/dev';
+import { boulderAim, padAim, portalAim } from '../src/games/goblin-siege/dev';
+import { PORTAL_GAP } from '../src/games/goblin-siege/portals';
 import {
   BOULDER_MASS,
   BOULDER_R,
@@ -592,6 +593,12 @@ describe('snapshot and restore', () => {
     [106, { angle: 30, power: 0.8 }],
     [108, { angle: 40, power: 0.8 }],
     [109, { angle: 35, power: 0.85 }],
+    // Haunted Castle: forts with teleport portals (one pair, a bridge, two pairs, every element).
+    [111, { angle: 55, power: 0.75 }],
+    [113, { angle: 50, power: 0.8 }],
+    [117, { angle: 45, power: 0.8 }],
+    [118, { angle: 50, power: 0.8 }],
+    [119, { angle: 45, power: 0.85 }],
   ];
 
   it.each(cases)(
@@ -2040,6 +2047,204 @@ describe('rolling boulders and ramps', () => {
       expect(look(physics, fort)).toEqual(afterFirst);
       expect(boulderRolls(third)).toEqual(boulderRolls(first));
       expect(boulderRolls(second).length).toBeLessThanOrEqual(1);
+    },
+  );
+});
+
+describe('teleport portals', () => {
+  // Ring a is 14 m out from the fort's middle line, in the rock's way; ring b is over the fort.
+  const pair = { a: { x: -6, y: 6 }, b: { x: 4, y: 8 } };
+  const aA = { x: FORT_X + pair.a.x, y: pair.a.y };
+  const aB = { x: FORT_X + pair.b.x, y: pair.b.y };
+
+  /** An aim that flies the rock through the middle of ring a on its way up (found by search). */
+  const aimAtRingA = (): Aim => {
+    let best: { aim: Aim; miss: number } | null = null;
+    for (let angle = 25; angle <= 70; angle += 0.5) {
+      for (let power = 0.5; power <= 1; power += 0.01) {
+        const aim = { angle, power };
+        const { vx, vy } = launchVelocity(aim);
+        const t = (aA.x - LAUNCH_POINT.x) / vx;
+        const y = LAUNCH_POINT.y + vy * t - 0.5 * GRAVITY * t * t;
+        const miss = Math.abs(y - aA.y);
+        if (!best || miss < best.miss) best = { aim, miss };
+      }
+    }
+    return best!.aim;
+  };
+
+  const fortWith = (extra: Partial<Fort> = {}): Fort => ({
+    name: 'Portal',
+    blocks: [],
+    goblins: [],
+    portals: [pair],
+    ...extra,
+  });
+
+  it('moves a rock that flies into ring a to ring b and says so once', () => {
+    const aim = aimAtRingA();
+    const physics = createPhysics();
+    physics.build(fortWith());
+    physics.launch(aim);
+    const events: PhysicsEvent[] = [];
+    let at: { x: number; y: number } | null = null;
+    for (let i = 0; i < 4 / FIXED_STEP && !at; i++) {
+      physics.step(FIXED_STEP);
+      const found = physics.takeEvents().filter((e) => e.type === 'portal');
+      events.push(...found);
+      if (found.length > 0) at = physics.rock()!;
+    }
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ type: 'portal', pair: 0, from: 'a' });
+    expect(
+      Math.hypot((events[0] as { x: number }).x - aA.x, (events[0] as { y: number }).y - aA.y),
+    ).toBeLessThan(1e-9);
+    expect(Math.hypot(at!.x - aB.x, at!.y - aB.y)).toBeLessThan(1e-9);
+  });
+
+  it('keeps velocity and spin exactly: the same shot with and without the ring differs only by the jump', () => {
+    const aim = aimAtRingA();
+    const plain = createPhysics();
+    plain.build(fortWith({ portals: undefined }));
+    plain.launch(aim);
+    const ported = createPhysics();
+    ported.build(fortWith());
+    ported.launch(aim);
+    let n = 0;
+    let jumped = false;
+    // Until the jump the two flights are identical; right after it the ported rock is at ring b
+    // and moves with the velocity the plain rock has at the same moment.
+    for (; n < 4 / FIXED_STEP; n++) {
+      plain.step(FIXED_STEP);
+      ported.step(FIXED_STEP);
+      const found = ported.takeEvents().some((e) => e.type === 'portal');
+      plain.takeEvents();
+      if (found) {
+        jumped = true;
+        break;
+      }
+      expect(ported.rock()).toEqual(plain.rock());
+    }
+    expect(jumped).toBe(true);
+    const a = ported.rock()!;
+    const p = plain.rock()!;
+    expect(Math.hypot(a.x - aB.x, a.y - aB.y)).toBeLessThan(1e-9);
+    // One more step each: both move by the same displacement (same velocity), to 1e-9.
+    ported.step(FIXED_STEP);
+    plain.step(FIXED_STEP);
+    const a2 = ported.rock()!;
+    const p2 = plain.rock()!;
+    expect(a2.x - a.x).toBeCloseTo(p2.x - p.x, 9);
+    expect(a2.y - a.y).toBeCloseTo(p2.y - p.y, 9);
+    expect(a2.angle - a.angle).toBeCloseTo(p2.angle - p.angle, 9);
+  });
+
+  it('does not bounce straight back: no second teleport within PORTAL_GAP', () => {
+    const aim = aimAtRingA();
+    const physics = createPhysics();
+    // Ring b right next to ring a so the rock would be inside both: only one jump in the gap.
+    physics.build(fortWith({ portals: [{ a: pair.a, b: { x: pair.a.x + 0.5, y: pair.a.y } }] }));
+    physics.launch(aim);
+    const times: number[] = [];
+    for (let i = 0; i < 4 / FIXED_STEP; i++) {
+      physics.step(FIXED_STEP);
+      for (const e of physics.takeEvents()) if (e.type === 'portal') times.push(physics.time);
+    }
+    expect(times.length).toBeGreaterThanOrEqual(1);
+    for (let i = 1; i < times.length; i++) {
+      expect(times[i] - times[i - 1]).toBeGreaterThanOrEqual(PORTAL_GAP - 1e-6);
+    }
+  });
+
+  it('only teleports the rock: a block that falls through a ring is unaffected', () => {
+    // A block dropped straight through ring b's middle with no rock.
+    const fort: Fort = {
+      name: 'Block through',
+      blocks: [{ kind: 'wood', x: 4, y: 9, w: 0.5, h: 0.5 }],
+      goblins: [],
+      portals: [pair],
+    };
+    const plain: Fort = { ...fort, portals: undefined };
+    const a = createPhysics();
+    a.build(fort, { dropHeight: 1 });
+    const b = createPhysics();
+    b.build(plain, { dropHeight: 1 });
+    run(a, 1.2);
+    run(b, 1.2);
+    expect(a.block(0)).toEqual(b.block(0));
+    expect(a.takeEvents().filter((e) => e.type === 'portal')).toHaveLength(0);
+  });
+
+  it(
+    'puts a portal shot back exactly with a snapshot, also in the middle of the gap',
+    { timeout: LONG },
+    () => {
+      const fort = fortWith({
+        blocks: [...tower(4, 1.8, [1.8, 1.8]), ...tower(2, 1.8, [1.4])],
+        goblins: [{ x: 4 }, { x: 2 }],
+      });
+      const aim = aimAtRingA();
+      const physics = createPhysics();
+      physics.build(fort);
+      run(physics, 1.5);
+      const start = physics.snapshot();
+      const shoot = (a: Aim) => {
+        physics.launch(a);
+        runToSettled(physics);
+        return look(physics, fort);
+      };
+      const first = shoot(aim);
+      physics.restore(start);
+      shoot({ angle: aim.angle + 12, power: 0.5 });
+      physics.restore(start);
+      expect(shoot(aim)).toEqual(first);
+      // A snapshot taken just after the jump (inside the gap) replays the rest exactly.
+      physics.restore(start);
+      physics.launch(aim);
+      for (let i = 0; i < 4 / FIXED_STEP; i++) {
+        physics.step(FIXED_STEP);
+        if (physics.takeEvents().some((e) => e.type === 'portal')) break;
+      }
+      physics.step(FIXED_STEP * 3);
+      const mid = physics.snapshot();
+      runToSettled(physics);
+      const rest = look(physics, fort);
+      physics.restore(mid);
+      runToSettled(physics);
+      expect(look(physics, fort)).toEqual(rest);
+    },
+  );
+
+  it.each([111, 113, 117, 118, 119])(
+    'puts the ?portal=1 shot on fort %i back exactly, portal event and all',
+    { timeout: LONG },
+    (i) => {
+      const fort = FORTS[i];
+      const sturdiness = WORLDS[worldOf(i)].sturdiness;
+      const aim = portalAim(fort, sturdiness);
+      expect(aim, 'a shot through ring a').not.toBeNull();
+      const physics = createPhysics();
+      physics.build(fort, { sturdiness });
+      run(physics, 1.5);
+      const start = physics.snapshot();
+      const shoot = (a: Aim) => {
+        physics.launch(a);
+        const events: PhysicsEvent[] = [];
+        for (let n = 0; n < SETTLE_MAX / FIXED_STEP && !physics.settled(); n++) {
+          physics.step(FIXED_STEP);
+          events.push(...physics.takeEvents());
+        }
+        return events;
+      };
+      const first = shoot(aim!);
+      const afterFirst = look(physics, fort);
+      expect(first.filter((e) => e.type === 'portal').length).toBeGreaterThanOrEqual(1);
+      physics.restore(start);
+      shoot({ angle: aim!.angle + 10, power: 0.5 });
+      physics.restore(start);
+      const again = shoot(aim!);
+      expect(look(physics, fort)).toEqual(afterFirst);
+      expect(again).toEqual(first);
     },
   );
 });

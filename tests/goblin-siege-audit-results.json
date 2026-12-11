@@ -1,5 +1,5 @@
 {
-  "code": "aa8bb99eaabe952123e6bcef50f4470b818a297fb8376867ebcb5c6a33e244b3",
+  "code": "19120178128905728600e4e5bdd847523bf33f910609495de1d6b4bd56b20718",
   "forts": [
     {
       "index": 0,
@@ -1099,6 +1099,106 @@
         "1": { "cleared": true, "shots": 15, "stuckAt": null },
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
         "3": { "cleared": true, "shots": 16, "stuckAt": null }
+      }
+    },
+    {
+      "index": 110,
+      "name": "Pumpkin Patch",
+      "fort": "6b7e98ac83488466f185247ed9a81198b0ed2a25d213b84b49579db66497080d",
+      "seeds": {
+        "1": { "cleared": true, "shots": 14, "stuckAt": null },
+        "2": { "cleared": true, "shots": 14, "stuckAt": null },
+        "3": { "cleared": true, "shots": 5, "stuckAt": null }
+      }
+    },
+    {
+      "index": 111,
+      "name": "Spooky Shortcut",
+      "fort": "abe27a36533196af9fff6f9d813a5790d1808d759abcb72d922480e3fcc82e9d",
+      "seeds": {
+        "1": { "cleared": true, "shots": 7, "stuckAt": null },
+        "2": { "cleared": true, "shots": 13, "stuckAt": null },
+        "3": { "cleared": true, "shots": 14, "stuckAt": null }
+      }
+    },
+    {
+      "index": 112,
+      "name": "Bat Belfry",
+      "fort": "317eabbfde842c5f8ddfc82d3dce2727b0f081c9033f7a081994559754d42990",
+      "seeds": {
+        "1": { "cleared": true, "shots": 11, "stuckAt": null },
+        "2": { "cleared": true, "shots": 7, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
+    },
+    {
+      "index": 113,
+      "name": "Creaky Bridge",
+      "fort": "8131eedbdb2218f1c97aa6e234f08c90abc747dfeaab96451bdad3a629ed300f",
+      "seeds": {
+        "1": { "cleared": true, "shots": 5, "stuckAt": null },
+        "2": { "cleared": true, "shots": 4, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
+    },
+    {
+      "index": 114,
+      "name": "Ghost Gallery",
+      "fort": "8cfd9c5e7e9fbf140e745ddb9d78de66322614940f1a000fbf938c8c3b73c5fc",
+      "seeds": {
+        "1": { "cleared": true, "shots": 11, "stuckAt": null },
+        "2": { "cleared": true, "shots": 13, "stuckAt": null },
+        "3": { "cleared": true, "shots": 8, "stuckAt": null }
+      }
+    },
+    {
+      "index": 115,
+      "name": "Cauldron Kitchen",
+      "fort": "c3643406b938863eea3e88854b3a9cd9d61918e98f633d5f98b612b0367875b6",
+      "seeds": {
+        "1": { "cleared": true, "shots": 9, "stuckAt": null },
+        "2": { "cleared": true, "shots": 11, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
+    },
+    {
+      "index": 116,
+      "name": "Crypt Steps",
+      "fort": "9e866b60e43efb4400d941d50e143ed65f66afc1ada04e36eb18314e7a7057c1",
+      "seeds": {
+        "1": { "cleared": true, "shots": 18, "stuckAt": null },
+        "2": { "cleared": true, "shots": 12, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
+    },
+    {
+      "index": 117,
+      "name": "Moonlit Ramparts",
+      "fort": "0fbb380a5e9bbbb2504c0ed2ac3bdcff05888b5528aa5292ee665a2ba15b59a4",
+      "seeds": {
+        "1": { "cleared": true, "shots": 6, "stuckAt": null },
+        "2": { "cleared": true, "shots": 12, "stuckAt": null },
+        "3": { "cleared": true, "shots": 8, "stuckAt": null }
+      }
+    },
+    {
+      "index": 118,
+      "name": "Phantom Gate",
+      "fort": "9a5892b45aa533703a56789d63bf4f700568f6d657cb18d8688b535538f268f6",
+      "seeds": {
+        "1": { "cleared": true, "shots": 23, "stuckAt": null },
+        "2": { "cleared": true, "shots": 9, "stuckAt": null },
+        "3": { "cleared": true, "shots": 9, "stuckAt": null }
+      }
+    },
+    {
+      "index": 119,
+      "name": "Ghost King's Tower",
+      "fort": "929856851a430ed0888c06d682cab012907356d202b6080cd2e91f51c45f70e1",
+      "seeds": {
+        "1": { "cleared": true, "shots": 11, "stuckAt": null },
+        "2": { "cleared": true, "shots": 14, "stuckAt": null },
+        "3": { "cleared": true, "shots": 15, "stuckAt": null }
       }
     }
   ]

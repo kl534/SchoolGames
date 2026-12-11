@@ -37,6 +37,9 @@ import {
   rampTopAt,
 } from '../src/games/goblin-siege/boulders';
 import { buildJungle, MONKEYS, PARROTS, VINE_BOTTOM_MIN } from '../src/games/goblin-siege/jungle';
+import { BATS, buildHaunted, GHOSTS, PUMPKINS } from '../src/games/goblin-siege/haunted';
+import { PORTAL_GAP, PORTAL_R, PORTAL_X_MIN } from '../src/games/goblin-siege/portals';
+import { ROCK_R } from '../src/games/goblin-siege/physics';
 import {
   aimFromDrag,
   CALL_LINES,
@@ -63,7 +66,7 @@ import {
   worldStartSpeech,
   type ShotOutcome,
 } from '../src/games/goblin-siege/rules';
-import { kingFort } from '../src/games/goblin-siege/dev';
+import { kingFort, portalAim } from '../src/games/goblin-siege/dev';
 import { moverOffset, startingRiders } from '../src/games/goblin-siege/movers';
 import { inZone, ZONE_R_MAX, ZONE_R_MIN, ZONE_X_MIN } from '../src/games/goblin-siege/zones';
 import {
@@ -264,8 +267,9 @@ describe('calls', () => {
     expect(outcomeLine('Candy Land', 8)).toBe('You cleared the Candy Land with 8 rocks!');
     expect(outcomeLine('Moon Base', 9)).toBe('You cleared the Moon Base with 9 rocks!');
     expect(outcomeLine('Jungle Temple', 8)).toBe('You cleared the Jungle Temple with 8 rocks!');
-    expect(finalOutcomeLine(1)).toBe('You beat all 110 goblin forts with 1 rock!');
-    expect(finalOutcomeLine(63)).toBe('You beat all 110 goblin forts with 63 rocks!');
+    expect(outcomeLine('Haunted Castle', 9)).toBe('You cleared the Haunted Castle with 9 rocks!');
+    expect(finalOutcomeLine(1)).toBe('You beat all 120 goblin forts with 1 rock!');
+    expect(finalOutcomeLine(63)).toBe('You beat all 120 goblin forts with 63 rocks!');
     expect(worldStartSpeech(0)).toBe('World 1: Meadow!');
     expect(worldStartSpeech(4)).toBe('World 5: Volcano!');
     expect(worldStartSpeech(5)).toBe('World 6: Sky Castle!');
@@ -274,6 +278,7 @@ describe('calls', () => {
     expect(worldStartSpeech(8)).toBe('World 9: Candy Land!');
     expect(worldStartSpeech(9)).toBe('World 10: Moon Base!');
     expect(worldStartSpeech(10)).toBe('World 11: Jungle Temple!');
+    expect(worldStartSpeech(11)).toBe('World 12: Haunted Castle!');
   });
 });
 
@@ -303,7 +308,7 @@ describe('the Mega Boulder rule', () => {
 });
 
 describe('worlds', () => {
-  it('has the eleven names in order', () => {
+  it('has the twelve names in order', () => {
     expect(WORLDS.map((w) => w.name)).toEqual([
       'Meadow',
       'Snowy Peaks',
@@ -316,14 +321,15 @@ describe('worlds', () => {
       'Candy Land',
       'Moon Base',
       'Jungle Temple',
+      'Haunted Castle',
     ]);
     expect(WORLDS.filter((w) => w.extras === 'snow').map((w) => w.name)).toEqual(['Snowy Peaks']);
   });
 
   it('groups forts in tens', () => {
     expect(
-      [0, 9, 10, 15, 49, 50, 59, 60, 69, 70, 79, 80, 89, 90, 99, 100, 109].map(worldOf),
-    ).toEqual([0, 0, 1, 1, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10]);
+      [0, 9, 10, 15, 49, 50, 59, 60, 69, 70, 79, 80, 89, 90, 99, 100, 109, 110, 119].map(worldOf),
+    ).toEqual([0, 0, 1, 1, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11]);
     expect([0, 9, 10, 15, 49, 59, 69].map(isWorldFort)).toEqual([
       false,
       true,
@@ -454,6 +460,7 @@ describe('the Desert Dunes forts', () => {
       'candy',
       'moon',
       'jungle',
+      'haunted',
     ]);
   });
 });
@@ -633,6 +640,7 @@ describe('the Volcano forts', () => {
       0xf5e6c8,
       0xa8adb8,
       0x8f9a7a,
+      0x7d7f8c,
     ]);
     expect(STONE_GREY).toBe(0x8d8f94);
     expect(WORLDS.filter((w) => w.extras === 'volcano').map((w) => w.name)).toEqual(['Volcano']);
@@ -754,11 +762,12 @@ describe('the Sky Castle forts', () => {
     expect(isFinalFort(79)).toBe(false);
     expect(isFinalFort(89)).toBe(false);
     expect(isFinalFort(99)).toBe(false);
-    expect(isFinalFort(109)).toBe(true);
+    expect(isFinalFort(109)).toBe(false);
+    expect(isFinalFort(119)).toBe(true);
     expect(isFinalFort(15, 16)).toBe(true);
     expect(isFinalFort(14, 16)).toBe(false);
     expect(nextFort(FORTS.length - 1)).toBe(0);
-    expect(finalOutcomeLine(7)).toBe('You beat all 110 goblin forts with 7 rocks!');
+    expect(finalOutcomeLine(7)).toBe('You beat all 120 goblin forts with 7 rocks!');
     expect(finalOutcomeLine(9, 3)).toBe('You beat all 3 goblin forts with 9 rocks!');
   });
 
@@ -1643,14 +1652,11 @@ describe('the Jungle Temple forts', () => {
     FORTS[i].goblins.filter((g) => (g.kind ?? 'plain') === kind).length;
   const blocks = (i: number, kind: string) => FORTS[i].blocks.filter((b) => b.kind === kind).length;
 
-  it('completes world 11: fort 110 is the last fort and the grand finish, where ?king=1 goes', () => {
-    expect(FORTS).toHaveLength(110);
-    expect(WORLDS).toHaveLength(11);
-    expect(FORTS.slice(100)).toHaveLength(10);
+  it('completes world 11: fort 110 is an ordinary world fort now, where ?king=1 goes for Jungle Temple', () => {
+    expect(FORTS.slice(100, 110)).toHaveLength(10);
     expect(isWorldFort(109)).toBe(true);
     expect(FORTS[109].goblins.some((g) => g.kind === 'king')).toBe(true);
     expect(FORTS[109].name).toBe("Jungle King's Temple");
-    expect(kingFort(FORTS.length - 1)).toBe(109);
     expect(kingFort(105)).toBe(109);
     const call = callFor({
       knocked: 1,
@@ -1666,11 +1672,12 @@ describe('the Jungle Temple forts', () => {
     expect(VOICE_LINES).toContain('You beat the Goblin King! Jungle Temple cleared!');
   });
 
-  it('gives the finale to fort 110 only; fort 100 is ordinary', () => {
-    FORTS.forEach((_, i) => expect(isFinalFort(i), `fort ${i}`).toBe(i === 109));
-    expect(nextFort(109)).toBe(0);
+  it('gives fort 110 the ordinary world-fort ending (no finale): its call, then on to Haunted Castle', () => {
+    expect(isFinalFort(109)).toBe(false);
+    expect(nextFort(109)).toBe(110);
+    expect(isWorldStart(nextFort(109))).toBe(true);
+    expect(worldStartSpeech(worldOf(110))).toBe('World 12: Haunted Castle!');
     expect(nextFort(99)).toBe(100);
-    expect(finalOutcomeLine(7)).toBe('You beat all 110 goblin forts with 7 rocks!');
     expect(outcomeLine(WORLDS[worldOf(109)].name, 5)).toBe(
       'You cleared the Jungle Temple with 5 rocks!',
     );
@@ -1795,6 +1802,224 @@ describe('the Jungle Temple forts', () => {
   });
 });
 
+describe('the Haunted Castle forts', () => {
+  const FIRST = 110;
+  const count = (i: number, kind: string) =>
+    FORTS[i].goblins.filter((g) => (g.kind ?? 'plain') === kind).length;
+  const blocks = (i: number, kind: string) => FORTS[i].blocks.filter((b) => b.kind === kind).length;
+
+  it('completes world 12: fort 120 is the last fort and the grand finish, where ?king=1 goes', () => {
+    expect(FORTS).toHaveLength(120);
+    expect(WORLDS).toHaveLength(12);
+    expect(FORTS.slice(FIRST)).toHaveLength(10);
+    expect(isWorldFort(119)).toBe(true);
+    expect(FORTS[119].goblins.some((g) => g.kind === 'king')).toBe(true);
+    expect(FORTS[119].name).toBe("Ghost King's Tower");
+    expect(kingFort(FORTS.length - 1)).toBe(119);
+    expect(kingFort(115)).toBe(119);
+    const call = callFor({
+      knocked: 1,
+      touchedFort: true,
+      fortCleared: true,
+      worldFort: true,
+      worldName: WORLDS[worldOf(119)].name,
+    });
+    expect(call.speech).toBe('You beat the Goblin King! Haunted Castle cleared!');
+    expect(CALL_LINES).toContain(call.speech);
+    expect(CALL_LINES).toContain('World 12: Haunted Castle!');
+    expect(VOICE_LINES).toContain('World 12: Haunted Castle!');
+    expect(VOICE_LINES).toContain('You beat the Goblin King! Haunted Castle cleared!');
+  });
+
+  it('gives the finale to fort 120 only; fort 110 is ordinary', () => {
+    FORTS.forEach((_, i) => expect(isFinalFort(i), `fort ${i}`).toBe(i === 119));
+    expect(nextFort(119)).toBe(0);
+    expect(nextFort(109)).toBe(110);
+    expect(finalOutcomeLine(7)).toBe('You beat all 120 goblin forts with 7 rocks!');
+    expect(outcomeLine(WORLDS[worldOf(119)].name, 5)).toBe(
+      'You cleared the Haunted Castle with 5 rocks!',
+    );
+  });
+
+  it('has the Haunted Castle theme: a purple night, dim green ground, a ghost-sheeted King', () => {
+    expect(WORLDS[11]).toMatchObject({
+      name: 'Haunted Castle',
+      sky: 0x2a1f4f,
+      ground: 0x4a5a3a,
+      dirt: 0x3e3328,
+      hills: [0x2f3d2a, 0x283424, 0x37472f],
+      extras: 'haunted',
+      stoneTint: 0x7d7f8c,
+      kingCape: 0x5e35b1,
+      kingTrim: 0xc6ff00,
+      kingGear: 'ghost',
+    });
+    expect(WORLDS[11].sturdiness).toBeGreaterThan(WORLDS[10].sturdiness);
+    expect(WORLDS.filter((w) => w.extras === 'haunted')).toHaveLength(1);
+  });
+
+  it('has the haunted scenery: a moon, a castle, eight pumpkins, six bats, three ghosts', () => {
+    expect([PUMPKINS, BATS, GHOSTS]).toEqual([8, 6, 3]);
+    const haunted = buildHaunted();
+    expect(haunted.group.visible).toBe(false);
+    haunted.update(1.5);
+  });
+
+  it('brings portals in alone: the first is fort 112, each ring clear of everything', () => {
+    FORTS.slice(0, FIRST + 1).forEach((f) => expect(f.portals, f.name).toBeUndefined());
+    expect(FORTS[111].portals).toHaveLength(1);
+    expect([PORTAL_R, PORTAL_GAP]).toEqual([0.8, 0.4]);
+    // The rock must be able to come out of a ring: nothing within PORTAL_R + ROCK_R of a ring's
+    // centre, both rings clear of the ground, ring a in front (x down to -8) and ring b in or
+    // behind the fort.
+    const near = (cx: number, cy: number, x0: number, x1: number, y0: number, y1: number) =>
+      Math.hypot(cx - Math.min(Math.max(cx, x0), x1), cy - Math.min(Math.max(cy, y0), y1));
+    const clear = PORTAL_R + ROCK_R;
+    for (const f of FORTS) {
+      f.portals?.forEach((p, n) => {
+        const label = `${f.name} pair ${n}`;
+        expect(p.a.x, `${label}: ring a`).toBeGreaterThanOrEqual(PORTAL_X_MIN);
+        expect(p.a.x, `${label}: ring a is in front of ring b`).toBeLessThan(p.b.x);
+        expect(p.b.x, `${label}: ring b is in or behind the fort`).toBeGreaterThanOrEqual(
+          fortBounds(f).minX,
+        );
+        for (const [name, c] of [
+          ['a', p.a],
+          ['b', p.b],
+        ] as const) {
+          expect(c.y, `${label} ring ${name}: above the ground`).toBeGreaterThanOrEqual(
+            PORTAL_R + 0.2,
+          );
+          for (const b of f.blocks) {
+            expect(
+              near(c.x, c.y, b.x - b.w / 2, b.x + b.w / 2, b.y - b.h / 2, b.y + b.h / 2),
+              `${label} ring ${name}: block at ${b.x}, ${b.y}`,
+            ).toBeGreaterThan(clear);
+          }
+          for (const g of f.goblins) {
+            const size = goblinSize(g);
+            const y = goblinY(f, g);
+            const [left, right] = goblinSpan(g);
+            expect(
+              near(c.x, c.y, left, right, y - size.h / 2, y + size.h / 2),
+              `${label} ring ${name}: goblin at ${g.x}`,
+            ).toBeGreaterThan(clear);
+          }
+          for (const h of f.hooks ?? []) {
+            expect(Math.hypot(c.x - h.x, c.y - h.y), `${label} ring ${name}: hook`).toBeGreaterThan(
+              clear,
+            );
+          }
+          for (const pad of f.pads ?? []) {
+            expect(
+              near(c.x, c.y, pad.x - PAD_W / 2, pad.x + PAD_W / 2, 0, PAD_H),
+              `${label} ring ${name}: pad`,
+            ).toBeGreaterThan(clear);
+          }
+          for (const r of f.ramps ?? []) {
+            expect(
+              near(c.x, c.y, r.x - r.w / 2, r.x + r.w / 2, r.y, r.y + r.h),
+              `${label} ring ${name}: ramp`,
+            ).toBeGreaterThan(clear);
+          }
+          for (const b of f.boulders ?? []) {
+            expect(
+              Math.hypot(c.x - b.x, c.y - b.y),
+              `${label} ring ${name}: boulder`,
+            ).toBeGreaterThan(clear);
+          }
+          for (const z of f.zones ?? []) {
+            expect(
+              Math.hypot(c.x - z.x, c.y - z.y),
+              `${label} ring ${name}: zone centre`,
+            ).toBeGreaterThan(clear);
+          }
+        }
+      });
+    }
+  });
+
+  it('has each fort as the table says', () => {
+    expect(FORTS[110].goblins).toHaveLength(5); // Pumpkin Patch: the warm-up
+    expect(FORTS[110].portals).toBeUndefined();
+    // Spooky Shortcut: a wall in front, ring b behind it over the goblins.
+    const shortcut = FORTS[111];
+    const wall = shortcut.blocks.filter((b) => b.w <= 0.5 && b.x < 0);
+    expect(wall.length).toBeGreaterThanOrEqual(5);
+    const wallTop = Math.max(...wall.map((b) => b.y + b.h / 2));
+    const wallX = wall[0].x;
+    const pair = shortcut.portals![0];
+    expect(pair.a.x).toBeLessThan(wallX);
+    expect(pair.b.x).toBeGreaterThan(wallX);
+    expect(pair.b.y).toBeGreaterThan(wallTop - 3);
+    expect(shortcut.goblins.some((g) => Math.abs(g.x - pair.b.x) < 3)).toBe(true);
+    // Bat Belfry: a tall bell tower, balloons.
+    expect(fortBounds(FORTS[112]).maxY).toBeGreaterThanOrEqual(10);
+    expect(count(112, 'balloon')).toBeGreaterThanOrEqual(2);
+    // Creaky Bridge: a rope bridge and a portal.
+    expect(FORTS[113].links!.length).toBeGreaterThan(0);
+    expect(FORTS[113].portals!.length).toBeGreaterThanOrEqual(1);
+    // Ghost Gallery: glass panes and shields.
+    expect(blocks(114, 'glass')).toBeGreaterThanOrEqual(3);
+    expect(count(114, 'shield')).toBeGreaterThanOrEqual(2);
+    // Cauldron Kitchen: TNT and a boulder on a ramp.
+    expect(blocks(115, 'tnt')).toBeGreaterThanOrEqual(1);
+    expect(FORTS[115].boulders!.length).toBeGreaterThanOrEqual(1);
+    expect(FORTS[115].ramps!.length).toBeGreaterThanOrEqual(1);
+    // Crypt Steps: stepped stone, a mover and a zone.
+    expect(FORTS[116].movers!.length).toBeGreaterThanOrEqual(1);
+    expect(FORTS[116].zones!.length).toBeGreaterThanOrEqual(1);
+    const stepY = FORTS[116].goblins
+      .filter((g) => g.kind !== 'balloon')
+      .map((g) => goblinY(FORTS[116], g));
+    expect(new Set(stepY).size).toBeGreaterThanOrEqual(4);
+    // Moonlit Ramparts: two portal pairs, helmets.
+    expect(FORTS[117].portals).toHaveLength(2);
+    expect(count(117, 'helmet')).toBeGreaterThanOrEqual(3);
+    // Phantom Gate and the Ghost King's Tower: every element.
+    for (const i of [118, 119]) {
+      for (const kind of ['wood', 'stone', 'ice', 'tnt', 'jelly', 'glass']) {
+        expect(blocks(i, kind), `${FORTS[i].name} ${kind}`).toBeGreaterThan(0);
+      }
+      for (const kind of ['helmet', 'balloon', 'shield']) {
+        expect(count(i, kind), `${FORTS[i].name} ${kind}`).toBeGreaterThan(0);
+      }
+      expect(FORTS[i].pads!.length, FORTS[i].name).toBeGreaterThan(0);
+      expect(FORTS[i].movers!.length, FORTS[i].name).toBeGreaterThan(0);
+      expect(FORTS[i].boulders!.length, FORTS[i].name).toBeGreaterThan(0);
+      expect(FORTS[i].ramps!.length, FORTS[i].name).toBeGreaterThan(0);
+      expect(FORTS[i].portals!.length, FORTS[i].name).toBeGreaterThan(0);
+    }
+    expect(FORTS[118].zones!.length).toBeGreaterThan(0);
+    expect(FORTS[118].links!.length).toBeGreaterThan(0);
+  });
+
+  it('puts the Ghost King on top of his tower, with seven goblins and two portal pairs, 12 x 12 m at most', () => {
+    const tower = FORTS[119];
+    expect(tower.goblins).toHaveLength(7);
+    expect(count(119, 'king')).toBe(1);
+    expect(tower.portals).toHaveLength(2);
+    const king = tower.goblins.find((g) => g.kind === 'king')!;
+    const standing = tower.goblins.filter((g) => g.kind !== 'balloon');
+    expect(goblinY(tower, king)).toBe(Math.max(...standing.map((g) => goblinY(tower, g))));
+    const bounds = fortBounds(tower);
+    expect(bounds.maxX - bounds.minX).toBeLessThanOrEqual(MAX_FORT_W);
+    expect(bounds.maxY).toBeLessThanOrEqual(MAX_FORT_H);
+  });
+
+  it('keeps every Haunted Castle fort at four goblins or more', () => {
+    FORTS.slice(FIRST, 120).forEach((f) =>
+      expect(f.goblins.length, f.name).toBeGreaterThanOrEqual(4),
+    );
+  });
+
+  it('aims the ?portal=1 dev shot at ring a so the rock goes through', () => {
+    const aim = portalAim(FORTS[111], WORLDS[11].sturdiness);
+    expect(aim).not.toBeNull();
+    expect(portalAim(FORTS[110])).toBeNull();
+  });
+});
+
 describe('the firework show', () => {
   it('has nine bursts over the fort inside the three seconds, none too low', () => {
     const bursts = fireworkBursts();
@@ -1836,8 +2061,8 @@ const ys = (b: BlockSpec): [number, number] => [b.y - b.h / 2, b.y + b.h / 2];
 const EPS = 1e-6;
 
 describe('forts', () => {
-  it('are the hundred and ten agreed ones, the old six first', () => {
-    expect(FORTS).toHaveLength(110);
+  it('are the hundred and twenty agreed ones, the old six first', () => {
+    expect(FORTS).toHaveLength(120);
     expect(FORTS.map((f) => f.name)).toEqual([
       'Hut',
       'Watchtower',
@@ -1949,6 +2174,16 @@ describe('forts', () => {
       'Serpent Shrine',
       'Lost City Gate',
       "Jungle King's Temple",
+      'Pumpkin Patch',
+      'Spooky Shortcut',
+      'Bat Belfry',
+      'Creaky Bridge',
+      'Ghost Gallery',
+      'Cauldron Kitchen',
+      'Crypt Steps',
+      'Moonlit Ramparts',
+      'Phantom Gate',
+      "Ghost King's Tower",
     ]);
     expect(FORTS.slice(0, 6).map((f) => f.goblins.length)).toEqual([2, 2, 3, 4, 4, 5]);
     // The Meadow's ten forts are as they were before forts got sturdier (the harder-forts change
@@ -2009,9 +2244,15 @@ describe('forts', () => {
         .update(JSON.stringify(FORTS.slice(0, 100)))
         .digest('hex'),
     ).toBe('80007c279f1d116374ab003fe889d96357a509550d9f9440d9d73555d5350407');
-    // And all hundred and ten, with the Jungle Temple (boulders and ramps included).
+    // The first hundred and ten, with the Jungle Temple (boulders and ramps included).
+    expect(
+      createHash('sha256')
+        .update(JSON.stringify(FORTS.slice(0, 110)))
+        .digest('hex'),
+    ).toBe('51400222c997d1c3cfda43722eb517118c8c80bf5627408c41cb8bb3269179b4');
+    // And all hundred and twenty, with the Haunted Castle (teleport portals included).
     expect(createHash('sha256').update(JSON.stringify(FORTS)).digest('hex')).toBe(
-      '51400222c997d1c3cfda43722eb517118c8c80bf5627408c41cb8bb3269179b4',
+      '043f32e416a512554d2d81fde587bd6f495d393597fd5390e3caebc8f9a4e7ed',
     );
     // The old six never use the new kinds.
     for (const f of FORTS.slice(0, 6)) {
