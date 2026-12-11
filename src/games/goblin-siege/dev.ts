@@ -1,7 +1,7 @@
 /**
  * Dev-only hooks for checking every state by eye. They compile away in production builds.
  *
- * - `?fort=<0-99>`: the round starts on that fort (later forts follow `nextFort`).
+ * - `?fort=<0-109>`: the round starts on that fort (later forts follow `nextFort`).
  * - `?fling=1`: the first turn skips its question and opens straight on the fling (nothing recorded).
  * - `?aim=<deg>,<power>`: in the fling phase, hold the catapult wound to that aim with its arc shown.
  * - `?shot=<deg>,<power>`: every fling fires by itself with that aim 0.5 s after it opens.
@@ -11,7 +11,7 @@
  *   world-cleared call and the results). Replaces `?castle=1`.
  * - `?finale=1`: start on the last fort (the last fort) with only the Goblin King left, for the grand finish
  *   (the world-cleared call, the firework show and the "all forts" results).
- * - `?world=<1-10>`: show that world's scenery on whatever fort (for checking the themes).
+ * - `?world=<1-11>`: show that world's scenery on whatever fort (for checking the themes).
  * - `?blast=1`: the first fling's rock is aimed by itself at the first TNT crate of the fort.
  * - `?balloon=1`: the first fling's rock is aimed by itself at the fort's first balloon.
  * - `?jelly=1`: the first fling's rock is aimed by itself at the fort's first jelly block.
@@ -20,12 +20,14 @@
  * - `?shield=1`: the first fling's rock is aimed by itself at the fort's first shield goblin.
  * - `?mover=1`: the first fling's rock is aimed by itself at the goblin on the fort's first mover.
  * - `?zone=1`: the first fling's rock is aimed by itself straight through the fort's first low gravity zone.
+ * - `?boulder=1`: the first fling's rock is aimed by itself at the fort's first rolling boulder.
  * - `?mega=1`: every rock is the Mega Boulder.
  * - `?rope=1`: the first fling's rock is aimed by itself at the middle of the fort's first rope.
  * - `?jeer=1`: after the intro, the first turn plays the jeer and reveal as if timed out.
  */
 import {
   BALLOON_UP,
+  BOULDER_R,
   FORT_X,
   FORTS,
   goblinY,
@@ -380,6 +382,33 @@ export function moverAim(fort: Fort, sturdiness = 1): Aim | null {
     for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
       physics.step(FIXED_STEP);
       if (physics.goblinsOut()[rider.index]) return aim;
+    }
+  }
+  return null;
+}
+
+export function devBoulder(): boolean {
+  return import.meta.env.DEV && params().get('boulder') === '1';
+}
+
+/**
+ * An aim that knocks the fort's first boulder loose: the flight is solved to end on the boulder's
+ * near side at a few launch angles, and each is tried in the physics until that boulder rolls.
+ */
+export function boulderAim(fort: Fort, sturdiness = 1): Aim | null {
+  const spec = fort.boulders?.[0];
+  if (!spec) return null;
+  for (const angle of [30, 20, 40, 25, 35, 45, 50, 55, 60, 65, 15, 70]) {
+    const aim = aimThrough(FORT_X + spec.x - BOULDER_R - 0.3, spec.y, angle);
+    if (!aim) continue;
+    const physics = createPhysics();
+    physics.build(fort, { sturdiness });
+    physics.launch(aim);
+    for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
+      physics.step(FIXED_STEP);
+      for (const e of physics.takeEvents()) {
+        if (e.type === 'boulderRoll' && e.index === 0) return aim;
+      }
     }
   }
   return null;

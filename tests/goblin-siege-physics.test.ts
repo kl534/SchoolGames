@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Body, Vec3 } from 'cannon-es';
+import { Body, Material, Vec3 } from 'cannon-es';
 import { tower } from '../src/games/goblin-siege/fort-column';
 import { applyZones, ZONE_GRAVITY } from '../src/games/goblin-siege/zones';
 import {
@@ -11,6 +11,7 @@ import {
   MAX_THICK,
   PAD_H,
   SHIELD_W,
+  type BlockSpec,
   type Fort,
   type GoblinSpec,
 } from '../src/games/goblin-siege/forts';
@@ -44,7 +45,15 @@ import {
   type Aim,
 } from '../src/games/goblin-siege/rules';
 import { GRAVITY } from '../src/games/goblin-siege/rules';
-import { padAim } from '../src/games/goblin-siege/dev';
+import { boulderAim, padAim } from '../src/games/goblin-siege/dev';
+import {
+  BOULDER_MASS,
+  BOULDER_R,
+  makeRamp,
+  rampCorners,
+  rampSlope,
+  type RampSpec,
+} from '../src/games/goblin-siege/boulders';
 import {
   carriedBodies,
   moverOffset,
@@ -90,6 +99,13 @@ describe('forts at rest', () => {
       expect(physics.goblinsOut().every((o) => !o)).toBe(true);
       fort.goblins.forEach((g, n) => {
         if (g.kind === 'balloon') expect(physics.balloonOn(n)).toBe(true);
+      });
+      (fort.boulders ?? []).forEach((spec, n) => {
+        const pose = physics.boulder(n);
+        expect(
+          Math.hypot(pose.x - (FORT_X + spec.x), pose.y - spec.y),
+          `boulder ${n}`,
+        ).toBeLessThan(0.05);
       });
       fort.blocks.forEach((spec, b) => {
         const pose = physics.block(b)!;
@@ -531,6 +547,7 @@ function look(physics: Physics, fort: Fort) {
     helmets: fort.goblins.map((_, i) => physics.helmetOn(i)),
     king: fort.goblins.map((_, i) => physics.kingHits(i)),
     balloons: fort.goblins.map((_, i) => physics.balloonOn(i)),
+    boulders: (fort.boulders ?? []).map((_, i) => physics.boulder(i)),
     rock: physics.rock(),
     progress: physics.progress(),
     time: physics.time,
@@ -568,6 +585,12 @@ describe('snapshot and restore', () => {
     [96, { angle: 40, power: 0.8 }],
     [98, { angle: 45, power: 0.8 }],
     [99, { angle: 45, power: 0.8 }],
+    // Jungle Temple: forts with a boulder (and a ramp) that rolls.
+    [101, { angle: 30, power: 0.8 }],
+    [103, { angle: 35, power: 0.8 }],
+    [106, { angle: 30, power: 0.8 }],
+    [108, { angle: 40, power: 0.8 }],
+    [109, { angle: 35, power: 0.85 }],
   ];
 
   it.each(cases)(
@@ -1791,4 +1814,209 @@ describe('low gravity zones', () => {
     runToSettled(physics);
     expect(look(physics, fort)).toEqual(first);
   });
+});
+
+describe('rolling boulders and ramps', () => {
+  const SLOPED: RampSpec = { x: -3.7, y: 0, w: 4.0, h: 1.5, dir: 'right' };
+  /** A boulder at the head of a ramp, held by a chock, and a goblin on a perch where it rolls to. */
+  const rollFort = (goblin: GoblinSpec = { x: -0.4 }): Fort => ({
+    name: 'Roll',
+    blocks: [
+      { kind: 'wood', x: -5.1, y: 1.6, w: 0.2, h: 0.2 }, // the chock
+      { kind: 'stone', x: -0.4, y: 1.0, w: 0.4, h: 2.0 },
+      { kind: 'wood', x: -0.4, y: 2.1, w: 1.6, h: 0.2 },
+    ],
+    goblins: [goblin],
+    ramps: [SLOPED],
+    boulders: [{ x: -5.2, y: 2.0 }],
+  });
+  const STURDY = 2.3;
+  /** A rock that knocks the first boulder loose. */
+  const knockAim = (fort: Fort) => {
+    const aim = boulderAim(fort, STURDY);
+    expect(aim, 'an aim that knocks the boulder loose').not.toBeNull();
+    return aim!;
+  };
+  const boulderRolls = (events: PhysicsEvent[]) => events.filter((e) => e.type === 'boulderRoll');
+
+  it('is a 0.5 m ball of 120 kg', () => {
+    expect([BOULDER_R, BOULDER_MASS]).toEqual([0.5, 120]);
+  });
+
+  it('builds a ramp prism whose faces point outward, both ways round, within 35 degrees', () => {
+    for (const dir of ['left', 'right'] as const) {
+      const spec: RampSpec = { x: 1, y: 0, w: 4, h: 1.5, dir };
+      expect(rampSlope(spec)).toBeLessThanOrEqual(35);
+      const body = makeRamp(spec, new Material('ramp'));
+      const shape = body.shapes[0] as unknown as {
+        faceNormals: { dot(v: unknown): number }[];
+        faces: number[][];
+        vertices: unknown[];
+      };
+      shape.faces.forEach((face, f) => {
+        expect(
+          shape.faceNormals[f].dot(shape.vertices[face[0]]),
+          `${dir} face ${f}`,
+        ).toBeGreaterThan(0);
+      });
+      expect(rampCorners(spec)).toHaveLength(4);
+      expect(body.mass).toBe(0);
+    }
+  });
+
+  it('keeps a boulder on a flat block top still for 5 s, with no roll', { timeout: LONG }, () => {
+    const fort: Fort = {
+      name: 'Rest',
+      blocks: [
+        { kind: 'stone', x: 0, y: 1.0, w: 2, h: 0.5 },
+        { kind: 'stone', x: -0.6, y: 0.375, w: 0.4, h: 0.75 },
+        { kind: 'stone', x: 0.6, y: 0.375, w: 0.4, h: 0.75 },
+      ],
+      goblins: [],
+      boulders: [{ x: 0, y: 1.25 + BOULDER_R }],
+    };
+    const physics = createPhysics();
+    physics.build(fort, { sturdiness: STURDY });
+    run(physics, 1.5);
+    const before = physics.boulder(0);
+    physics.takeEvents();
+    run(physics, 5);
+    const after = physics.boulder(0);
+    expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(0.01);
+    expect(boulderRolls(physics.takeEvents())).toEqual([]);
+  });
+
+  it('keeps a boulder chocked at a ramp head still for 5 s', { timeout: LONG }, () => {
+    const fort = rollFort();
+    const physics = createPhysics();
+    physics.build(fort, { sturdiness: STURDY });
+    run(physics, 1.5);
+    const before = physics.boulder(0);
+    run(physics, 5);
+    const after = physics.boulder(0);
+    expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(0.01);
+    expect(boulderRolls(physics.takeEvents())).toEqual([]);
+  });
+
+  it(
+    'rolls down the ramp when knocked and ends past its foot, saying so once',
+    { timeout: LONG },
+    () => {
+      const fort = rollFort();
+      const aim = knockAim(fort);
+      const physics = createPhysics();
+      physics.build(fort, { sturdiness: STURDY });
+      run(physics, 1.5);
+      physics.takeEvents();
+      physics.launch(aim);
+      const events: PhysicsEvent[] = [];
+      for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
+        physics.step(FIXED_STEP);
+        events.push(...physics.takeEvents());
+      }
+      const foot = FORT_X + SLOPED.x + SLOPED.w / 2;
+      const end = physics.boulder(0);
+      expect(end.x).toBeGreaterThan(foot);
+      expect(end.y).toBeLessThan(BOULDER_R + 0.2);
+      expect(boulderRolls(events)).toHaveLength(1);
+      expect(boulderRolls(events)[0]).toMatchObject({ type: 'boulderRoll', index: 0 });
+    },
+  );
+
+  it(
+    'knocks out a plain goblin at sturdiness 2.3, where a falling block of the same speed does not',
+    { timeout: LONG },
+    () => {
+      // The same drop (1 m onto a goblin on a perch, about 4.4 m/s): once a boulder, once a stone block.
+      const perch: BlockSpec[] = [
+        { kind: 'stone', x: 0, y: 1.0, w: 0.4, h: 2.0 },
+        { kind: 'wood', x: 0, y: 2.1, w: 1.6, h: 0.2 },
+      ];
+      const top = 2.2 + 0.9; // the goblin's head
+      const withBoulder: Fort = {
+        name: 'Boulder drop',
+        blocks: perch,
+        goblins: [{ x: 0 }],
+        boulders: [{ x: 0, y: top + 1 + BOULDER_R }],
+      };
+      const withBlock: Fort = {
+        name: 'Block drop',
+        blocks: [...perch, { kind: 'stone', x: 0, y: top + 1 + 0.2, w: 0.4, h: 0.4 }],
+        goblins: [{ x: 0 }],
+      };
+      const outAfter = (fort: Fort) => {
+        const physics = createPhysics();
+        physics.build(fort, { sturdiness: STURDY });
+        run(physics, 3);
+        return physics.goblinsOut()[0];
+      };
+      expect(outAfter(withBoulder)).toBe(true);
+      expect(outAfter(withBlock)).toBe(false);
+      expect(GOBLIN_KNOCK).toBeLessThan(sturdyKnock(STURDY));
+    },
+  );
+
+  it('never moves a ramp, however hard it is hit', { timeout: LONG }, () => {
+    const fort = rollFort();
+    const physics = createPhysics();
+    physics.build(fort, { sturdiness: STURDY });
+    const before = physics.ramp(0);
+    physics.launch({ angle: 35, power: 1 }, true);
+    runToSettled(physics);
+    expect(physics.ramp(0)).toEqual(before);
+    expect(before.x).toBeCloseTo(FORT_X + SLOPED.x, 9);
+    expect(before.y).toBeCloseTo(SLOPED.h / 2, 9);
+  });
+
+  it('smashes glass in its path and counts only the goblins as progress', { timeout: LONG }, () => {
+    const fort: Fort = {
+      ...rollFort(),
+      blocks: [...rollFort().blocks, { kind: 'glass', x: -1.4, y: 1.0, w: 0.3, h: 2.0 }],
+    };
+    const physics = createPhysics();
+    physics.build(fort, { sturdiness: STURDY });
+    run(physics, 1.5);
+    physics.launch(knockAim(fort));
+    const events: PhysicsEvent[] = [];
+    for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
+      physics.step(FIXED_STEP);
+      events.push(...physics.takeEvents());
+    }
+    expect(events.some((e) => e.type === 'glassBreak')).toBe(true);
+    expect(physics.progress().blasts).toBe(0);
+  });
+
+  it(
+    'puts a boulder shot back exactly with a snapshot, and rolls (and says so) again',
+    { timeout: LONG },
+    () => {
+      const fort = rollFort();
+      const aim = knockAim(fort);
+      const physics = createPhysics();
+      physics.build(fort, { sturdiness: STURDY });
+      run(physics, 1.5);
+      const start = physics.snapshot();
+      const before = look(physics, fort);
+      const shoot = (a: Aim) => {
+        physics.launch(a);
+        const events: PhysicsEvent[] = [];
+        for (let i = 0; i < SETTLE_MAX / FIXED_STEP && !physics.settled(); i++) {
+          physics.step(FIXED_STEP);
+          events.push(...physics.takeEvents());
+        }
+        return events;
+      };
+      const first = shoot(aim);
+      const afterFirst = look(physics, fort);
+      expect(boulderRolls(first)).toHaveLength(1);
+      physics.restore(start);
+      expect(look(physics, fort)).toEqual(before);
+      const second = shoot({ angle: aim.angle + 20, power: 0.4 });
+      physics.restore(start);
+      const third = shoot(aim);
+      expect(look(physics, fort)).toEqual(afterFirst);
+      expect(boulderRolls(third)).toEqual(boulderRolls(first));
+      expect(boulderRolls(second).length).toBeLessThanOrEqual(1);
+    },
+  );
 });

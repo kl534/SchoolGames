@@ -26,6 +26,8 @@ import {
   devShield,
   moverAim,
   devMover,
+  boulderAim,
+  devBoulder,
   blastAim,
   devAim,
   devBalloon,
@@ -66,6 +68,7 @@ import {
   BOING_BANNER,
   SMASH_BANNER,
   BLOCKED_BANNER,
+  LOOK_OUT_BANNER,
   SNAP_BANNER,
   KING_WOBBLE_BANNER,
   LAUNCH_POINT,
@@ -240,6 +243,8 @@ function run(session: GameSession): void {
   /** The last glass break's time, and whether this shot has shown its Smash! banner. */
   let lastGlass = -1;
   let smashShown = false;
+  /** Whether this shot has shown its Look out! banner (a boulder started to roll). */
+  let lookOutShown = false;
   let devRopePending = devRope();
   let devPadPending = devPad();
   let devZonePending = devZone();
@@ -247,6 +252,7 @@ function run(session: GameSession): void {
   let zonesPuffed = new Set<number>();
   let devShieldPending = devShield();
   let devMoverPending = devMover();
+  let devBoulderPending = devBoulder();
 
   // Fling state.
   let flingReady = false;
@@ -625,8 +631,21 @@ function run(session: GameSession): void {
     // `?zone=1` aims the first fling straight through the fort's first low gravity zone.
     const zone = devZonePending ? zoneAim(playedFort, playedSturdy) : null;
     devZonePending = false;
+    // `?boulder=1` aims the first fling at the fort's first boulder, to knock it loose.
+    const boulder = devBoulderPending ? boulderAim(playedFort, playedSturdy) : null;
+    devBoulderPending = false;
     const shot =
-      devShot() ?? blast ?? pop ?? jelly ?? glass ?? rope ?? pad ?? shield ?? mover ?? zone;
+      devShot() ??
+      blast ??
+      pop ??
+      jelly ??
+      glass ??
+      rope ??
+      pad ??
+      shield ??
+      mover ??
+      zone ??
+      boulder;
     if (shot) {
       const thisTurn = turn;
       after(0.5, () => {
@@ -662,6 +681,7 @@ function run(session: GameSession): void {
       if (turn !== thisTurn || phase !== 'flight') return;
       physics.launch(shot, firedMega);
       smashShown = false;
+      lookOutShown = false;
       zonesPuffed = new Set();
       launched = true;
       following = true;
@@ -865,6 +885,10 @@ function run(session: GameSession): void {
         lastGlass = elapsed;
         if (!smashShown) showBanner(SMASH_BANNER, '', 'good');
         smashShown = true;
+      } else if (e.type === 'boulderRoll') {
+        sfx.roll(1.2);
+        if (!lookOutShown) showBanner(LOOK_OUT_BANNER, '', 'good');
+        lookOutShown = true;
       } else if (e.type === 'blast') sfx.boom();
       else if (e.type === 'jellyBoing') sfx.boing();
       else if (e.type === 'padBoing') {

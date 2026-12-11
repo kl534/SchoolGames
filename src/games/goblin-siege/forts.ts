@@ -7,6 +7,8 @@ import { CAVE_FORTS } from './forts-caves';
 import { PIRATE_FORTS } from './forts-pirate';
 import { CANDY_FORTS } from './forts-candy';
 import { MOON_FORTS } from './forts-moon';
+import { JUNGLE_FORTS } from './forts-jungle';
+import type { BoulderSpec, RampSpec } from './boulders';
 import { SKY_FORTS } from './forts-sky';
 import { VOLCANO_FORTS } from './forts-volcano';
 
@@ -92,7 +94,12 @@ export interface Fort {
   movers?: MoverSpec[];
   /** Low gravity zones (Moon Base): the rock, blocks and goblins feel half gravity inside. */
   zones?: ZoneSpec[];
+  /** Rolling boulders (Jungle Temple): heavy balls resting on a block top or a ramp's flat top. */
+  boulders?: BoulderSpec[];
+  /** Stone ramps (Jungle Temple): static wedges the boulders roll down. */
+  ramps?: RampSpec[];
 }
+export type { BoulderSpec, RampSpec };
 
 export const FORT_X = 26; // world x of fort-local x = 0
 export const BLOCK_DEPTH = 1; // z thickness of every block
@@ -109,6 +116,7 @@ export const HOOK_TREE_LEAN = 0.7; // m a leaning tree's trunk rises over its ho
 export const HOOK_TOP = 0.3; // m a hook tree's branch rises over the hook
 export const PAD_W = 1.4; // m
 export const PAD_H = 0.5; // m, the cap's top above the ground
+export const BOULDER_R = 0.5; // m, a boulder's radius (see `boulders.ts`)
 export const MAX_FORT_W = 12;
 export const MAX_FORT_H = 12;
 
@@ -137,6 +145,7 @@ export const FORTS: Fort[] = [
   ...PIRATE_FORTS,
   ...CANDY_FORTS,
   ...MOON_FORTS,
+  ...JUNGLE_FORTS,
 ];
 
 /** The top of a hook's tree: a little over the hook, or the top of its leaning trunk. */
@@ -217,6 +226,16 @@ export function fortBounds(fort: Fort): { minX: number; maxX: number; maxY: numb
   for (const p of fort.pads ?? []) {
     minX = Math.min(minX, p.x - PAD_W / 2);
     maxX = Math.max(maxX, p.x + PAD_W / 2);
+  }
+  for (const r of fort.ramps ?? []) {
+    minX = Math.min(minX, r.x - r.w / 2);
+    maxX = Math.max(maxX, r.x + r.w / 2);
+    maxY = Math.max(maxY, r.y + r.h);
+  }
+  for (const b of fort.boulders ?? []) {
+    minX = Math.min(minX, b.x - BOULDER_R);
+    maxX = Math.max(maxX, b.x + BOULDER_R);
+    maxY = Math.max(maxY, b.y + BOULDER_R);
   }
   for (const h of fort.hooks ?? []) {
     const base = h.base ?? h.x;
