@@ -288,6 +288,21 @@ export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WOR
         sceptre.add(arc);
       }
       visual.add(sceptre);
+    } else if (theme.kingGear === 'feathers') {
+      // A tall headdress: a gold band and a fan of seven long feathers, red, yellow and blue.
+      crown.add(new Mesh(new CylinderGeometry(0.2, 0.22, 0.1, 12), gold));
+      const colors = [0xe53935, 0xffd54f, 0x2f7fe0];
+      for (let i = 0; i < 7; i++) {
+        const a = (i - 3) * 0.3;
+        const feather = ball(
+          new MeshStandardMaterial({ color: colors[i % 3], roughness: 0.7 }),
+          [0.06, 0.26, 0.025],
+          [Math.sin(a) * 0.26, 0.04 + Math.cos(a) * 0.26, -0.01 * Math.abs(i - 3)],
+        );
+        feather.rotation.z = -a;
+        crown.add(feather);
+      }
+      crown.add(ball(gem, [0.04, 0.04, 0.04], [0, 0, 0.215]));
     } else {
       const band = new Mesh(new CylinderGeometry(0.2, 0.22, 0.1, 12), gold);
       crown.add(band);

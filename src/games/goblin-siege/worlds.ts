@@ -19,7 +19,8 @@ export interface WorldTheme {
     | 'caves'
     | 'pirate'
     | 'candy'
-    | 'moon';
+    | 'moon'
+    | 'jungle';
   /** The Goblin King's cape and crown trim in this world. */
   kingCape: number;
   kingTrim: number;
@@ -34,7 +35,8 @@ export interface WorldTheme {
     | 'crystal'
     | 'pirate'
     | 'candy'
-    | 'space';
+    | 'space'
+    | 'feathers';
   /** The colour of stone blocks here (a dark obsidian in the Volcano). */
   stoneTint: number;
   /** How sturdy the forts here are: 1 in the Meadow, more in each later world (see `physics.build`). */
@@ -174,6 +176,19 @@ export const WORLDS: WorldTheme[] = [
     kingGear: 'space',
     stoneTint: 0xa8adb8,
     sturdiness: 2.2,
+  },
+  {
+    name: 'Jungle Temple',
+    sky: 0xa8e6ff,
+    ground: 0x5b8c3a,
+    dirt: 0x7a5a3a,
+    hills: [0x3f7a2e, 0x356b27, 0x4c8a36],
+    extras: 'jungle',
+    kingCape: 0x2e7d32,
+    kingTrim: 0xffc107,
+    kingGear: 'feathers',
+    stoneTint: 0x8f9a7a,
+    sturdiness: 3.0,
   },
 ];
 
