@@ -10,6 +10,7 @@ import {
   levelPathFor,
   masteryLabel,
   masteryText,
+  mixTicks,
   pickerSections,
   readyLabel,
   rememberChoice,
@@ -450,5 +451,57 @@ describe('the Typing choice', () => {
   it('has a hex card colour', () => {
     expect(TYPING_CARD.from).toMatch(/^#[0-9a-f]{6}$/);
     expect(TYPING_CARD.edge).toMatch(/^#[0-9a-f]{6}$/);
+  });
+});
+
+describe('a mix choice', () => {
+  const id = 'mix:times-7,state-capitals';
+
+  it('is a choice only with two or more topics', () => {
+    expect(isChoice(id)).toBe(true);
+    expect(isChoice('mix:times-7')).toBe(false);
+  });
+
+  it('is remembered as the current choice', () => {
+    const progress = emptyProgress();
+    rememberChoice(progress, id);
+    expect(currentChoice(progress)).toBe(id);
+    expect(mixTicks(progress)).toEqual(['times-7', 'state-capitals']);
+  });
+
+  it('has the summed info of its topics', () => {
+    const progress = demoStepsProgress();
+    const a = choiceInfo(progress, 'times-7');
+    const b = choiceInfo(progress, 'state-capitals');
+    const info = choiceInfo(progress, id);
+    expect(info.kind).toBe('mix');
+    expect(info.title).toBe('Mix of 2 topics');
+    expect(info.subtitle).toBe('7 times table, State capitals');
+    expect(info.total).toBe(a.total + b.total);
+    expect(info.due).toBe(a.due + b.due);
+    expect(info.steps).toEqual(a.steps.map((n, i) => n + b.steps[i]));
+    expect(info.mastered).toBe(info.steps[3] + info.steps[4]);
+  });
+
+  it('offers the home path to go back to', () => {
+    expect(levelPathFor(emptyProgress(), id)).toBe(PATHS[0]);
+  });
+
+  it('lists one section per topic, facts Solid first', () => {
+    const progress = demoStepsProgress();
+    const sections = factListSections(progress, id, Date.now());
+    expect(sections.map((s) => s.heading)).toEqual(['7 times table', 'State capitals']);
+    for (const section of sections) {
+      expect(section.step).toBeUndefined();
+      const steps = section.items.map((i) => i.step);
+      expect(steps).toEqual([...steps].sort((x, y) => y - x));
+    }
+  });
+
+  it('mixTicks is empty for a topic or a path', () => {
+    const progress = emptyProgress();
+    expect(mixTicks(progress)).toEqual([]);
+    rememberChoice(progress, 'times-7');
+    expect(mixTicks(progress)).toEqual([]);
   });
 });
