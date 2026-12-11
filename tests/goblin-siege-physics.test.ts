@@ -1736,7 +1736,7 @@ describe('low gravity zones', () => {
 
   it('gives sleeping and kinematic bodies no force, and bodies outside no force', () => {
     const zones = [{ x: 0, y: 0, r: 2 }];
-    const at = (x: number, y: number, type = Body.DYNAMIC) => {
+    const at = (x: number, y: number, type: Body['type'] = Body.DYNAMIC) => {
       const body = new Body({ mass: type === Body.DYNAMIC ? 3 : 0, position: new Vec3(x, y, 0) });
       body.type = type;
       return body;

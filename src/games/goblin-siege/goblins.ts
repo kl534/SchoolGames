@@ -325,6 +325,31 @@ export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WOR
       }
     }
     head.add(crown);
+    if (theme.kingGear === 'space') {
+      // A round glass bubble helmet over his head and crown, with a white collar ring and a glint.
+      const glass = new MeshStandardMaterial({
+        color: 0xbfeeff,
+        transparent: true,
+        opacity: 0.28,
+        roughness: 0.05,
+      });
+      const bubble = ball(glass, [0.5, 0.5, 0.45], [0, 0.1, 0]);
+      head.add(bubble);
+      const collar = new Mesh(
+        new TorusGeometry(0.34, 0.04, 6, 18),
+        new MeshStandardMaterial({ color: 0xe9edf5, roughness: 0.5 }),
+      );
+      collar.rotation.x = Math.PI / 2;
+      collar.position.set(0, -0.2, 0);
+      head.add(collar);
+      head.add(
+        ball(
+          new MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 }),
+          [0.05, 0.1, 0.02],
+          [-0.22, 0.3, 0.3],
+        ),
+      );
+    }
     if (theme.kingGear === 'wings') {
       // Two small white feathered wings on his back, hinged at the shoulder.
       const feather = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });

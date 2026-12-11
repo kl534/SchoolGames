@@ -9,12 +9,32 @@ export interface WorldTheme {
   dirt: number;
   hills: [number, number, number];
   /** The world's own scenery on top of the hills: snow, desert dunes and cacti, and so on. */
-  extras: 'none' | 'snow' | 'desert' | 'swamp' | 'volcano' | 'sky' | 'caves' | 'pirate' | 'candy';
+  extras:
+    | 'none'
+    | 'snow'
+    | 'desert'
+    | 'swamp'
+    | 'volcano'
+    | 'sky'
+    | 'caves'
+    | 'pirate'
+    | 'candy'
+    | 'moon';
   /** The Goblin King's cape and crown trim in this world. */
   kingCape: number;
   kingTrim: number;
   /** What else he wears: a fur collar, a headscarf instead of the beard, moss or an iron crown. */
-  kingGear: 'crown' | 'fur' | 'scarf' | 'moss' | 'iron' | 'wings' | 'crystal' | 'pirate' | 'candy';
+  kingGear:
+    | 'crown'
+    | 'fur'
+    | 'scarf'
+    | 'moss'
+    | 'iron'
+    | 'wings'
+    | 'crystal'
+    | 'pirate'
+    | 'candy'
+    | 'space';
   /** The colour of stone blocks here (a dark obsidian in the Volcano). */
   stoneTint: number;
   /** How sturdy the forts here are: 1 in the Meadow, more in each later world (see `physics.build`). */
@@ -141,6 +161,19 @@ export const WORLDS: WorldTheme[] = [
     kingGear: 'candy',
     stoneTint: 0xf5e6c8,
     sturdiness: 2.1,
+  },
+  {
+    name: 'Moon Base',
+    sky: 0x0b0f2a,
+    ground: 0xb8b8c0,
+    dirt: 0x9a9aa4,
+    hills: [0xa6a6b0, 0x93939e, 0xc2c2ca],
+    extras: 'moon',
+    kingCape: 0x3f51b5,
+    kingTrim: 0xffd54f,
+    kingGear: 'space',
+    stoneTint: 0xa8adb8,
+    sturdiness: 2.2,
   },
 ];
 
