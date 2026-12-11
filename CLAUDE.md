@@ -9,6 +9,7 @@ Mobile/tablet-first browser 3D games (TypeScript, Vite multi-page, three.js, can
   working, run just the tests you touch: `npx vitest run tests/<file>.test.ts` or
   `npx vitest related --run <changed files>`. Random sweeps use `runs(full, quick)` from
   `tests/helpers/full.ts`.
+- Goblin Siege's fort audit is saved in `tests/goblin-siege-audit-results.json`; after changing its forts or physics run `npm run audit` (parallel, only stale forts; `-- --all` for everything) and commit the JSON. A new world's agent does the same for its forts.
 - Each game has a `MAP.md`. Read it first, and update it when you add, remove or repurpose a file
   or dev hook. `npm test` fails if a `.ts` file in the game's folder is missing from it.
 - Check by eye with `npm run shots -- <game-id>?<dev query> …`: one tiled sheet per state with
