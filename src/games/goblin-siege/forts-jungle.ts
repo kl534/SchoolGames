@@ -163,8 +163,8 @@ export const JUNGLE_FORTS: Fort[] = (() => {
     [
       { x: -2.75, kind: 'helmet' },
       { x: -1.65, kind: 'helmet' },
-      { x: -0.65, kind: 'helmet' },
-      { x: 0.55, kind: 'helmet' },
+      { x: -0.55, kind: 'helmet' },
+      { x: 0.45, kind: 'helmet' },
       { x: 1.65, kind: 'helmet' },
       { x: 2.75, kind: 'helmet' },
       { x: 4.1, kind: 'shield' },
