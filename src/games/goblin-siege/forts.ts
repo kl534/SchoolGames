@@ -6,6 +6,7 @@ import { SWAMP_FORTS } from './forts-swamp';
 import { CAVE_FORTS } from './forts-caves';
 import { PIRATE_FORTS } from './forts-pirate';
 import { CANDY_FORTS } from './forts-candy';
+import { MOON_FORTS } from './forts-moon';
 import { SKY_FORTS } from './forts-sky';
 import { VOLCANO_FORTS } from './forts-volcano';
 
@@ -135,6 +136,7 @@ export const FORTS: Fort[] = [
   ...CAVE_FORTS,
   ...PIRATE_FORTS,
   ...CANDY_FORTS,
+  ...MOON_FORTS,
 ];
 
 /** The top of a hook's tree: a little over the hook, or the top of its leaning trunk. */
