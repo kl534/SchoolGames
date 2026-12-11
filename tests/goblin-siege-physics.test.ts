@@ -567,7 +567,7 @@ describe('snapshot and restore', () => {
     [95, { angle: 50, power: 0.8 }],
     [96, { angle: 40, power: 0.8 }],
     [98, { angle: 45, power: 0.8 }],
-    [99, { angle: 45, power: 0.85 }],
+    [99, { angle: 45, power: 0.8 }],
   ];
 
   it.each(cases)(
