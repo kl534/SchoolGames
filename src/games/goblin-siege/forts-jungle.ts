@@ -12,7 +12,7 @@ const stone: BlockKind = 'stone';
 const RAMP_FLAT_W = 1.2;
 
 /** Parts, and rolling boulders and the stone ramps they roll down. */
-class JungleParts extends CandyParts {
+export class JungleParts extends CandyParts {
   boulders: BoulderSpec[] = [];
   ramps: RampSpec[] = [];
 
