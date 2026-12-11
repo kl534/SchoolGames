@@ -195,7 +195,7 @@ export const CAVE_FORTS: Fort[] = (() => {
       { x: 2.8, kind: 'helmet' },
       { x: 4.5, kind: 'helmet' },
       { x: -2.9, kind: 'balloon', y: 3.2 },
-      { x: 1.3, kind: 'balloon', y: 6.5 },
+      { x: 1.6, kind: 'balloon', y: 6.5 },
     ]),
   ];
 })();

@@ -168,7 +168,7 @@ export const CANDY_FORTS: Fort[] = (() => {
       ...frame(x, 2.4, 4.0, 1.7, 'stone', 'wood'),
     ],
     [
-      { x: -3.8, kind: 'shield' },
+      { x: -4.0, kind: 'shield' },
       { x: -1.65, kind: 'helmet' },
       { x: 3.9, kind: 'shield' },
       { x: 0.4, kind: 'helmet' },

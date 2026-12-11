@@ -235,9 +235,9 @@ export const MOON_FORTS: Fort[] = (() => {
     [
       { x: 0, kind: 'king' },
       { x: -3.8, kind: 'shield' },
-      { x: 3.9, kind: 'shield' },
-      { x: -1.65, kind: 'helmet' },
-      { x: 1.65, kind: 'helmet' },
+      { x: 3.6, kind: 'shield' },
+      { x: -1.8, kind: 'helmet' },
+      { x: 1.8, kind: 'helmet' },
       { x: -2.2, kind: 'balloon', y: 10.2 },
       { x: 2.8, kind: 'balloon', y: 10.3 },
     ],
