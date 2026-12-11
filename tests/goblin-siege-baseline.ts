@@ -115,4 +115,18 @@ export const AUDIT_BASELINE: Record<number, number> = {
   97: 6.333,
   98: 7,
   99: 11,
+  // Jungle Temple (forts 101 to 110) is new too: these are what its forts measured at their first
+  // full audit (sturdiness 3.0, seeds 1 to 3, none stuck; each fort's sideways nudge `SHIFT` in
+  // `forts-jungle.ts` was found with the audit). The audit tests want the world to average 8.0 or
+  // more, no fort under 4.5, and none under these.
+  100: 10,
+  101: 8.667,
+  102: 8.333,
+  103: 8,
+  104: 13,
+  105: 14,
+  106: 6,
+  107: 6.667,
+  108: 8.667,
+  109: 12,
 };
