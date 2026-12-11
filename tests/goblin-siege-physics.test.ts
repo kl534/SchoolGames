@@ -562,6 +562,12 @@ describe('snapshot and restore', () => {
     [85, { angle: 40, power: 0.75 }],
     [87, { angle: 45, power: 0.8 }],
     [89, { angle: 45, power: 0.8 }],
+    // Moon Base: forts with low gravity zones (a first one, a pad under one, two in front, every element).
+    [91, { angle: 40, power: 0.75 }],
+    [95, { angle: 50, power: 0.8 }],
+    [96, { angle: 40, power: 0.8 }],
+    [98, { angle: 45, power: 0.8 }],
+    [99, { angle: 45, power: 0.85 }],
   ];
 
   it.each(cases)(
@@ -1711,28 +1717,29 @@ describe('low gravity zones', () => {
     expect(floaty / normal).toBeLessThan(0.55);
   });
 
-  it('lets a block rest inside a zone and keeps a tower standing for 5 s', { timeout: LONG }, () => {
-    const fort: Fort = {
-      name: 'Rest',
-      blocks: [
-        { kind: 'stone', x: 0, y: 0.25, w: 0.5, h: 0.5 },
-        ...tower(2, 1.8, [1.8, 1.8]),
-      ],
-      goblins: [{ x: 2 }],
-      zones: [{ x: 1, y: 1.5, r: 3.5 }],
-    };
-    const physics = createPhysics();
-    physics.build(fort);
-    run(physics, 1.5);
-    const before = look(physics, fort);
-    run(physics, 5);
-    const after = look(physics, fort);
-    expect(after.out).toEqual([false]);
-    after.blocks.forEach((b, i) => {
-      expect(b!.x).toBeCloseTo(before.blocks[i]!.x, 2);
-      expect(b!.y).toBeCloseTo(before.blocks[i]!.y, 2);
-    });
-  });
+  it(
+    'lets a block rest inside a zone and keeps a tower standing for 5 s',
+    { timeout: LONG },
+    () => {
+      const fort: Fort = {
+        name: 'Rest',
+        blocks: [{ kind: 'stone', x: 0, y: 0.25, w: 0.5, h: 0.5 }, ...tower(2, 1.8, [1.8, 1.8])],
+        goblins: [{ x: 2 }],
+        zones: [{ x: 1, y: 1.5, r: 3.5 }],
+      };
+      const physics = createPhysics();
+      physics.build(fort);
+      run(physics, 1.5);
+      const before = look(physics, fort);
+      run(physics, 5);
+      const after = look(physics, fort);
+      expect(after.out).toEqual([false]);
+      after.blocks.forEach((b, i) => {
+        expect(b!.x).toBeCloseTo(before.blocks[i]!.x, 2);
+        expect(b!.y).toBeCloseTo(before.blocks[i]!.y, 2);
+      });
+    },
+  );
 
   it('gives sleeping and kinematic bodies no force, and bodies outside no force', () => {
     const zones = [{ x: 0, y: 0, r: 2 }];
