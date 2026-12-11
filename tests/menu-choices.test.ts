@@ -470,7 +470,7 @@ describe('a mix choice', () => {
   });
 
   it('has the summed info of its topics', () => {
-    const progress = demoStepsProgress();
+    const progress = demoStepsProgress(Date.now());
     const a = choiceInfo(progress, 'times-7');
     const b = choiceInfo(progress, 'state-capitals');
     const info = choiceInfo(progress, id);
@@ -488,7 +488,7 @@ describe('a mix choice', () => {
   });
 
   it('lists one section per topic, facts Solid first', () => {
-    const progress = demoStepsProgress();
+    const progress = demoStepsProgress(Date.now());
     const sections = factListSections(progress, id, Date.now());
     expect(sections.map((s) => s.heading)).toEqual(['7 times table', 'State capitals']);
     for (const section of sections) {

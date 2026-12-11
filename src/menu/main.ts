@@ -20,7 +20,8 @@ import {
   type SkillReport,
 } from '../shared/typing/report';
 import { createKeyboard, type KeyTint } from '../shared/typing/keyboard';
-import { statementParts } from '../shared/topics';
+import { statementParts, getTopic } from '../shared/topics';
+import { MIX_MIN, mixId } from '../shared/mix';
 import { getPath, PATHS, pathForLevelTopic, type LevelPath } from '../shared/levels';
 import { gameUrl } from '../shared/session';
 import { topicMenuUrl, topicsUrl } from '../shared/ui';
@@ -51,6 +52,7 @@ import {
   factListSections,
   isChoice,
   levelPathFor,
+  mixTicks,
   masteryLabel,
   masteryText,
   pathChoiceInfo,
@@ -682,7 +684,14 @@ function pickChoice(player: Player, id: string): void {
 }
 
 /** An `<a>` to the choice's menu URL that also saves it and goes home when tapped. */
-function choiceLink(player: Player, id: string, className: string, current: string) {
+function choiceLink(
+  player: Player,
+  id: string,
+  className: string,
+  current: string,
+  /** Mix mode: handles the tap (and returns true) instead of picking the choice. */
+  onMixTap?: (id: string) => boolean,
+) {
   const a = link(topicMenuUrl(id), className);
   if (id === current) {
     a.classList.add('current');
@@ -690,6 +699,7 @@ function choiceLink(player: Player, id: string, className: string, current: stri
   }
   a.addEventListener('click', (e) => {
     e.preventDefault();
+    if (onMixTap?.(id)) return;
     pickChoice(player, id);
   });
   return a;
@@ -700,9 +710,26 @@ function renderPicker(
   player: Player,
   progress: PlayerProgress,
   path?: LevelPath,
+  mixParam: string | null = null,
 ): void {
   const current = currentChoice(progress);
   const sections = pickerSections();
+  // Mix mode: tapping a topic ticks it. It opens on when the current choice is a mix or `?mix`.
+  const ticked = new Set<string>(mixTicks(progress));
+  if (mixParam !== null) {
+    for (const id of mixParam.split(',')) if (getTopic(id)) ticked.add(id);
+  }
+  let mixMode = ticked.size > 0 || mixParam !== null;
+  /** Every topic tile and row: its element, which `refresh` marks. */
+  const picks: { id: string; a: HTMLAnchorElement; tile: boolean }[] = [];
+  const sectionButtons: { button: HTMLButtonElement; ids: string[] }[] = [];
+  const onMixTap = (id: string): boolean => {
+    if (!mixMode) return false;
+    if (ticked.has(id)) ticked.delete(id);
+    else ticked.add(id);
+    refresh();
+    return true;
+  };
 
   const chips = el('nav', 'jump-chips');
   chips.setAttribute('aria-label', 'Jump to');
@@ -772,7 +799,7 @@ function renderPicker(
   const text = el('span', 'toggle-text');
   text.append(
     el('strong', undefined, 'Practice one topic'),
-    el('small', undefined, 'Just one table, list or word set.'),
+    el('small', undefined, 'One table, list or word set, or a mix.'),
   );
   const chevron = el('span', 'toggle-chevron');
   toggle.append(el('span', 'toggle-emoji', '🎯'), text, chevron);
@@ -784,13 +811,31 @@ function renderPicker(
   for (const section of sections) {
     const sec = el('section', 'pick-section');
     sec.id = `pick-${section.anchor}`;
-    sec.appendChild(el('h3', 'pick-subject', section.subject));
+    const subject = el('h3', 'pick-subject', section.subject);
+    const tickAll = el('button', 'tick-all');
+    tickAll.type = 'button';
+    const sectionIds = [
+      ...(section.tiles?.tiles.map((t) => t.topic.id) ?? []),
+      ...section.rows.map((t) => t.id),
+    ];
+    tickAll.addEventListener('click', () => {
+      const all = sectionIds.every((id) => ticked.has(id));
+      for (const id of sectionIds) {
+        if (all) ticked.delete(id);
+        else ticked.add(id);
+      }
+      refresh();
+    });
+    sectionButtons.push({ button: tickAll, ids: sectionIds });
+    subject.append(tickAll);
+    sec.appendChild(subject);
     if (section.tiles) {
       sec.appendChild(el('p', 'tile-label', section.tiles.label));
       const tiles = el('div', 'tiles');
       for (const { n, topic } of section.tiles.tiles) {
         const info = choiceInfo(progress, topic.id);
-        const tile = choiceLink(player, topic.id, 'tile', current);
+        const tile = choiceLink(player, topic.id, 'tile', current, onMixTap);
+        picks.push({ id: topic.id, a: tile, tile: true });
         tile.setAttribute('aria-label', masteryLabel(topic.title, info.steps, info.total));
         const done = info.total > 0 && info.mastered >= info.total;
         tile.append(el('span', 'tile-n', String(n)));
@@ -811,7 +856,9 @@ function renderPicker(
       const grid = el('div', 'pick-grid');
       for (const topic of section.rows) {
         const info = choiceInfo(progress, topic.id);
-        const row = choiceLink(player, topic.id, 'pick-row', current);
+        const row = choiceLink(player, topic.id, 'pick-row', current, onMixTap);
+        picks.push({ id: topic.id, a: row, tile: false });
+        row.appendChild(el('span', 'tick-mark', '✓'));
         row.append(
           el('h3', undefined, topic.title),
           el('p', undefined, topic.description),
@@ -823,7 +870,64 @@ function renderPicker(
     }
     oneTopic.appendChild(sec);
   }
+  const mixToggle = el('button', 'mix-toggle');
+  mixToggle.type = 'button';
+  mixToggle.addEventListener('click', () => {
+    mixMode = !mixMode;
+    if (!mixMode) ticked.clear();
+    refresh();
+  });
+  chips.after(mixToggle);
   main.appendChild(oneTopic);
+
+  const bar = el('div', 'mix-bar');
+  bar.setAttribute('role', 'region');
+  bar.setAttribute('aria-label', 'Mix');
+  const count = el('span', 'mix-count');
+  count.setAttribute('aria-live', 'polite');
+  const clear = el('button', 'mix-clear', 'Clear');
+  clear.type = 'button';
+  clear.addEventListener('click', () => {
+    ticked.clear();
+    refresh();
+  });
+  const play = el('button', 'mix-play', 'Play mix ▸');
+  play.type = 'button';
+  play.addEventListener('click', () => {
+    if (ticked.size >= MIX_MIN) pickChoice(player, mixId([...ticked]));
+  });
+  bar.append(count, clear, play);
+  main.appendChild(bar);
+
+  /** Redraws everything that depends on mix mode and the ticks. */
+  function refresh(): void {
+    mixToggle.textContent = mixMode ? '✕ Stop mixing' : '🧩 Mix topics';
+    mixToggle.setAttribute('aria-pressed', String(mixMode));
+    oneTopic.classList.toggle('mixing', mixMode);
+    for (const { id, a } of picks) {
+      const on = mixMode && ticked.has(id);
+      a.classList.toggle('ticked', on);
+      a.classList.toggle('current', !mixMode && id === current);
+      if (mixMode) {
+        a.setAttribute('aria-pressed', String(on));
+        a.removeAttribute('aria-current');
+      } else {
+        a.removeAttribute('aria-pressed');
+        if (id === current) a.setAttribute('aria-current', 'true');
+      }
+    }
+    for (const { button, ids } of sectionButtons) {
+      button.hidden = !mixMode;
+      button.textContent = ids.every((id) => ticked.has(id)) ? 'Untick all' : 'Tick all';
+    }
+    bar.hidden = !mixMode;
+    const n = ticked.size;
+    count.textContent =
+      n === 0 ? 'Tick 2 or more topics' : n === 1 ? '1 topic, tick 1 more' : `${n} topics`;
+    clear.disabled = n === 0;
+    play.disabled = n < MIX_MIN;
+    main.style.paddingBottom = mixMode ? `${bar.offsetHeight + 16}px` : '';
+  }
 
   const setOpen = (open: boolean): void => {
     oneTopic.hidden = !open;
@@ -831,7 +935,7 @@ function renderPicker(
     chevron.textContent = open ? '▾' : '▸';
   };
   // Folded when the current choice is a path; open for a single topic or `?topics=<path>`.
-  setOpen(Boolean(path) || !(pathForLevelTopic(current) || current === TYPING_LEVEL_ID));
+  setOpen(mixMode || Boolean(path) || !(pathForLevelTopic(current) || current === TYPING_LEVEL_ID));
   toggle.addEventListener('click', () => {
     setOpen(Boolean(oneTopic.hidden));
     if (!oneTopic.hidden) toggle.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -841,6 +945,7 @@ function renderPicker(
     header('What do you want to practice?', null, player, link(base, 'back-link', '← Back')),
     main,
   );
+  refresh();
 
   // `?topics=<path>` opens on that path's first subject.
   if (path) {
@@ -1176,7 +1281,7 @@ function render(root: HTMLElement): void {
     history.replaceState(null, '', base);
     renderHome(root, player, progress, wanted);
   } else if (params.has('topics')) {
-    renderPicker(root, player, progress, getPath(params.get('topics')));
+    renderPicker(root, player, progress, getPath(params.get('topics')), params.get('mix'));
   } else {
     renderHome(root, player, progress, currentChoice(progress));
   }
