@@ -69,6 +69,12 @@ export interface MoverSpec {
   /** Seconds for one full swing there and back: 4 to 7. */
   period: number;
 }
+/** A low gravity zone: a round patch (fort-local centre and radius, metres) with half gravity. */
+export interface ZoneSpec {
+  x: number;
+  y: number;
+  r: number;
+}
 export interface Fort {
   name: string;
   blocks: BlockSpec[];
@@ -83,6 +89,8 @@ export interface Fort {
   pads?: PadSpec[];
   /** Moving platforms (kinematic blocks that slide to and fro, carrying what stands on them). */
   movers?: MoverSpec[];
+  /** Low gravity zones (Moon Base): the rock, blocks and goblins feel half gravity inside. */
+  zones?: ZoneSpec[];
 }
 
 export const FORT_X = 26; // world x of fort-local x = 0
