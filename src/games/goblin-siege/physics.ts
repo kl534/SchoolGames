@@ -850,6 +850,11 @@ export function createPhysics(): Physics {
     linearDamping: number;
     angularDamping: number;
     allowSleep: boolean;
+    /** A sleeping body keeps the box and world inertia of its last move, not of its exact pose, so
+     * both are put back as they were (recomputing them would differ in the last bits). */
+    aabb: [number, number, number, number, number, number];
+    aabbNeedsUpdate: boolean;
+    invInertiaWorld: number[];
   }
   interface Snap extends PhysicsSnapshot {
     shieldShot: boolean;
@@ -881,6 +886,8 @@ export function createPhysics(): Physics {
     rockRadius: number;
     scalars: [number, number, number, number, number, number, number, boolean, boolean];
     sturdiness: number;
+    supportCheck: number;
+    carried: [Body, { x: number; y: number }][];
   }
 
   const takeSnapshot = (): PhysicsSnapshot => {
@@ -898,6 +905,16 @@ export function createPhysics(): Physics {
         linearDamping: body.linearDamping,
         angularDamping: body.angularDamping,
         allowSleep: body.allowSleep,
+        aabb: [
+          body.aabb.lowerBound.x,
+          body.aabb.lowerBound.y,
+          body.aabb.lowerBound.z,
+          body.aabb.upperBound.x,
+          body.aabb.upperBound.y,
+          body.aabb.upperBound.z,
+        ],
+        aabbNeedsUpdate: body.aabbNeedsUpdate,
+        invInertiaWorld: body.invInertiaWorld.elements.slice(),
       })),
       constraints: world.constraints.slice() as DistanceConstraint[],
       matrix: world.collisionMatrix.matrix.slice(),
@@ -922,6 +939,8 @@ export function createPhysics(): Physics {
       rockBody,
       rockRadius,
       sturdiness,
+      supportCheck,
+      carried: [...carried].map(([b, v]) => [b, { ...v }]),
       scalars: [clock, time, acc, stillFor, thudWait, guard, sinceBuild, dropping, touched],
     };
     return snap;
@@ -949,8 +968,10 @@ export function createPhysics(): Physics {
       b.angularDamping = st.angularDamping;
       b.allowSleep = st.allowSleep;
       b.wakeUpAfterNarrowphase = false;
-      b.aabbNeedsUpdate = true;
-      b.updateInertiaWorld(true);
+      b.aabb.lowerBound.set(st.aabb[0], st.aabb[1], st.aabb[2]);
+      b.aabb.upperBound.set(st.aabb[3], st.aabb[4], st.aabb[5]);
+      b.aabbNeedsUpdate = st.aabbNeedsUpdate;
+      b.invInertiaWorld.elements.splice(0, 9, ...st.invInertiaWorld);
       b.previousPosition.copy(b.position);
       b.interpolatedPosition.copy(b.position);
     }
@@ -982,6 +1003,10 @@ export function createPhysics(): Physics {
     rockBody = snap.rockBody;
     rockRadius = snap.rockRadius;
     setSturdiness(snap.sturdiness);
+    // wakeUnsupported runs every few steps: its counter must come back too, or a replay checks for
+    // lost support on different steps and plays out differently.
+    supportCheck = snap.supportCheck;
+    carried = new Map(snap.carried.map(([b, v]) => [b, { ...v }]));
     [clock, time, acc, stillFor, thudWait, guard, sinceBuild] = snap.scalars as unknown as number[];
     dropping = snap.scalars[7];
     touched = snap.scalars[8];
