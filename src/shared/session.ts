@@ -23,6 +23,7 @@ import {
   setLevelsOpen,
   topicOfFact,
 } from './levels';
+import { chooseMixFacts, mixTopic, mixTopicOfFact, parseMix } from './mix';
 import { devFacts } from './devfacts';
 import { scheduleSync } from './sync/engine';
 import { chooseRoundFacts, KICKS_PER_ROUND } from './round';
@@ -82,6 +83,8 @@ export interface GameSession {
  * `?topic=my-level` (Math) and `?topic=social-studies-level` are mixed practice: facts come from
  * every open level of the path, answers are saved under each fact's own topic, and stars and high
  * scores under the path's level id.
+ * `?topic=mix:<id>,<id>` mixes real topics (see `mix.ts`): each round shares its facts over them,
+ * answers are saved under each fact's own topic, and no stars, scores or ladder rungs are saved.
  */
 export function startGameSession(
   gameId: string,
@@ -89,7 +92,8 @@ export function startGameSession(
 ): GameSession | null {
   const params = parseGameParams(search);
   const path = pathForLevelTopic(params.topicId);
-  const realTopic = path ? undefined : getTopic(params.topicId);
+  const mix = path ? undefined : parseMix(params.topicId);
+  const realTopic = path || mix ? undefined : getTopic(params.topicId);
 
   const store = createProgressStore();
   const player = store.currentPlayer();
@@ -101,10 +105,15 @@ export function startGameSession(
   };
   const topic = path
     ? myLevelTopic(() => levelLabel(levelsOpen(progress, path), path), path)
-    : realTopic;
+    : mix
+      ? mixTopic(mix)
+      : realTopic;
   if (!topic) return null;
   /** Where a fact's answers are saved: its own topic, which for My Level is not `topic`. */
-  const statTopicId = (fact: Fact) => (path ? topicOfFact(fact).id : topic.id);
+  const statTopicId = (fact: Fact) =>
+    path ? topicOfFact(fact).id : mix ? mixTopicOfFact(mix, fact).id : topic.id;
+  /** A mix keeps its ladder rung for the page's life only. */
+  let mixRung = 0;
   /** Facts missed on this page whose answer was shown and not yet asked again. */
   const awaitingRetry = new Set<string>();
   /** The step each fact answered since the last `takeStepReport` started on. */
@@ -126,7 +135,9 @@ export function startGameSession(
       }
       let facts = path
         ? chooseLevelFacts(progress, count, Math.random, path, Date.now())
-        : chooseRoundFacts(topic.facts, progress.facts[topic.id], count);
+        : mix
+          ? chooseMixFacts(mix, progress, count, Math.random, Date.now())
+          : chooseRoundFacts(topic.facts, progress.facts[topic.id], count);
       const forced = devFacts(topic, search);
       if (forced.length > 0) {
         facts = [...forced, ...facts.filter((f) => !forced.includes(f))].slice(0, count);
@@ -171,12 +182,15 @@ export function startGameSession(
       return report;
     },
     recordStars(stars) {
+      if (mix) return false;
       const isBest = recordBest(progress, topic.id, gameId, stars);
       save();
       return isBest;
     },
-    highScore: (slot) => progress.highScores[topic.id]?.[slot ? `${gameId}-${slot}` : gameId] ?? 0,
+    highScore: (slot) =>
+      mix ? 0 : (progress.highScores[topic.id]?.[slot ? `${gameId}-${slot}` : gameId] ?? 0),
     recordScore(score, slot) {
+      if (mix) return false;
       const isBest = recordHighScore(
         progress,
         topic.id,
@@ -186,8 +200,12 @@ export function startGameSession(
       save();
       return isBest;
     },
-    ladderRung: () => progress.ladders?.[topic.id]?.[gameId] ?? 0,
+    ladderRung: () => (mix ? mixRung : (progress.ladders?.[topic.id]?.[gameId] ?? 0)),
     recordLadderRung(rung) {
+      if (mix) {
+        mixRung = rung;
+        return;
+      }
       recordLadder(progress, topic.id, gameId, rung);
       save();
     },

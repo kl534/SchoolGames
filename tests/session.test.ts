@@ -521,3 +521,44 @@ describe('Vocabulary level session', () => {
     expect(data.best[MY_LEVEL_ID]).toBeUndefined();
   });
 });
+
+describe('mix session', () => {
+  const search = '?topic=mix:state-capitals,times-7';
+
+  const start = (name: string) => {
+    const store = createProgressStore();
+    store.setCurrentPlayer(store.addPlayer(name, AVATARS[0]).id);
+    const session = startGameSession('mix-game', search);
+    if (!session) throw new Error('mix not found');
+    return { session, store };
+  };
+
+  it('starts under the canonical id, and one topic is not a mix', () => {
+    expect(start('Mixer').session.topic.id).toBe('mix:times-7,state-capitals');
+    expect(startGameSession('mix-game', '?topic=mix:times-7')).toBeNull();
+  });
+
+  it("saves answers under the fact's own topic", () => {
+    const { session, store } = start('Mix answerer');
+    const facts = session.chooseFacts(6);
+    expect(facts).toHaveLength(6);
+    const capital = getTopic('state-capitals')!.facts[0];
+    session.recordAnswer(capital, true);
+    const saved = store.load(store.currentPlayer()!.id);
+    expect(saved.facts['state-capitals'][capital.id].correct).toBe(1);
+    expect(saved.facts[session.topic.id]).toBeUndefined();
+  });
+
+  it('keeps no stars, scores or ladder rungs', () => {
+    const { session, store } = start('Mix scorer');
+    expect(session.recordStars(3)).toBe(false);
+    expect(session.recordScore(500)).toBe(false);
+    expect(session.highScore()).toBe(0);
+    session.recordLadderRung(2);
+    expect(session.ladderRung()).toBe(2);
+    const saved = store.load(store.currentPlayer()!.id);
+    expect(saved.best[session.topic.id]).toBeUndefined();
+    expect(saved.highScores[session.topic.id]).toBeUndefined();
+    expect(saved.ladders?.[session.topic.id]).toBeUndefined();
+  });
+});

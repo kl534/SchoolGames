@@ -8,6 +8,7 @@ import {
   type LevelPath,
   type PathId,
 } from '../shared/levels';
+import { isMixId, mixNames, mixTitle, parseMix } from '../shared/mix';
 import { TOPICS, getTopic, groupBySubject, type Fact, type Topic } from '../shared/topics';
 import {
   STEP_NAMES,
@@ -48,11 +49,14 @@ const TILE_PATTERNS: { pattern: RegExp; label: string }[] = [
   { pattern: /^divide-by-(\d+)$/, label: 'Divide by' },
 ];
 
-/** True for a path's level topic id, the Typing path's id or a topic id in TOPICS. */
+/** True for a path's level topic id, the Typing path's id, a topic id in TOPICS or a valid mix id. */
 export function isChoice(id: string | null | undefined): id is string {
   return (
     Boolean(id) &&
-    (id === TYPING_LEVEL_ID || pathForLevelTopic(id) !== undefined || getTopic(id) !== undefined)
+    (id === TYPING_LEVEL_ID ||
+      pathForLevelTopic(id) !== undefined ||
+      getTopic(id) !== undefined ||
+      isMixId(id))
   );
 }
 
@@ -87,12 +91,13 @@ export function rememberChoice(progress: PlayerProgress, id: string): void {
  */
 export function levelPathFor(progress: PlayerProgress, choiceId: string): LevelPath | undefined {
   if (pathForLevelTopic(choiceId) || choiceId === TYPING_LEVEL_ID) return undefined;
+  if (isMixId(choiceId)) return getPath(progress.homePath) ?? PATHS[0];
   return pathOfTopic(choiceId) ?? getPath(progress.homePath) ?? PATHS[0];
 }
 
 export interface ChoiceInfo {
   id: string;
-  kind: 'path' | 'topic' | 'typing';
+  kind: 'path' | 'topic' | 'typing' | 'mix';
   /** 'My Level · Math', 'My Level · Typing', or the topic title ('7 times table'). */
   title: string;
   /** Short name for chips: the path title ('Math') or the topic title. */
@@ -119,6 +124,22 @@ function topicSteps(progress: PlayerProgress, topic: Topic): StepCounts {
 function topicDue(progress: PlayerProgress, topic: Topic, now: number): number {
   const stats = progress.facts[topic.id] ?? {};
   return topic.facts.filter((f) => reviewDue(stats[f.id], now)).length;
+}
+
+/** Facts per step, summed over `topics`. */
+function topicsSteps(progress: PlayerProgress, topics: readonly Topic[]): StepCounts {
+  return topics.reduce<StepCounts>(
+    (sum, t) => {
+      const counts = topicSteps(progress, t);
+      return sum.map((n, i) => n + counts[i]) as StepCounts;
+    },
+    [0, 0, 0, 0, 0],
+  );
+}
+
+/** Learned facts due for review, summed over `topics`. */
+function topicsDue(progress: PlayerProgress, topics: readonly Topic[], now: number): number {
+  return topics.reduce((sum, t) => sum + topicDue(progress, t, now), 0);
 }
 
 /**
@@ -157,13 +178,7 @@ export function pathChoiceInfo(
   path: LevelPath,
   now: number = Date.now(),
 ): ChoiceInfo {
-  const steps = path.topics.reduce<StepCounts>(
-    (sum, t) => {
-      const counts = topicSteps(progress, t);
-      return sum.map((n, i) => n + counts[i]) as StepCounts;
-    },
-    [0, 0, 0, 0, 0],
-  );
+  const steps = topicsSteps(progress, path.topics);
   return {
     id: path.levelTopicId,
     kind: 'path',
@@ -172,7 +187,7 @@ export function pathChoiceInfo(
     subtitle: levelLabel(levelsOpen(progress, path), path),
     mastered: steps[3] + steps[4],
     steps,
-    due: path.topics.reduce((sum, t) => sum + topicDue(progress, t, now), 0),
+    due: topicsDue(progress, path.topics, now),
     total: path.topics.reduce((sum, t) => sum + t.facts.length, 0),
   };
 }
@@ -206,6 +221,21 @@ export function choiceInfo(
   if (id === TYPING_LEVEL_ID) return typingChoiceInfo(progress);
   const path = pathForLevelTopic(id);
   if (path) return pathChoiceInfo(progress, path, now);
+  const mix = parseMix(id);
+  if (mix) {
+    const steps = topicsSteps(progress, mix);
+    return {
+      id,
+      kind: 'mix',
+      title: mixTitle(mix),
+      short: mixTitle(mix),
+      subtitle: mixNames(mix),
+      mastered: steps[3] + steps[4],
+      steps,
+      due: topicsDue(progress, mix, now),
+      total: mix.reduce((sum, t) => sum + t.facts.length, 0),
+    };
+  }
   const topic = getTopic(id);
   if (!topic) throw new Error(`Not a choice: ${id}`);
   const steps = topicSteps(progress, topic);
@@ -316,6 +346,16 @@ export function factListSections(
     });
     return sections.reverse();
   }
+  const mix = parseMix(choiceId);
+  if (mix) {
+    return mix.map((topic) => {
+      const items = topic.facts.map((fact) => item(fact, topic.id));
+      return {
+        heading: topic.title,
+        items: STEP_ORDER.flatMap((step) => items.filter((i) => i.step === step)),
+      };
+    });
+  }
   const topic = getTopic(choiceId);
   if (!topic) throw new Error(`Not a choice: ${choiceId}`);
   const all = topic.facts.map((fact) => item(fact, topic.id));
@@ -324,4 +364,9 @@ export function factListSections(
     step,
     items: all.filter((i) => i.step === step),
   })).filter((section) => section.items.length > 0);
+}
+
+/** The topic ids of the current choice when it is a mix, else none. */
+export function mixTicks(progress: PlayerProgress): string[] {
+  return (parseMix(currentChoice(progress)) ?? []).map((t) => t.id);
 }
