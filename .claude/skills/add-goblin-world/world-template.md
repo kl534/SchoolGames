@@ -13,20 +13,23 @@ milestone that builds it first.>
 
 Existing elements a fort can use: wood, stone, ice, tnt, jelly, glass blocks; plain, helmet,
 balloon, shield and King goblins; hooks and ropes, links (rope bridges), bounce pads, movers
-(`axis`, `range`, `period`), low gravity zones, boulders and ramps, portals, conveyor belts.
+(`axis`, `range`, `period`), low gravity zones, boulders and ramps, portals, conveyor belts (each is an element plug-in in `src/games/goblin-siege/plugins/`).
 
 ## 2. Theme row (`worlds.ts`)
 
 ```
 { name: '<Name>', sky: 0x……, ground: 0x……, dirt: 0x……, hills: [0x……, 0x……, 0x……],
-  extras: '<id>', kingCape: 0x……, kingTrim: 0x……, kingGear: '<gear>', stoneTint: 0x……,
+  scenery: [<parts>], kingCape: 0x……, kingTrim: 0x……, kingGear: '<gear>', stoneTint: 0x……,
   sturdiness: <last world's + something> }
 ```
 
-- Props and mood (the scenery `extras` builds): <list, with counts>.
+- Props and mood (the `scenery` parts: <part, with its counts, places and colours>).
 - King's gear: <costume>.
-- If it reuses scenery, say which `extras` and what differs. A new `extras` value needs a scenery
-  module and one more branch in `scenery.ts` (and `WorldTheme.extras`).
+- Reuse the kit's parts where they fit (`SceneryPart` in `scenery-parts.ts`: `snow`, `dunes`,
+  `no-sky`, `lighting`, `sun-disc`, `cloud-tint`, `fog`, `cacti`, `dead-trees`, `puddles`,
+  `fireflies`, `volcano`, `cracks`, `embers`, `cloud-bank`, `islands`, `birds`, and the one-off
+  scenes). Anything it cannot make is a new part (a type in `scenery-parts.ts`, a builder in
+  `scenery-kit.ts`): say what it looks like.
 
 ## 3. Difficulty
 
