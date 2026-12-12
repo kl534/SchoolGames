@@ -37,7 +37,10 @@ export interface PlayerProgress {
   best: Record<string, Record<string, number>>;
   /** topicId -> gameId -> high score, for games that score in points instead of stars. */
   highScores: Record<string, Record<string, number>>;
-  /** topicId -> gameId -> ladder rung; unlike `best` it can go down. */
+  /**
+   * topicId -> gameId -> ladder rung; unlike `best` it can go down. Rungs kept for every topic
+   * alike are under `ANY_TOPIC` (see `recordGameLadder`).
+   */
   ladders?: Record<string, Record<string, number>>;
   /** How many My Level levels the player has opened; it never goes down. */
   levelsOpen?: number;
@@ -189,6 +192,35 @@ export function recordBest(
   if (stars <= (topic[gameId] ?? -1)) return false;
   topic[gameId] = stars;
   return true;
+}
+
+/** The `ladders` key of rungs a game keeps for every topic alike. */
+export const ANY_TOPIC = '*';
+
+/**
+ * A rung the game keeps for every topic alike (`slot` keeps another one, under
+ * `<game id>-<slot>`). Before one is saved it is the highest of the game's per-topic rungs, so a
+ * player who played under several topics keeps the furthest one.
+ */
+export function gameLadder(progress: PlayerProgress, gameId: string, slot?: string): number {
+  const ladders = progress.ladders ?? {};
+  const saved = ladders[ANY_TOPIC]?.[slot ? `${gameId}-${slot}` : gameId];
+  if (saved !== undefined) return saved;
+  let best = 0;
+  for (const [topicId, games] of Object.entries(ladders)) {
+    if (topicId !== ANY_TOPIC) best = Math.max(best, games[gameId] ?? 0);
+  }
+  return best;
+}
+
+/** Stores a rung the game keeps for every topic alike (it can go down). */
+export function recordGameLadder(
+  progress: PlayerProgress,
+  gameId: string,
+  rung: number,
+  slot?: string,
+): void {
+  recordLadder(progress, ANY_TOPIC, slot ? `${gameId}-${slot}` : gameId, rung);
 }
 
 /** Stores a ladder rung for the topic and game, replacing the old one (it can go down). */
