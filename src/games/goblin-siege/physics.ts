@@ -88,8 +88,6 @@ export interface BuildOptions {
   /** Grippier blocks and tougher goblins: `WorldTheme.sturdiness`. Default 1. */
   sturdiness?: number;
 }
-export const ICE_BREAK = 4; // m/s impact along the normal
-export const GLASS_BREAK = 1.2; // m/s impact along the normal, from anything
 export const FORT_GRACE = 0.3; // s after build with no knock-outs or breaks
 export const ROCK_R = 0.4;
 export const ROCK_MASS = 65;
@@ -384,26 +382,6 @@ export function createPhysics(): Physics {
     } else if (tag.type === 'block' && tag.kind === 'tnt' && impact >= TNT_TRIGGER) {
       touched = true;
       lightFuse(self, 0);
-    } else if (tag.type === 'block' && tag.kind === 'ice' && impact >= ICE_BREAK) {
-      if (blocks[tag.index] === self && !removals.includes(self)) {
-        events.push({
-          type: 'iceBreak',
-          index: tag.index,
-          x: self.position.x,
-          y: self.position.y,
-        });
-        remove(self);
-      }
-    } else if (tag.type === 'block' && tag.kind === 'glass' && impact >= GLASS_BREAK) {
-      if (blocks[tag.index] === self && !removals.includes(self)) {
-        events.push({
-          type: 'glassBreak',
-          index: tag.index,
-          x: self.position.x,
-          y: self.position.y,
-        });
-        remove(self);
-      }
     }
   };
 

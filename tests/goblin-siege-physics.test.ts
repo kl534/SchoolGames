@@ -20,7 +20,6 @@ import {
   createPhysics,
   FIXED_STEP,
   GOBLIN_KNOCK,
-  GLASS_BREAK,
   KING_HITS,
   KNOCK_GAP,
   MEGA_MASS,
@@ -33,6 +32,7 @@ import {
   type Physics,
   type PhysicsEvent,
 } from '../src/games/goblin-siege/physics';
+import { GLASS_BREAK } from '../src/games/goblin-siege/plugins/breakables';
 import { PAD_GAP, PAD_KEEP_X, PAD_LAUNCH } from '../src/games/goblin-siege/plugins/pads';
 import {
   flightTime,
