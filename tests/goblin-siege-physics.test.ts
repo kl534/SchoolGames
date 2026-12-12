@@ -46,7 +46,8 @@ import {
   type Aim,
 } from '../src/games/goblin-siege/rules';
 import { GRAVITY } from '../src/games/goblin-siege/rules';
-import { boulderAim, padAim, portalAim } from '../src/games/goblin-siege/dev';
+import { beltAim, boulderAim, padAim, portalAim } from '../src/games/goblin-siege/dev';
+import { BELT_SPEED, STOP_BREAK, STOP_HOLD } from '../src/games/goblin-siege/belts';
 import { PORTAL_GAP } from '../src/games/goblin-siege/portals';
 import {
   BOULDER_MASS,
@@ -599,6 +600,12 @@ describe('snapshot and restore', () => {
     [117, { angle: 45, power: 0.8 }],
     [118, { angle: 50, power: 0.8 }],
     [119, { angle: 45, power: 0.85 }],
+    // Robot Factory: forts with conveyor belts (a first one, a bridge, two belts, every element).
+    [121, { angle: 45, power: 0.8 }],
+    [123, { angle: 50, power: 0.8 }],
+    [125, { angle: 45, power: 0.8 }],
+    [128, { angle: 50, power: 0.8 }],
+    [129, { angle: 45, power: 0.85 }],
   ];
 
   it.each(cases)(
@@ -2245,6 +2252,228 @@ describe('teleport portals', () => {
       const again = shoot(aim!);
       expect(look(physics, fort)).toEqual(afterFirst);
       expect(again).toEqual(first);
+    },
+  );
+});
+
+describe('conveyor belts', () => {
+  const STURDY = 3.4;
+  // A belt 6 m long, its top 1 m up, carrying right; far from the launch point.
+  const belt = { x: 0, y: 1, w: 6, dir: 'right' as const };
+  const crate = (x: number, y: number): BlockSpec => ({ kind: 'wood', x, y, w: 0.5, h: 0.5 });
+  const stopAt = (x: number): BlockSpec => ({ kind: 'wood', x, y: 1.4, w: 0.4, h: 0.8 });
+  const worldX = (x: number) => FORT_X + x;
+
+  it('carries a crate dropped on it up to the belt speed (within 5 %) and off the end', () => {
+    const fort: Fort = { name: 'Belt', blocks: [crate(-2, 1.8)], goblins: [], belts: [belt] };
+    const physics = createPhysics();
+    physics.build(fort, { sturdiness: STURDY });
+    let speed = 0;
+    let last = physics.block(0)!.x;
+    let rode = 0;
+    for (let i = 0; i < 6 / FIXED_STEP; i++) {
+      physics.step(FIXED_STEP);
+      const pose = physics.block(0)!;
+      const onBelt = pose.y < 1.4 && pose.x < worldX(3);
+      if (onBelt && physics.time > 2) {
+        speed = Math.max(speed, (pose.x - last) / FIXED_STEP);
+        rode++;
+      }
+      last = pose.x;
+    }
+    expect(rode).toBeGreaterThan(10);
+    expect(speed / BELT_SPEED).toBeGreaterThan(0.95);
+    expect(speed / BELT_SPEED).toBeLessThan(1.05);
+    // It rode off the end (x = 3) and fell to the ground.
+    expect(physics.block(0)!.x).toBeGreaterThan(worldX(3));
+    expect(physics.block(0)!.y).toBeLessThan(0.5);
+  });
+
+  it('carries the other way when the belt runs left', () => {
+    const fort: Fort = {
+      name: 'Belt',
+      blocks: [crate(2, 1.8)],
+      goblins: [],
+      belts: [{ ...belt, dir: 'left' }],
+    };
+    const physics = createPhysics();
+    physics.build(fort, { sturdiness: STURDY });
+    run(physics, 8);
+    expect(physics.block(0)!.x).toBeLessThan(worldX(-3));
+  });
+
+  it('keeps a crate pressed against its stop still for 10 s, and nothing sleeps against it by itself', () => {
+    const fort: Fort = {
+      name: 'Belt',
+      blocks: [stopAt(2.8), crate(2.35, 1.25), crate(1.85, 1.25)],
+      goblins: [{ x: 1.35, y: 1.45 }],
+      belts: [belt],
+    };
+    const physics = createPhysics();
+    physics.build(fort, { sturdiness: STURDY });
+    run(physics, 1);
+    const start = [0, 1, 2].map((i) => physics.block(i)!);
+    const goblin = physics.goblin(0);
+    run(physics, 10);
+    [0, 1, 2].forEach((i) => {
+      expect(Math.abs(physics.block(i)!.x - start[i].x), `block ${i}`).toBeLessThan(0.03);
+      expect(Math.abs(physics.block(i)!.y - start[i].y), `block ${i}`).toBeLessThan(0.03);
+    });
+    expect(Math.abs(physics.goblin(0).x - goblin.x)).toBeLessThan(0.03);
+    expect(physics.goblinsOut()[0]).toBe(false);
+    // A row riding against a stop counts as still, so a shot settles at the usual time.
+    physics.launch({ angle: 20, power: 0.35 });
+    physics.removeRock();
+    expect(runToSettled(physics)).toBeLessThan(SETTLE_MAX);
+  });
+
+  it('holds its stop against the row but lets a hard knock send it, and the row, off the end', () => {
+    const fort: Fort = {
+      name: 'Belt',
+      blocks: [stopAt(2.8), crate(2.35, 1.25)],
+      goblins: [{ x: 1.8, y: 1.45 }],
+      belts: [belt],
+    };
+    const physics = createPhysics();
+    physics.build(fort, { sturdiness: STURDY });
+    run(physics, 2);
+    expect(STOP_HOLD).toBeGreaterThan(0);
+    // Knock the stop: a body hits it, faster than STOP_BREAK.
+    const keep = physics.snapshot();
+    physics.launch({ angle: 0, power: 0 });
+    physics.removeRock();
+    physics.restore(keep);
+    // A rock aimed at the stop: search for a shot that moves it.
+    const stopAim = beltAim(fort, STURDY);
+    expect(stopAim).not.toBeNull();
+    physics.launch(stopAim!);
+    run(physics, 6);
+    physics.removeRock();
+    run(physics, 3);
+    expect(physics.goblinsOut()[0]).toBe(true);
+    expect(physics.block(1)!.x).toBeGreaterThan(worldX(2.8) + 0.5);
+  });
+
+  it('lets the crate ride off when the TNT stop is blown away', { timeout: LONG }, () => {
+    const tnt: BlockSpec = { kind: 'tnt', x: 2.5, y: 1.5, w: 1, h: 1 };
+    const fort: Fort = {
+      name: 'Belt',
+      blocks: [tnt, crate(1.75, 1.25)],
+      goblins: [],
+      belts: [{ ...belt, x: 0, w: 6 }],
+    };
+    const physics = createPhysics();
+    physics.build(fort, { sturdiness: STURDY });
+    run(physics, 1.5);
+    const start = physics.snapshot();
+    let found: Aim | null = null;
+    for (let angle = 20; angle <= 70 && !found; angle += 2.5) {
+      for (let power = 0.5; power <= 1 && !found; power += 0.05) {
+        physics.restore(start);
+        physics.launch({ angle, power });
+        for (let i = 0; i < 4 / FIXED_STEP; i++) physics.step(FIXED_STEP);
+        if (physics.progress().blasts > 0) found = { angle, power };
+      }
+    }
+    expect(found, 'a shot that sets the TNT off').not.toBeNull();
+    physics.restore(start);
+    physics.launch(found!);
+    run(physics, 8);
+    expect(physics.block(0)).toBeNull();
+    expect(physics.block(1)!.x).toBeGreaterThan(worldX(3));
+  });
+
+  it('carries off a goblin knocked onto a moving belt, and he is out when he lands', () => {
+    const fort: Fort = {
+      name: 'Belt',
+      blocks: [],
+      goblins: [{ x: -1, y: 3 }],
+      belts: [belt],
+    };
+    const physics = createPhysics();
+    physics.build(fort, { sturdiness: STURDY });
+    run(physics, 8);
+    expect(physics.goblinsOut()[0]).toBe(true);
+    expect(physics.goblin(0).x).toBeGreaterThan(worldX(0));
+  });
+
+  it('keeps forts without belts exactly as they were: no belt bodies, no change', () => {
+    const fort: Fort = { name: 'Plain', blocks: [crate(0, 0.25)], goblins: [], pads: [{ x: 3 }] };
+    const physics = createPhysics();
+    physics.build(fort, { sturdiness: STURDY });
+    run(physics, 3);
+    expect(physics.block(0)!.x).toBeCloseTo(worldX(0), 6);
+  });
+
+  it(
+    'never clears a belt fort by itself: with no rock fired every goblin stays in for 30 s',
+    { timeout: LONG },
+    () => {
+      const beltForts = FORTS.map((f, i) => [i, f] as const).filter(([, f]) => f.belts?.length);
+      expect(beltForts.length).toBeGreaterThanOrEqual(6);
+      for (const [i, fort] of beltForts) {
+        const physics = createPhysics();
+        physics.build(fort, { sturdiness: WORLDS[worldOf(i)].sturdiness });
+        run(physics, 30);
+        expect(physics.goblinsOut().filter(Boolean), `${fort.name} after 30 s`).toEqual([]);
+        expect(physics.progress().goblinsOut, fort.name).toBe(0);
+      }
+    },
+  );
+
+  it('keeps the stop in place for the first seconds of every belt fort', { timeout: LONG }, () => {
+    for (const [i, fort] of FORTS.entries()) {
+      for (const b of fort.belts ?? []) {
+        const physics = createPhysics();
+        physics.build(fort, { sturdiness: WORLDS[worldOf(i)].sturdiness });
+        run(physics, 4);
+        const stop = fort.blocks.findIndex(
+          (k) =>
+            Math.abs(k.y - k.h / 2 - b.y) < 0.02 &&
+            Math.abs(k.x - (b.x + (b.dir === 'right' ? 1 : -1) * (b.w / 2 - k.w / 2))) < 0.02,
+        );
+        expect(stop, `${fort.name}: its stop`).toBeGreaterThanOrEqual(0);
+        expect(Math.abs(physics.block(stop)!.x - worldX(fort.blocks[stop].x))).toBeLessThan(
+          STOP_HOLD,
+        );
+      }
+    }
+    expect(STOP_BREAK).toBeGreaterThan(0);
+  });
+
+  it.each([121, 123, 125, 128, 129])(
+    'puts the ?belt=1 shot on fort %i back exactly',
+    { timeout: LONG },
+    (i) => {
+      const fort = FORTS[i];
+      const sturdiness = WORLDS[worldOf(i)].sturdiness;
+      const aim = beltAim(fort, sturdiness);
+      expect(aim, 'a shot at the first stop').not.toBeNull();
+      const physics = createPhysics();
+      physics.build(fort, { sturdiness });
+      run(physics, 1.5);
+      const start = physics.snapshot();
+      physics.launch(aim!);
+      runToSettled(physics);
+      const first = look(physics, fort);
+      physics.restore(start);
+      // Part-way through the shot (belts moving, riders on the ground), then back again.
+      physics.launch({ angle: aim!.angle + 12, power: 0.5 });
+      run(physics, 1.2);
+      physics.restore(start);
+      physics.launch(aim!);
+      runToSettled(physics);
+      expect(look(physics, fort)).toEqual(first);
+      // And a snapshot taken while things are riding off puts back what rode.
+      physics.restore(start);
+      physics.launch(aim!);
+      run(physics, 0.6);
+      const mid = physics.snapshot();
+      runToSettled(physics);
+      const rest = look(physics, fort);
+      physics.restore(mid);
+      runToSettled(physics);
+      expect(look(physics, fort)).toEqual(rest);
     },
   );
 });

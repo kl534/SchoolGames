@@ -39,6 +39,25 @@ import {
 import { buildJungle, MONKEYS, PARROTS, VINE_BOTTOM_MIN } from '../src/games/goblin-siege/jungle';
 import { BATS, buildHaunted, GHOSTS, PUMPKINS } from '../src/games/goblin-siege/haunted';
 import { PORTAL_GAP, PORTAL_R, PORTAL_X_MIN } from '../src/games/goblin-siege/portals';
+import {
+  CRATES,
+  GEARS,
+  LIGHT_ROWS,
+  LIGHTS_PER_ROW,
+  PIPES,
+  buildFactory,
+  PUFF_EVERY,
+} from '../src/games/goblin-siege/factory';
+import {
+  BELT_GRIP,
+  BELT_H,
+  BELT_SPEED,
+  beltProblems,
+  beltStop,
+  blocksOnBelt,
+  goblinsOnBelt,
+} from '../src/games/goblin-siege/belts';
+import { chevronOffset } from '../src/games/goblin-siege/belt-view';
 import { ROCK_R } from '../src/games/goblin-siege/physics';
 import {
   aimFromDrag,
@@ -66,7 +85,7 @@ import {
   worldStartSpeech,
   type ShotOutcome,
 } from '../src/games/goblin-siege/rules';
-import { kingFort, portalAim } from '../src/games/goblin-siege/dev';
+import { beltAim, kingFort, portalAim } from '../src/games/goblin-siege/dev';
 import { moverOffset, startingRiders } from '../src/games/goblin-siege/movers';
 import { inZone, ZONE_R_MAX, ZONE_R_MIN, ZONE_X_MIN } from '../src/games/goblin-siege/zones';
 import {
@@ -268,8 +287,9 @@ describe('calls', () => {
     expect(outcomeLine('Moon Base', 9)).toBe('You cleared the Moon Base with 9 rocks!');
     expect(outcomeLine('Jungle Temple', 8)).toBe('You cleared the Jungle Temple with 8 rocks!');
     expect(outcomeLine('Haunted Castle', 9)).toBe('You cleared the Haunted Castle with 9 rocks!');
-    expect(finalOutcomeLine(1)).toBe('You beat all 120 goblin forts with 1 rock!');
-    expect(finalOutcomeLine(63)).toBe('You beat all 120 goblin forts with 63 rocks!');
+    expect(outcomeLine('Robot Factory', 7)).toBe('You cleared the Robot Factory with 7 rocks!');
+    expect(finalOutcomeLine(1)).toBe('You beat all 130 goblin forts with 1 rock!');
+    expect(finalOutcomeLine(63)).toBe('You beat all 130 goblin forts with 63 rocks!');
     expect(worldStartSpeech(0)).toBe('World 1: Meadow!');
     expect(worldStartSpeech(4)).toBe('World 5: Volcano!');
     expect(worldStartSpeech(5)).toBe('World 6: Sky Castle!');
@@ -279,6 +299,7 @@ describe('calls', () => {
     expect(worldStartSpeech(9)).toBe('World 10: Moon Base!');
     expect(worldStartSpeech(10)).toBe('World 11: Jungle Temple!');
     expect(worldStartSpeech(11)).toBe('World 12: Haunted Castle!');
+    expect(worldStartSpeech(12)).toBe('World 13: Robot Factory!');
   });
 });
 
@@ -308,7 +329,7 @@ describe('the Mega Boulder rule', () => {
 });
 
 describe('worlds', () => {
-  it('has the twelve names in order', () => {
+  it('has the thirteen names in order', () => {
     expect(WORLDS.map((w) => w.name)).toEqual([
       'Meadow',
       'Snowy Peaks',
@@ -322,14 +343,17 @@ describe('worlds', () => {
       'Moon Base',
       'Jungle Temple',
       'Haunted Castle',
+      'Robot Factory',
     ]);
     expect(WORLDS.filter((w) => w.extras === 'snow').map((w) => w.name)).toEqual(['Snowy Peaks']);
   });
 
   it('groups forts in tens', () => {
     expect(
-      [0, 9, 10, 15, 49, 50, 59, 60, 69, 70, 79, 80, 89, 90, 99, 100, 109, 110, 119].map(worldOf),
-    ).toEqual([0, 0, 1, 1, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11]);
+      [0, 9, 10, 15, 49, 50, 59, 60, 69, 70, 79, 80, 89, 90, 99, 100, 109, 110, 119, 120, 129].map(
+        worldOf,
+      ),
+    ).toEqual([0, 0, 1, 1, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12]);
     expect([0, 9, 10, 15, 49, 59, 69].map(isWorldFort)).toEqual([
       false,
       true,
@@ -461,6 +485,7 @@ describe('the Desert Dunes forts', () => {
       'moon',
       'jungle',
       'haunted',
+      'factory',
     ]);
   });
 });
@@ -641,6 +666,7 @@ describe('the Volcano forts', () => {
       0xa8adb8,
       0x8f9a7a,
       0x7d7f8c,
+      0x90a4ae,
     ]);
     expect(STONE_GREY).toBe(0x8d8f94);
     expect(WORLDS.filter((w) => w.extras === 'volcano').map((w) => w.name)).toEqual(['Volcano']);
@@ -763,11 +789,12 @@ describe('the Sky Castle forts', () => {
     expect(isFinalFort(89)).toBe(false);
     expect(isFinalFort(99)).toBe(false);
     expect(isFinalFort(109)).toBe(false);
-    expect(isFinalFort(119)).toBe(true);
+    expect(isFinalFort(119)).toBe(false);
+    expect(isFinalFort(129)).toBe(true);
     expect(isFinalFort(15, 16)).toBe(true);
     expect(isFinalFort(14, 16)).toBe(false);
     expect(nextFort(FORTS.length - 1)).toBe(0);
-    expect(finalOutcomeLine(7)).toBe('You beat all 120 goblin forts with 7 rocks!');
+    expect(finalOutcomeLine(7)).toBe('You beat all 130 goblin forts with 7 rocks!');
     expect(finalOutcomeLine(9, 3)).toBe('You beat all 3 goblin forts with 9 rocks!');
   });
 
@@ -1808,14 +1835,12 @@ describe('the Haunted Castle forts', () => {
     FORTS[i].goblins.filter((g) => (g.kind ?? 'plain') === kind).length;
   const blocks = (i: number, kind: string) => FORTS[i].blocks.filter((b) => b.kind === kind).length;
 
-  it('completes world 12: fort 120 is the last fort and the grand finish, where ?king=1 goes', () => {
-    expect(FORTS).toHaveLength(120);
-    expect(WORLDS).toHaveLength(12);
-    expect(FORTS.slice(FIRST)).toHaveLength(10);
+  it('completes world 12: fort 120 is its world fort, where ?king=1 goes for the Haunted Castle', () => {
+    expect(WORLDS.length).toBeGreaterThanOrEqual(12);
+    expect(FORTS.slice(FIRST, 120)).toHaveLength(10);
     expect(isWorldFort(119)).toBe(true);
     expect(FORTS[119].goblins.some((g) => g.kind === 'king')).toBe(true);
     expect(FORTS[119].name).toBe("Ghost King's Tower");
-    expect(kingFort(FORTS.length - 1)).toBe(119);
     expect(kingFort(115)).toBe(119);
     const call = callFor({
       knocked: 1,
@@ -1831,11 +1856,12 @@ describe('the Haunted Castle forts', () => {
     expect(VOICE_LINES).toContain('You beat the Goblin King! Haunted Castle cleared!');
   });
 
-  it('gives the finale to fort 120 only; fort 110 is ordinary', () => {
-    FORTS.forEach((_, i) => expect(isFinalFort(i), `fort ${i}`).toBe(i === 119));
-    expect(nextFort(119)).toBe(0);
+  it('gives fort 120 the ordinary world-fort ending (no finale): its call, then on to Robot Factory', () => {
+    expect(isFinalFort(119)).toBe(false);
+    expect(nextFort(119)).toBe(120);
     expect(nextFort(109)).toBe(110);
-    expect(finalOutcomeLine(7)).toBe('You beat all 120 goblin forts with 7 rocks!');
+    expect(isWorldStart(nextFort(119))).toBe(true);
+    expect(worldStartSpeech(worldOf(120))).toBe('World 13: Robot Factory!');
     expect(outcomeLine(WORLDS[worldOf(119)].name, 5)).toBe(
       'You cleared the Haunted Castle with 5 rocks!',
     );
@@ -2020,6 +2046,253 @@ describe('the Haunted Castle forts', () => {
   });
 });
 
+describe('the Robot Factory forts', () => {
+  const FIRST = 120;
+  const count = (i: number, kind: string) =>
+    FORTS[i].goblins.filter((g) => (g.kind ?? 'plain') === kind).length;
+  const blocks = (i: number, kind: string) => FORTS[i].blocks.filter((b) => b.kind === kind).length;
+
+  it('completes world 13: fort 130 is the last fort and the grand finish, where ?king=1 goes', () => {
+    expect(FORTS).toHaveLength(130);
+    expect(WORLDS).toHaveLength(13);
+    expect(FORTS.slice(FIRST)).toHaveLength(10);
+    expect(isWorldFort(129)).toBe(true);
+    expect(FORTS[129].goblins.some((g) => g.kind === 'king')).toBe(true);
+    expect(FORTS[129].name).toBe("Robo-King's Assembly Line");
+    expect(kingFort(FORTS.length - 1)).toBe(129);
+    expect(kingFort(125)).toBe(129);
+    const call = callFor({
+      knocked: 1,
+      touchedFort: true,
+      fortCleared: true,
+      worldFort: true,
+      worldName: WORLDS[worldOf(129)].name,
+    });
+    expect(call.speech).toBe('You beat the Goblin King! Robot Factory cleared!');
+    expect(CALL_LINES).toContain(call.speech);
+    expect(CALL_LINES).toContain('World 13: Robot Factory!');
+    expect(VOICE_LINES).toContain('World 13: Robot Factory!');
+    expect(VOICE_LINES).toContain('You beat the Goblin King! Robot Factory cleared!');
+  });
+
+  it('gives the finale to fort 130 only; fort 120 is ordinary', () => {
+    FORTS.forEach((_, i) => expect(isFinalFort(i), `fort ${i}`).toBe(i === 129));
+    expect(nextFort(129)).toBe(0);
+    expect(nextFort(119)).toBe(120);
+    expect(finalOutcomeLine(7)).toBe('You beat all 130 goblin forts with 7 rocks!');
+    expect(outcomeLine(WORLDS[worldOf(129)].name, 5)).toBe(
+      'You cleared the Robot Factory with 5 rocks!',
+    );
+  });
+
+  it('has the Robot Factory theme: a steel wall, a steel floor, a robot-helmeted King', () => {
+    expect(WORLDS[12]).toMatchObject({
+      name: 'Robot Factory',
+      sky: 0x37474f,
+      ground: 0x607d8b,
+      dirt: 0x546e7a,
+      hills: [0x455a64, 0x3d5059, 0x4f6570],
+      extras: 'factory',
+      stoneTint: 0x90a4ae,
+      kingCape: 0xff7043,
+      kingTrim: 0xffeb3b,
+      kingGear: 'robot',
+    });
+    expect(WORLDS[12].sturdiness).toBeGreaterThan(WORLDS[11].sturdiness);
+    expect(WORLDS.filter((w) => w.extras === 'factory')).toHaveLength(1);
+  });
+
+  it('has the factory scenery: gears, steam pipes, blinking lights, crates and a waving arm', () => {
+    expect([GEARS, PIPES, LIGHT_ROWS, LIGHTS_PER_ROW, CRATES, PUFF_EVERY]).toEqual([
+      5, 3, 3, 12, 7, 4,
+    ]);
+    const factory = buildFactory();
+    expect(factory.group.visible).toBe(false);
+    factory.update(0);
+    factory.update(1.5);
+    factory.update(3.7);
+  });
+
+  it('brings belts in alone: the first is fort 122, each one valid', () => {
+    FORTS.slice(0, FIRST + 1).forEach((f) => expect(f.belts, f.name).toBeUndefined());
+    expect(FORTS[121].belts).toHaveLength(1);
+    expect([BELT_H, BELT_SPEED, BELT_GRIP]).toEqual([0.3, 1.2, 6]);
+    for (const f of FORTS) {
+      for (const [n, belt] of (f.belts ?? []).entries()) {
+        expect(beltProblems(f, belt), `${f.name} belt ${n}`).toEqual([]);
+        expect(['left', 'right']).toContain(belt.dir);
+        expect(belt.w, `${f.name} belt ${n}`).toBeGreaterThanOrEqual(2);
+        expect(belt.y, `${f.name} belt ${n}: above the ground`).toBeGreaterThan(BELT_H + 0.5);
+        // The stop is a block at least 0.4 tall at the downstream end, over the belt.
+        const stop = f.blocks[beltStop(f, belt)];
+        expect(stop.h).toBeGreaterThanOrEqual(0.4);
+        const sign = belt.dir === 'right' ? 1 : -1;
+        expect(sign * (stop.x + (sign * stop.w) / 2)).toBeCloseTo(
+          sign * (belt.x + (sign * belt.w) / 2),
+          2,
+        );
+        // Everything on the belt starts touching: the fort is still at the start.
+        expect(blocksOnBelt(f, belt).length + goblinsOnBelt(f, belt).length).toBeGreaterThan(1);
+      }
+    }
+  });
+
+  it('keeps every belt clear of blocks, hooks, pads, ramps, portals, boulders and standing goblins', () => {
+    const near = (cx: number, cy: number, x0: number, x1: number, y0: number, y1: number) =>
+      Math.hypot(cx - Math.min(Math.max(cx, x0), x1), cy - Math.min(Math.max(cy, y0), y1));
+    for (const f of FORTS) {
+      for (const [n, belt] of (f.belts ?? []).entries()) {
+        const label = `${f.name} belt ${n}`;
+        const x0 = belt.x - belt.w / 2;
+        const x1 = belt.x + belt.w / 2;
+        const y0 = belt.y - BELT_H;
+        const y1 = belt.y;
+        // Blocks may touch the belt (they stand on it) but never overlap it. A mover's sweep counts.
+        f.blocks.forEach((b, i) => {
+          const m = f.movers?.find((k) => k.block === i);
+          const rx = m?.axis === 'x' ? m.range : 0;
+          const ry = m?.axis === 'y' ? m.range : 0;
+          // A mover's sweep keeps 0.3 m from the belt's ends: the stop must never be bumped.
+          const gap = m ? 0.3 : 0;
+          const overlapX =
+            Math.min(b.x + b.w / 2 + rx + gap, x1) - Math.max(b.x - b.w / 2 - rx - gap, x0);
+          const overlapY = Math.min(b.y + b.h / 2 + ry, y1) - Math.max(b.y - b.h / 2 - ry, y0);
+          expect(overlapX > 1e-6 && overlapY > 1e-6, `${label}: block ${i} at ${b.x}, ${b.y}`).toBe(
+            false,
+          );
+        });
+        for (const h of f.hooks ?? []) {
+          expect(near(h.x, h.y, x0, x1, y0, y1), `${label}: hook`).toBeGreaterThan(HOOK_TRUNK_W);
+        }
+        for (const p of f.pads ?? []) {
+          expect(near(p.x, 0.2, x0, x1, y0, y1), `${label}: pad`).toBeGreaterThan(PAD_W / 2);
+        }
+        for (const r of f.ramps ?? []) {
+          const lo = Math.max(r.x - r.w / 2, x0);
+          const hi = Math.min(r.x + r.w / 2, x1);
+          expect(hi - lo > 0 && Math.min(r.y + r.h, y1) > Math.max(r.y, y0), `${label}: ramp`).toBe(
+            false,
+          );
+        }
+        for (const bd of f.boulders ?? []) {
+          expect(near(bd.x, bd.y, x0, x1, y0, y1), `${label}: boulder`).toBeGreaterThan(BOULDER_R);
+        }
+        for (const pair of f.portals ?? []) {
+          for (const c of [pair.a, pair.b]) {
+            expect(near(c.x, c.y, x0, x1, y0, y1), `${label}: portal ring`).toBeGreaterThan(
+              PORTAL_R + ROCK_R,
+            );
+          }
+        }
+        // No goblin stands anywhere under a belt (he would be put on it), unless he rides it.
+        const riders = new Set(goblinsOnBelt(f, belt));
+        f.goblins.forEach((g, i) => {
+          if (g.kind === 'balloon' || riders.has(i)) return;
+          if (Math.abs(g.x - belt.x) >= belt.w / 2) return;
+          expect(
+            goblinY(f, g) - goblinSize(g).h / 2,
+            `${label}: goblin ${i} at ${g.x} stands under the belt`,
+          ).toBeGreaterThanOrEqual(y1 - 1e-6);
+        });
+      }
+    }
+  });
+
+  it('has each fort as the table says', () => {
+    expect(FORTS[100].goblins).toHaveLength(5); // Vine Hut: the warm-up
+    expect(FORTS[100].boulders).toBeUndefined();
+    // Rolling Stone: a boulder at the head of a ramp, a goblin tower where it rolls to.
+    const rolling = FORTS[101];
+    expect(rolling.ramps).toHaveLength(1);
+    expect(rolling.boulders).toHaveLength(1);
+    const ramp = rolling.ramps![0];
+    expect(
+      rolling.goblins.some(
+        (g) =>
+          g.kind !== 'balloon' && g.x - 0.35 >= ramp.x + ramp.w / 2 && goblinY(rolling, g) >= 4,
+      ),
+    ).toBe(true);
+    // Parrot Perch: tall thin posts and balloons.
+    expect(fortBounds(FORTS[102]).maxY).toBeGreaterThanOrEqual(8);
+    expect(count(102, 'balloon')).toBeGreaterThanOrEqual(2);
+    // Waterfall Bridge: a rope bridge, a boulder above it.
+    expect(FORTS[103].links!.length).toBeGreaterThan(0);
+    const bridgeY = FORTS[103].blocks[FORTS[103].links![0][0]].y;
+    expect(FORTS[103].boulders!.every((b) => b.y > bridgeY + 1)).toBe(true);
+    // Monkey Tower: a tower 11 to 12 m tall, shields.
+    expect(fortBounds(FORTS[104]).maxY).toBeGreaterThanOrEqual(11);
+    expect(count(104, 'shield')).toBeGreaterThanOrEqual(2);
+    // Idol Steps: a goblin on each of five rising steps, a ramp.
+    expect(FORTS[105].ramps!.length).toBeGreaterThanOrEqual(1);
+    const stepY = FORTS[105].goblins
+      .filter((g) => g.kind !== 'balloon')
+      .map((g) => goblinY(FORTS[105], g));
+    expect(stepY).toEqual([...stepY].sort((a, b) => a - b));
+    expect(new Set(stepY).size).toBeGreaterThanOrEqual(5);
+    // Boulder Run: two boulders and two ramps.
+    expect(FORTS[106].boulders).toHaveLength(2);
+    expect(FORTS[106].ramps).toHaveLength(2);
+    // Serpent Shrine: glass and jelly, a mover.
+    expect(blocks(107, 'glass')).toBeGreaterThan(0);
+    expect(blocks(107, 'jelly')).toBeGreaterThan(0);
+    expect(FORTS[107].movers!.length).toBeGreaterThanOrEqual(1);
+    // Lost City Gate: every element.
+    for (const i of [108, 109]) {
+      for (const kind of ['wood', 'stone', 'ice', 'tnt', 'jelly', 'glass']) {
+        expect(blocks(i, kind), `${FORTS[i].name} ${kind}`).toBeGreaterThan(0);
+      }
+      for (const kind of ['helmet', 'balloon', 'shield']) {
+        expect(count(i, kind), `${FORTS[i].name} ${kind}`).toBeGreaterThan(0);
+      }
+      expect(FORTS[i].pads!.length, FORTS[i].name).toBeGreaterThan(0);
+      expect(FORTS[i].movers!.length, FORTS[i].name).toBeGreaterThan(0);
+      expect(FORTS[i].boulders!.length, FORTS[i].name).toBeGreaterThan(0);
+      expect(FORTS[i].ramps!.length, FORTS[i].name).toBeGreaterThan(0);
+    }
+    // The gate has the rope bridge; the temple is a stepped stack with no ropes.
+    expect(FORTS[108].links!.length).toBeGreaterThan(0);
+    expect(FORTS[108].ropes!.length).toBeGreaterThan(0);
+  });
+
+  it('puts the Robo-King on a belt at the top of his line, against a stop, seven goblins, 12 x 12 m at most', () => {
+    const line = FORTS[129];
+    expect(line.goblins).toHaveLength(7);
+    expect(count(129, 'king')).toBe(1);
+    const king = line.goblins.find((g) => g.kind === 'king')!;
+    const belt = line.belts![0];
+    expect(goblinsOnBelt(line, belt)).toContain(line.goblins.indexOf(king));
+    const standing = line.goblins.filter((g) => g.kind !== 'balloon');
+    expect(goblinY(line, king)).toBe(Math.max(...standing.map((g) => goblinY(line, g))));
+    const stop = line.blocks[beltStop(line, belt)];
+    expect(king.x).toBeLessThan(stop.x);
+    const bounds = fortBounds(line);
+    expect(bounds.maxX - bounds.minX).toBeLessThanOrEqual(MAX_FORT_W);
+    expect(bounds.maxY).toBeLessThanOrEqual(MAX_FORT_H);
+  });
+
+  it('keeps every Robot Factory fort at four goblins or more, within the fort size', () => {
+    FORTS.slice(FIRST, 130).forEach((f) => {
+      expect(f.goblins.length, f.name).toBeGreaterThanOrEqual(4);
+      const bounds = fortBounds(f);
+      expect(bounds.maxX - bounds.minX, f.name).toBeLessThanOrEqual(MAX_FORT_W + 1e-9);
+      expect(bounds.maxY, f.name).toBeLessThanOrEqual(MAX_FORT_H);
+    });
+  });
+
+  it('scrolls the belt chevrons the way the belt runs', () => {
+    const right = chevronOffset(1, 3, 'right', 0.5) - chevronOffset(1, 3, 'right', 0);
+    expect(right).toBeCloseTo(BELT_SPEED * 0.5, 9);
+    const left = chevronOffset(1, 3, 'left', 0.5) - chevronOffset(1, 3, 'left', 0);
+    expect(left).toBeCloseTo(-BELT_SPEED * 0.5, 9);
+  });
+
+  it('aims the ?belt=1 dev shot at the first belt stop so it is knocked away', () => {
+    const aim = beltAim(FORTS[121], WORLDS[12].sturdiness);
+    expect(aim).not.toBeNull();
+    expect(beltAim(FORTS[120])).toBeNull();
+  });
+});
+
 describe('the firework show', () => {
   it('has nine bursts over the fort inside the three seconds, none too low', () => {
     const bursts = fireworkBursts();
@@ -2061,8 +2334,8 @@ const ys = (b: BlockSpec): [number, number] => [b.y - b.h / 2, b.y + b.h / 2];
 const EPS = 1e-6;
 
 describe('forts', () => {
-  it('are the hundred and twenty agreed ones, the old six first', () => {
-    expect(FORTS).toHaveLength(120);
+  it('are the hundred and thirty agreed ones, the old six first', () => {
+    expect(FORTS).toHaveLength(130);
     expect(FORTS.map((f) => f.name)).toEqual([
       'Hut',
       'Watchtower',
@@ -2184,6 +2457,16 @@ describe('forts', () => {
       'Moonlit Ramparts',
       'Phantom Gate',
       "Ghost King's Tower",
+      'Scrap Shed',
+      'Belt Bay',
+      'Gear Tower',
+      'Steam Bridge',
+      'Spring Works',
+      'Assembly Line',
+      'Bolt Vault',
+      'Crane Yard',
+      'Factory Floor',
+      "Robo-King's Assembly Line",
     ]);
     expect(FORTS.slice(0, 6).map((f) => f.goblins.length)).toEqual([2, 2, 3, 4, 4, 5]);
     // The Meadow's ten forts are as they were before forts got sturdier (the harder-forts change
@@ -2250,9 +2533,15 @@ describe('forts', () => {
         .update(JSON.stringify(FORTS.slice(0, 110)))
         .digest('hex'),
     ).toBe('51400222c997d1c3cfda43722eb517118c8c80bf5627408c41cb8bb3269179b4');
-    // And all hundred and twenty, with the Haunted Castle (teleport portals included).
+    // The first hundred and twenty, with the Haunted Castle (teleport portals included).
+    expect(
+      createHash('sha256')
+        .update(JSON.stringify(FORTS.slice(0, 120)))
+        .digest('hex'),
+    ).toBe('043f32e416a512554d2d81fde587bd6f495d393597fd5390e3caebc8f9a4e7ed');
+    // And all hundred and thirty, with the Robot Factory (conveyor belts included).
     expect(createHash('sha256').update(JSON.stringify(FORTS)).digest('hex')).toBe(
-      '043f32e416a512554d2d81fde587bd6f495d393597fd5390e3caebc8f9a4e7ed',
+      'f7dd96b1e221128dcbc107b0dac97299fc7911c2e9c221a718b931747b8fa5ba',
     );
     // The old six never use the new kinds.
     for (const f of FORTS.slice(0, 6)) {
@@ -2418,13 +2707,19 @@ describe('forts', () => {
         const onBlock = fort.blocks.some(
           (o) => o !== b && Math.abs(ys(o)[1] - bottom) < EPS && overlap(xs(o), xs(b)) >= 0.2 - EPS,
         );
+        // A belt holds up what stands on it (and the stop at its end, fully over it).
+        const onBelt = (fort.belts ?? []).some(
+          (o) =>
+            Math.abs(o.y - bottom) < EPS &&
+            overlap([o.x - o.w / 2, o.x + o.w / 2], xs(b)) >= Math.min(0.2, b.w) - EPS,
+        );
         // A chock sits on a ramp's flat top.
         const onRamp = (fort.ramps ?? []).some(
           (r) =>
             Math.abs(rampTopAt(r, b.x - b.w / 2) - bottom) < EPS &&
             Math.abs(rampTopAt(r, b.x + b.w / 2) - bottom) < EPS,
         );
-        expect(onGround || onBlock || onRamp, `block at ${b.x},${b.y}`).toBe(true);
+        expect(onGround || onBlock || onBelt || onRamp, `block at ${b.x},${b.y}`).toBe(true);
       });
     });
 
@@ -2497,10 +2792,15 @@ describe('forts', () => {
             b.x - b.w / 2 <= left + EPS &&
             b.x + b.w / 2 >= right - EPS,
         );
-        expect(support.length, `goblin at ${g.x}`).toBeGreaterThan(0);
+        // A goblin riding a belt stands on the belt, fully over it.
+        const onBelt = (fort.belts ?? []).some(
+          (o) =>
+            Math.abs(o.y - y) < EPS && o.x - o.w / 2 <= left + EPS && o.x + o.w / 2 >= right - EPS,
+        );
+        expect(support.length > 0 || onBelt, `goblin at ${g.x}`).toBe(true);
         // A TNT crate never holds a goblin up.
         expect(
-          support.every((b) => b.kind === 'tnt'),
+          support.length > 0 && support.every((b) => b.kind === 'tnt'),
           `goblin at ${g.x} on TNT`,
         ).toBe(false);
         // Nothing sits inside the goblin.
@@ -2510,8 +2810,15 @@ describe('forts', () => {
           expect(inside).toBe(false);
         }
       }
+      // Goblins riding one belt press against each other on purpose (the fort starts still).
+      const together = (a: number, b: number) =>
+        (fort.belts ?? []).some((o) => {
+          const riding = goblinsOnBelt(fort, o);
+          return riding.includes(a) && riding.includes(b);
+        });
       fort.goblins.forEach((a, n) => {
-        fort.goblins.slice(n + 1).forEach((b) => {
+        fort.goblins.slice(n + 1).forEach((b, m) => {
+          if (together(n, n + 1 + m)) return;
           const gap = Math.max(0.9, (goblinSize(a).w + goblinSize(b).w) / 2 + 0.2);
           // Balloon goblins hang at their own heights: only a pair at about one height needs the gap.
           if (a.kind === 'balloon' || b.kind === 'balloon') {

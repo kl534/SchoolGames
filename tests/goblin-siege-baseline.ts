@@ -132,6 +132,18 @@ export const AUDIT_BASELINE: Record<number, number> = {
   117: 8.667,
   118: 13.667,
   119: 13.333,
+  // Robot Factory (forts 121 to 130): no old baseline, what the first full audit measured
+  // (2026-12-12, sturdiness 3.4, with conveyor belts).
+  120: 7.667,
+  121: 11.333,
+  122: 12.333,
+  123: 13,
+  124: 9.333,
+  125: 18,
+  126: 13,
+  127: 10,
+  128: 9.333,
+  129: 10,
 };
 
 /**

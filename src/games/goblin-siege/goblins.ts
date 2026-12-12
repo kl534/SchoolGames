@@ -188,6 +188,8 @@ export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WOR
   const flashers: MeshStandardMaterial[] = [];
   /** The Sky Castle King's two feathered wings, flapping gently. */
   const wings: Group[] = [];
+  /** The Robot Factory King's antenna light, blinking red and yellow. */
+  let blinker: MeshBasicMaterial | null = null;
   if (kind === 'king') {
     const back = new Mesh(new BoxGeometry(0.62, 0.8, 0.04), cape);
     back.position.set(0, -0.08, -0.24);
@@ -385,6 +387,20 @@ export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WOR
       for (const x of [-0.14, 0.14]) {
         head.add(ball(hole, [0.06, 0.085, 0.03], [x, 0.33, 0.36]));
       }
+    }
+    if (theme.kingGear === 'robot') {
+      // A shiny steel robot helmet over his crown: a dome with a dark visor strip and rivets, an
+      // antenna on top with a light that blinks.
+      const steel = new MeshStandardMaterial({ color: 0xcfd8dc, metalness: 0.8, roughness: 0.25 });
+      head.add(ball(steel, [0.46, 0.4, 0.42], [0, 0.18, -0.02]));
+      const visor = new MeshStandardMaterial({ color: 0x263238, roughness: 0.3 });
+      head.add(ball(visor, [0.36, 0.07, 0.1], [0, 0.26, 0.33]));
+      for (const x of [-0.3, 0.3]) head.add(ball(steel, [0.06, 0.06, 0.06], [x, 0.14, 0.26]));
+      const stalk = new Mesh(new CylinderGeometry(0.015, 0.015, 0.3, 6), steel);
+      stalk.position.set(0, 0.74, 0);
+      head.add(stalk);
+      blinker = new MeshBasicMaterial({ color: 0xff5252 });
+      head.add(ball(blinker, [0.05, 0.05, 0.05], [0, 0.9, 0]));
     }
     if (theme.kingGear === 'wings') {
       // Two small white feathered wings on his back, hinged at the shoulder.
@@ -618,6 +634,7 @@ export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WOR
       }
     },
     update(delta, elapsed) {
+      if (blinker) blinker.color.set(Math.floor(elapsed * 2) % 2 ? 0xffeb3b : 0xff5252);
       for (const wing of wings) {
         wing.rotation.y = -wing.userData.side * (0.5 + Math.sin(elapsed * 4) * 0.25);
       }
