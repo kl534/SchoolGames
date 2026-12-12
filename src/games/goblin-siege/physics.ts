@@ -57,15 +57,26 @@ import {
   type MoverBody,
 } from './movers';
 import { GRAVITY, LAUNCH_POINT, launchVelocity, type Aim } from './rules';
+import {
+  FIXED_STEP,
+  GOBLIN_KNOCK,
+  poseOf,
+  type BodyPose,
+  type ElementCtx,
+  type ElementPlugin,
+  type PhysicsEvent,
+  type Tag,
+} from './elements';
+import { ELEMENTS } from './plugins';
 
-export const FIXED_STEP = 1 / 120;
+export { FIXED_STEP, GOBLIN_KNOCK, type BodyPose, type PhysicsEvent };
+
 export const MAX_SUBSTEPS = 8;
 export const SETTLE_MIN = 1.2; // s after launch
 export const SETTLE_MAX = 6;
 export const STILL_SPEED = 0.15; // m/s, linear, and 0.3 rad/s angular
 export const STILL_ANGULAR = 0.3;
 export const STILL_FOR = 0.5; // s everything must stay still
-export const GOBLIN_KNOCK = 2.6; // m/s impact along the normal (in the Meadow; see `sturdy*`)
 /**
  * Sturdiness `s` (1 = the Meadow, `WorldTheme.sturdiness`): blocks grip each other harder and a
  * goblin takes a harder knock from a block, another goblin or the ground to pop: `GOBLIN_KNOCK` x
@@ -135,28 +146,6 @@ const SUPPORT_GAP = 0.06;
 const THUD_SPEED = 2;
 const THUD_GAP = 0.08;
 
-export interface BodyPose {
-  x: number;
-  y: number;
-  angle: number;
-}
-
-export type PhysicsEvent =
-  | { type: 'goblinOut'; index: number; x: number; y: number }
-  | { type: 'iceBreak'; index: number; x: number; y: number }
-  | { type: 'glassBreak'; index: number; x: number; y: number }
-  | { type: 'blast'; index: number; x: number; y: number }
-  | { type: 'helmetOff'; index: number; x: number; y: number }
-  | { type: 'kingHit'; index: number; hitsLeft: number; x: number; y: number }
-  | { type: 'balloonPop'; index: number; x: number; y: number }
-  | { type: 'jellyBoing'; index: number; x: number; y: number }
-  | { type: 'ropeSnap'; index: number; x: number; y: number }
-  | { type: 'shieldBlock'; index: number; x: number; y: number }
-  | { type: 'padBoing'; index: number; x: number; y: number }
-  | { type: 'boulderRoll'; index: number; x: number; y: number }
-  | { type: 'portal'; pair: number; from: 'a' | 'b'; x: number; y: number }
-  | { type: 'thud'; speed: number; x: number; y: number };
-
 /** Opaque: made by `snapshot()`, given back to `restore()`. */
 export interface PhysicsSnapshot {
   readonly __snapshot: true;
@@ -215,21 +204,6 @@ export interface Physics {
   /** The rock touched a block or a goblin since launch. */
   readonly touchedFort: boolean;
 }
-
-type Tag =
-  | { type: 'block'; index: number; kind: BlockKind }
-  | { type: 'goblin'; index: number }
-  | { type: 'rock' }
-  | { type: 'pad'; index: number }
-  | { type: 'boulder'; index: number }
-  | { type: 'belt'; index: number }
-  | { type: 'ground' };
-
-const poseOf = (body: Body): BodyPose => ({
-  x: body.position.x,
-  y: body.position.y,
-  angle: 2 * Math.atan2(body.quaternion.z, body.quaternion.w),
-});
 
 export function createPhysics(): Physics {
   const world = new World({ gravity: new Vec3(0, -GRAVITY, 0) });
@@ -460,10 +434,7 @@ export function createPhysics(): Physics {
       }
       if (
         tag.type === 'goblin' &&
-        impact >=
-          (other?.type === 'rock' || other?.type === 'boulder'
-            ? GOBLIN_KNOCK
-            : sturdyKnock(sturdiness)) &&
+        impact >= (other?.hard ? GOBLIN_KNOCK : sturdyKnock(sturdiness)) &&
         !out[tag.index]
       ) {
         hardKnock(tag.index);
@@ -672,7 +643,62 @@ export function createPhysics(): Physics {
     events = [];
     removals = [];
     touched = false;
+    plugins.forEach((p) => p.reset?.());
   };
+
+  const ctx: ElementCtx = {
+    world,
+    ground,
+    materials: {
+      ground: groundMat,
+      block: blockMat,
+      goblin: goblinMat,
+      rock: rockMat,
+      jelly: jellyMat,
+    },
+    tags,
+    get blocks() {
+      return blocks;
+    },
+    get goblins() {
+      return goblins;
+    },
+    get out() {
+      return out;
+    },
+    get clock() {
+      return clock;
+    },
+    get sinceBuild() {
+      return sinceBuild;
+    },
+    get rock() {
+      return rockBody;
+    },
+    get rockRadius() {
+      return rockRadius;
+    },
+    get live() {
+      return guard <= 0 && !dropping;
+    },
+    get dropping() {
+      return dropping;
+    },
+    contact,
+    emit: (event) => events.push(event),
+    remove,
+    removing: (body) => removals.includes(body),
+    tag(body, tag, listen = false) {
+      tags.set(body, tag);
+      if (listen) body.addEventListener('collide', onCollide(body, tag));
+    },
+    setup,
+    hardKnock: (i) => hardKnock(i),
+  };
+  /** One instance of every registered element (`plugins/index.ts`), in registry order. */
+  const plugins: ElementPlugin[] = ELEMENTS.map((def) => def.create(ctx));
+  const view = <K extends keyof NonNullable<ElementPlugin['view']>>(name: K) =>
+    plugins.find((p) => p.view?.[name])!.view![name]!;
 
   const lowest = (body: Body, size: { w: number; h: number }): number => {
     const a = 2 * Math.atan2(body.quaternion.z, body.quaternion.w);
@@ -942,6 +968,7 @@ export function createPhysics(): Physics {
     portalUntil: number;
     carried: [Body, { x: number; y: number }][];
     beltRiders: Body[];
+    plugins: unknown[];
   }
 
   const takeSnapshot = (): PhysicsSnapshot => {
@@ -997,6 +1024,7 @@ export function createPhysics(): Physics {
       portalUntil,
       beltRiders: [...beltRiders],
       carried: [...carried].map(([b, v]) => [b, { ...v }]),
+      plugins: plugins.map((p) => p.snapshot?.()),
       scalars: [clock, time, acc, stillFor, thudWait, guard, sinceBuild, dropping, touched],
     };
     return snap;
@@ -1065,6 +1093,7 @@ export function createPhysics(): Physics {
     portalUntil = snap.portalUntil;
     beltRiders = new Set(snap.beltRiders);
     carried = new Map(snap.carried.map(([b, v]) => [b, { ...v }]));
+    plugins.forEach((p, i) => p.restore?.(snap.plugins[i]));
     [clock, time, acc, stillFor, thudWait, guard, sinceBuild] = snap.scalars as unknown as number[];
     dropping = snap.scalars[7];
     touched = snap.scalars[8];
@@ -1126,7 +1155,7 @@ export function createPhysics(): Physics {
       });
       (fort.boulders ?? []).forEach((spec, index) => {
         const body = makeBoulder({ x: spec.x, y: spec.y + dropHeight }, boulderMat);
-        const tag: Tag = { type: 'boulder', index };
+        const tag: Tag = { type: 'boulder', index, hard: true };
         tags.set(body, tag);
         body.addEventListener('collide', onCollide(body, tag));
         setup(body);
@@ -1344,7 +1373,7 @@ export function createPhysics(): Physics {
         linearDamping: 0,
         angularDamping: 0,
       });
-      const tag: Tag = { type: 'rock' };
+      const tag: Tag = { type: 'rock', index: 0, hard: true };
       tags.set(body, tag);
       body.addEventListener('collide', onCollide(body, tag));
       setup(body);
