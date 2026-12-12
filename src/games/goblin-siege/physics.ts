@@ -728,6 +728,17 @@ export function createPhysics(): Physics {
     }
   };
 
+  const driveBeltsNow = () => {
+    if (belts.length === 0) return;
+    driveBelts(
+      belts,
+      world.contacts,
+      (b) => (b.stop >= 0 ? blocks[b.stop] : null),
+      beltRiders,
+      FIXED_STEP,
+    );
+  };
+
   const fixedStep = () => {
     flushStrings();
     // A balloon lifts its goblin by exactly his weight, so he floats where he is tied.
@@ -853,15 +864,7 @@ export function createPhysics(): Physics {
     wakeUnsupported();
 
     // Belts pull the x speed of what rides them, and hold their stops.
-    if (belts.length > 0) {
-      driveBelts(
-        belts,
-        world.contacts,
-        (b) => (b.stop >= 0 ? blocks[b.stop] : null),
-        beltRiders,
-        FIXED_STEP,
-      );
-    }
+    driveBeltsNow();
 
     // What a mover carries is judged against the mover, and never sleeps (the mover never rests).
     if (movers.length > 0) {
@@ -1303,7 +1306,10 @@ export function createPhysics(): Physics {
       if (movers.length > 0) placeMovers(movers, 0);
       if (!dropping && (fort.links?.length ?? 0) > 0) {
         // A rope bridge sags a little under its load: let it settle before the fort shows.
-        for (let i = 0; i < BRIDGE_SAG_STEPS; i++) world.step(FIXED_STEP);
+        for (let i = 0; i < BRIDGE_SAG_STEPS; i++) {
+          world.step(FIXED_STEP);
+          driveBeltsNow();
+        }
         events = [];
       }
       if (movers.length > 0) {
