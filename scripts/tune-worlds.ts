@@ -1,0 +1,26 @@
+/**
+ * The worlds `npm run tune` can tune: one line each. A world's fort file exports `TUNING` (one
+ * `{ shift, raise }` per fort) and `build<World>Forts(tuning)`; add a line here when a world is added.
+ * `world` is 1-based (Robot Factory is 13), like the rows of `tests/goblin-siege-difficulty.ts`.
+ */
+import type { Fort } from '../src/games/goblin-siege/forts';
+import type { Tuning } from '../src/games/goblin-siege/tuning';
+import { buildMoonForts, TUNING as MOON } from '../src/games/goblin-siege/forts-moon';
+import { buildJungleForts, TUNING as JUNGLE } from '../src/games/goblin-siege/forts-jungle';
+import { buildHauntedForts, TUNING as HAUNTED } from '../src/games/goblin-siege/forts-haunted';
+import { buildFactoryForts, TUNING as FACTORY } from '../src/games/goblin-siege/forts-factory';
+
+export interface TunableWorld {
+  world: number;
+  /** The fort file under `src/games/goblin-siege/` whose `TUNING` array the tuner rewrites. */
+  file: string;
+  tuning: Tuning[];
+  build: (tuning: Tuning[]) => Fort[];
+}
+
+export const TUNABLE: TunableWorld[] = [
+  { world: 10, file: 'forts-moon.ts', tuning: MOON, build: buildMoonForts },
+  { world: 11, file: 'forts-jungle.ts', tuning: JUNGLE, build: buildJungleForts },
+  { world: 12, file: 'forts-haunted.ts', tuning: HAUNTED, build: buildHauntedForts },
+  { world: 13, file: 'forts-factory.ts', tuning: FACTORY, build: buildFactoryForts },
+];

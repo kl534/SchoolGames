@@ -19,6 +19,7 @@
     "test:all": "FULL_TESTS=1 vitest run",
     "check": "tsx scripts/check.ts",
     "audit": "tsx scripts/audit.ts",
+    "tune": "tsx scripts/tune.ts",
     "shots": "tsx scripts/shots/main.ts",
     "shots:world": "tsx scripts/shots-world.ts",
     "fore-assets": "tsx scripts/fore-assets/main.ts",
