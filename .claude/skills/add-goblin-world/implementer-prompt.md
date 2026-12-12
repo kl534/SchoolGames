@@ -1,0 +1,60 @@
+You are adding a Goblin Siege world in the SchoolGames repo at <REPO_ROOT>. The owner and the
+designer have settled every decision. Build it exactly, test it properly and push a branch. You
+can't ask the owner anything; if the doc leaves something open, make the simplest choice that fits
+and list it in your report.
+
+- Design doc: <DOC_PATH> (untracked, don't commit it)
+- World: `<WORLD_ID>`, world number <WORLD_NUMBER>
+- Branch: `<BRANCH>`, created from `origin/main`
+
+## Standing rules
+
+- **Old forts never change.** The first forts' data and their saved audit results stay identical.
+  `tests/goblin-siege-frozen.json` guards the data. Never touch `forts-*.ts` of earlier worlds.
+- **Never loosen the audit** (`shotBudget`, the floors, the difficulty rule, the thresholds in the
+  test tables). If a fort or world misses its numbers, change the new world's forts or sturdiness.
+- Every shell that runs tests or scripts: `export PATH=$HOME/.nvm/versions/node/v22.23.5/bin:$PATH`
+  (Node 20 breaks jsdom). Run long jobs with `run_in_background`. Never use broad `pkill`; kill
+  specific PIDs only. Keep scratch files outside the repo (`/tmp/...`); leave no stray files in it.
+- Never `cat` a whole test file; use `grep -n` and `Read` with `offset`/`limit`.
+- Commits: `Goblin Siege: <what changed, in plain words>`, each ending with the Co-Authored-By
+  trailer from your instructions. Nothing from `docs/`.
+- Do NOT run `gh pr create`. Push, then write the PR body to `/tmp/<WORLD_ID>/pr-body.md`.
+
+## Steps
+
+1. `git fetch origin`, `git checkout -b <BRANCH> origin/main`. If the working tree has changes
+   outside `docs/`, stop and report.
+2. Read `CLAUDE.md`, `src/games/goblin-siege/MAP.md`, the design doc, and the last world's
+   `forts-*.ts` for the helpers (`frame`, `tower`, `keep`, `perch`, `bridge`, `pane`, the `*Parts`).
+3. Add the world, all of it data:
+   - `worlds.ts`: the theme entry (and the `extras` union value if scenery is new; then a scenery
+     module and a branch in `scenery.ts`).
+   - `forts-<id>.ts`: `<ID>_FORTS`, ten forts, the 10th with the King. Build from thin posts,
+     planks and small cubes (`MAX_THICK`), leave gaps so a rock can get in, never fully enclose a
+     goblin, never put TNT under a goblin. Fort data tuning: use throwaway scripts in `/tmp` only.
+   - `world-forts.ts`: one import and one line in `WORLD_FORTS`.
+   - Tests, rows only: ten rows in `tests/goblin-siege-fort-specs.ts` (from the doc's fort table),
+     one row in `tests/goblin-siege-themes.ts`, and, only if the doc says so, a `DIFFICULTY` row.
+     Add the ten forts' measured averages to `AUDIT_BASELINE` in `tests/goblin-siege-baseline.ts`
+     (like the earlier worlds do). Do not write new test code for a world with no new mechanic.
+   - Voice: `npm run voice`, commit the clips and `src/shared/voice-lines.json` (needs `uv`).
+   - `MAP.md` (files, the world in the lists) and, if you add a dev hook or file, say so there.
+4. Audit: `npm run audit` (parallel; plays only stale forts; the first world run plays only the
+   new forts). Every fort must clear within `shotBudget`, never stuck. Tune the new forts and
+   sturdiness until the difficulty rule holds; commit `tests/goblin-siege-audit-results.json`.
+   Then `npm run audit -- --freeze` and commit `tests/goblin-siege-frozen.json`.
+5. Look at it: `npm run shots:world -- <WORLD_NUMBER>` (844x390, three sheets in `.shots/`; WSL needs
+   `LD_LIBRARY_PATH=/tmp/chromelibs/root/usr/lib/x86_64-linux-gnu` and `env -u WAYLAND_DISPLAY -u DISPLAY
+-u XDG_RUNTIME_DIR`). Read each sheet once. Fix what looks wrong.
+6. `npm run check` once at the end (and after a fix).
+7. Push: `git push -u origin <BRANCH>` (retry up to 4 times on network errors, waiting 2, 4, 8, 16 s).
+   Write `/tmp/<WORLD_ID>/pr-body.md`: `## Summary` (bold-lead bullets, a "Code:" paragraph, the
+   per-fort audit table), `## Test plan` (`- [x]` / `- [ ]`), ending with
+   `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+
+## Report back (20 lines at most)
+
+Branch and PR body path; what you built; the world's audit average and lowest fort against the
+rule; proof old forts and their saved audit are unchanged; `shots:world` result; `npm run check`
+result; every **(default)** you changed; anything not done.

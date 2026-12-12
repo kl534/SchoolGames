@@ -8,6 +8,7 @@ import {
   slug,
   targetPath,
 } from '../scripts/shots/args';
+import { worldSheets } from '../scripts/shots/world';
 
 describe('parseShotArgs', () => {
   it('defaults to all four sizes, a 2.5 s wait and .shots', () => {
@@ -162,5 +163,33 @@ describe('check report helpers', () => {
     expect(formatLine('lint', true, '2.1s')).toBe('lint    ok   2.1s');
     expect(formatLine('format', true, 'no changes')).toBe('format  ok   no changes');
     expect(formatLine('test', false, '8.0s')).toBe('test    FAIL 8.0s');
+  });
+});
+
+describe('worldSheets', () => {
+  it('plans three sheets for a world: forts 1 to 5, forts 6 to 10, banner and results', () => {
+    const sheets = worldSheets(13, 13);
+    expect(sheets.map((s) => s.file)).toEqual([
+      'world-13-forts-1-5.jpg',
+      'world-13-forts-6-10.jpg',
+      'world-13-banner-results.jpg',
+    ]);
+    expect(sheets[0].shots.map((s) => s.target)).toEqual(
+      [120, 121, 122, 123, 124].map((i) => `goblin-siege?fort=${i}&fling=1`),
+    );
+    expect(sheets[1].shots).toHaveLength(5);
+    expect(sheets[1].shots[4].target).toBe('goblin-siege?fort=129&fling=1');
+  });
+
+  it('adds the finale in the last world only', () => {
+    const last = worldSheets(13, 13)[2].shots;
+    expect(last.map((s) => s.label)).toEqual(['world 13 banner', 'fort 130 results', 'finale']);
+    expect(last[1].target).toContain('fort=129&fling=1&cleared=1&shot=');
+    expect(worldSheets(2, 13)[2].shots).toHaveLength(2);
+  });
+
+  it('refuses a world that does not exist', () => {
+    expect(() => worldSheets(0, 13)).toThrow();
+    expect(() => worldSheets(14, 13)).toThrow();
   });
 });

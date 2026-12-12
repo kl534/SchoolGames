@@ -1,7 +1,8 @@
 /**
  * `npm run audit`: replays the Goblin Siege fort audit for every fort whose saved result is out of
  * date and writes `tests/goblin-siege-audit-results.json`. `--all` plays every fort; `--fort 91,92`
- * only those. Seeds 1 to 3, one worker thread per CPU core minus one. Exit code 1 if any fort is
+ * only those. `--freeze` writes `tests/goblin-siege-frozen.json` (the hash of every fort now) and
+ * stops: run it when a world is merge-ready. Seeds 1 to 3, one worker thread per CPU core minus one. Exit code 1 if any fort is
  * stuck or over budget (the file is still written).
  */
 import { availableParallelism } from 'node:os';
@@ -13,6 +14,7 @@ import {
   codeFingerprint,
   fortFingerprint,
   loadSaved,
+  saveFrozen,
   saveAudit,
   staleForts,
   type SavedFort,
@@ -39,6 +41,11 @@ function parseArgs(): { all: boolean; only: number[] | null } {
 }
 
 async function main(): Promise<void> {
+  if (process.argv.includes('--freeze')) {
+    const { upTo, hash } = saveFrozen();
+    console.log(`Froze the first ${upTo} forts: ${hash}`);
+    return;
+  }
   const { all, only } = parseArgs();
   const code = codeFingerprint();
   const saved = loadSaved();

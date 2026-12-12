@@ -9,8 +9,9 @@ import {
   progressScore,
   shotBudget,
 } from '../src/games/goblin-siege/audit';
-import { FORTS_PER_WORLD, WORLDS, worldOf } from '../src/games/goblin-siege/worlds';
+import { FORTS_PER_WORLD, WORLDS } from '../src/games/goblin-siege/worlds';
 import { AUDIT_BASELINE, AUDIT_FLOOR } from './goblin-siege-baseline';
+import { DIFFICULTY, NEXT_WORLD_MIN_FORT, NEXT_WORLD_STEP } from './goblin-siege-difficulty';
 import { AUDIT_SEEDS, loadSaved, staleForts } from './goblin-siege-audit-cache';
 
 const none = {
@@ -92,6 +93,9 @@ for (const entry of saved?.forts ?? []) {
   for (const [seed, r] of Object.entries(entry.seeds)) used.set(`${entry.index}:${seed}`, r.shots);
 }
 
+const worldForts = (w: number) =>
+  Array.from({ length: FORTS_PER_WORLD }, (_, n) => w * FORTS_PER_WORLD + n);
+
 describe('the saved fort audit', () => {
   it('is fresh: the physics and every fort match what was audited', () => {
     const stale = staleForts(saved);
@@ -155,15 +159,13 @@ describe('each world is a little harder than the last', () => {
   // same audit measured on main before forts got sturdier (`AUDIT_BASELINE`, average of 3 seeds).
   const average = (i: number) =>
     [1, 2, 3].map((s) => used.get(`${i}:${s}`)!).reduce((a, b) => a + b) / 3;
-  const worldForts = (w: number) =>
-    Array.from({ length: FORTS_PER_WORLD }, (_, n) => w * FORTS_PER_WORLD + n);
 
   it('has a baseline for every fort', () => {
     expect(Object.keys(AUDIT_BASELINE)).toHaveLength(FORTS.length);
     FORTS.forEach((_, i) => expect(AUDIT_BASELINE[i], `fort ${i}`).toBeGreaterThanOrEqual(1));
   });
 
-  // Pirate Cove, Candy Land, Moon Base, Jungle Temple, Haunted Castle and Robot Factory (world indexes 7 to 12) have no old baseline: they have their own tests below.
+  // Worlds 8 on have no old baseline: `DIFFICULTY` (goblin-siege-difficulty.ts) covers them below.
   it.each(WORLDS.slice(0, 7).map((w, i) => [i, w.name] as const))(
     'world %i (%s) averages its baseline plus 2 x world / 6 rocks, less 0.3',
     (w) => {
@@ -175,8 +177,8 @@ describe('each world is a little harder than the last', () => {
     },
   );
 
-  it('takes no fort in worlds 2 to 7 fewer rocks than it did on main', () => {
-    for (let i = FORTS_PER_WORLD; i < 7 * FORTS_PER_WORLD; i++) {
+  it('takes no fort in worlds 2 on fewer rocks than its measured baseline', () => {
+    for (let i = FORTS_PER_WORLD; i < FORTS.length; i++) {
       expect(average(i), `${FORTS[i].name} (index ${i})`).toBeGreaterThanOrEqual(
         AUDIT_FLOOR[i] - 1e-3,
       );
@@ -195,221 +197,44 @@ describe('each world is a little harder than the last', () => {
     for (let w = 1; w < WORLDS.length; w++) {
       expect(WORLDS[w].sturdiness, WORLDS[w].name).toBeGreaterThan(WORLDS[w - 1].sturdiness);
     }
-    expect(worldOf(79)).toBe(7);
-    expect(WORLDS[7].sturdiness).toBe(2.0);
-    expect(worldOf(89)).toBe(8);
-    expect(WORLDS[8].sturdiness).toBe(2.1);
-    expect(worldOf(99)).toBe(9);
-    expect(WORLDS[9].sturdiness).toBe(2.2);
-    expect(worldOf(109)).toBe(10);
-    expect(WORLDS[10].sturdiness).toBe(3.0);
-    expect(worldOf(119)).toBe(11);
-    expect(WORLDS[11].sturdiness).toBe(3.2);
-    expect(worldOf(129)).toBe(12);
-    expect(WORLDS[12].sturdiness).toBe(3.4);
   });
 });
 
-describe('Pirate Cove needs the most rocks yet', () => {
-  // Forts 71 to 80 average at least 5.5 rocks (over seeds 1 to 3) and no fort averages under 3:
-  // shield goblins must not make a fort easier. It reads the saved results.
-  const pirate = () =>
-    [...used]
-      .filter(([key]) => Number(key.split(':')[0]) >= 70 && Number(key.split(':')[0]) < 80)
-      .map(([, n]) => n);
-
-  it('takes the sloppy player 5.5 rocks or more a fort on average', () => {
-    const shots = pirate();
-    expect(shots).toHaveLength(30);
-    const average = shots.reduce((a, b) => a + b, 0) / shots.length;
-    expect(average, `rocks per run ${shots.join(' ')}`).toBeGreaterThanOrEqual(5.5);
-  });
-
-  it('takes no single fort under 3 rocks on average', () => {
-    for (let i = 70; i < 80; i++) {
-      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
-      const average = shots.reduce((a, b) => a + b, 0) / shots.length;
-      expect(average, `${FORTS[i].name}: ${shots.join(' ')}`).toBeGreaterThanOrEqual(3);
-    }
-  });
-
-  it('keeps every fort at or over its measured baseline', () => {
-    for (let i = 70; i < 80; i++) {
-      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
-      const average = shots.reduce((a, b) => a + b, 0) / shots.length;
-      expect(average, FORTS[i].name).toBeGreaterThanOrEqual(AUDIT_FLOOR[i] - 1e-3);
-    }
-  });
-});
-
-describe('Candy Land needs the most rocks yet', () => {
-  // Forts 81 to 90 average at least 5.8 rocks (over seeds 1 to 3) and no fort averages under 3:
-  // moving platforms must not make a fort easier. It reads the saved results.
-  const candy = () =>
-    [...used]
-      .filter(([key]) => Number(key.split(':')[0]) >= 80 && Number(key.split(':')[0]) < 90)
-      .map(([, n]) => n);
-
-  it('takes the sloppy player 5.8 rocks or more a fort on average', () => {
-    const shots = candy();
-    expect(shots).toHaveLength(30);
-    const average = shots.reduce((a, b) => a + b, 0) / shots.length;
-    expect(average, `rocks per run ${shots.join(' ')}`).toBeGreaterThanOrEqual(5.8);
-  });
-
-  it('takes no single fort under 3 rocks on average', () => {
-    for (let i = 80; i < 90; i++) {
-      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
-      const average = shots.reduce((a, b) => a + b, 0) / shots.length;
-      expect(average, `${FORTS[i].name}: ${shots.join(' ')}`).toBeGreaterThanOrEqual(3);
-    }
-  });
-
-  it('keeps every fort at or over its measured baseline', () => {
-    for (let i = 80; i < 90; i++) {
-      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
-      const average = shots.reduce((a, b) => a + b, 0) / shots.length;
-      expect(average, FORTS[i].name).toBeGreaterThanOrEqual(AUDIT_FLOOR[i] - 1e-3);
-    }
-  });
-});
-
-describe('Moon Base needs the most rocks yet', () => {
-  // Forts 91 to 100 average at least 7.4 rocks (over seeds 1 to 3) and no fort averages under 4:
-  // low gravity zones must not make a fort easier. It reads the saved results.
-  const moon = () =>
-    [...used]
-      .filter(([key]) => Number(key.split(':')[0]) >= 90 && Number(key.split(':')[0]) < 100)
-      .map(([, n]) => n);
-
-  it('takes the sloppy player 7.4 rocks or more a fort on average', () => {
-    const shots = moon();
-    expect(shots).toHaveLength(30);
-    const average = shots.reduce((a, b) => a + b, 0) / shots.length;
-    expect(average, `rocks per run ${shots.join(' ')}`).toBeGreaterThanOrEqual(7.4);
-  });
-
-  it('takes no single fort under 4 rocks on average', () => {
-    for (let i = 90; i < 100; i++) {
-      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
-      const average = shots.reduce((a, b) => a + b, 0) / shots.length;
-      expect(average, `${FORTS[i].name}: ${shots.join(' ')}`).toBeGreaterThanOrEqual(4);
-    }
-  });
-
-  it('keeps every fort at or over its measured baseline', () => {
-    for (let i = 90; i < 100; i++) {
-      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
-      const average = shots.reduce((a, b) => a + b, 0) / shots.length;
-      expect(average, FORTS[i].name).toBeGreaterThanOrEqual(AUDIT_FLOOR[i] - 1e-3);
-    }
-  });
-});
-
-describe('Jungle Temple needs the most rocks yet', () => {
-  // Forts 101 to 110 average at least 8.0 rocks (over seeds 1 to 3) and no fort averages under 4.5:
-  // rolling boulders must not make a fort easier. It reads the saved results.
-  const jungle = () =>
-    [...used]
-      .filter(([key]) => Number(key.split(':')[0]) >= 100 && Number(key.split(':')[0]) < 110)
-      .map(([, n]) => n);
-
-  it('takes the sloppy player 8.0 rocks or more a fort on average', () => {
-    const shots = jungle();
-    expect(shots).toHaveLength(30);
-    const average = shots.reduce((a, b) => a + b, 0) / shots.length;
-    expect(average, `rocks per run ${shots.join(' ')}`).toBeGreaterThanOrEqual(8);
-  });
-
-  it('takes no single fort under 4.5 rocks on average', () => {
-    for (let i = 100; i < 110; i++) {
-      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
-      const average = shots.reduce((a, b) => a + b, 0) / shots.length;
-      expect(average, `${FORTS[i].name}: ${shots.join(' ')}`).toBeGreaterThanOrEqual(4.5);
-    }
-  });
-
-  it('keeps every fort at or over its measured baseline', () => {
-    for (let i = 100; i < 110; i++) {
-      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
-      const average = shots.reduce((a, b) => a + b, 0) / shots.length;
-      expect(average, FORTS[i].name).toBeGreaterThanOrEqual(AUDIT_FLOOR[i] - 1e-3);
-    }
-  });
-});
-
-describe('Haunted Castle needs the most rocks yet', () => {
-  // Forts 111 to 120 average at least 9.73 rocks (over seeds 1 to 3: the Jungle Temple's saved
-  // 9.53 plus 0.2) and no fort averages under 4.5: teleport portals must not make a fort easier.
-  // It reads the saved results.
-  const haunted = () =>
-    [...used]
-      .filter(([key]) => Number(key.split(':')[0]) >= 110 && Number(key.split(':')[0]) < 120)
-      .map(([, n]) => n);
-  const jungle = () =>
-    [...used]
-      .filter(([key]) => Number(key.split(':')[0]) >= 100 && Number(key.split(':')[0]) < 110)
-      .map(([, n]) => n);
+describe('every world needs more rocks than the one before', () => {
+  // Reads the saved results (the sloppy player's rocks per fort, seeds 1 to 3). From world 8 on,
+  // `DIFFICULTY` has a row per world; a world without a row follows the default rule.
+  const forts = (w: number) => worldForts(w - 1);
+  const rocks = (i: number) => [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
   const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+  const worldRocks = (w: number) => forts(w).flatMap(rocks);
+  const rows = new Map(DIFFICULTY.map((r) => [r.world, r]));
 
-  it('takes the sloppy player 0.2 rocks more a fort than the Jungle Temple, 9.73 or more', () => {
-    const shots = haunted();
-    expect(shots).toHaveLength(30);
-    expect(mean(shots), `rocks per run ${shots.join(' ')}`).toBeGreaterThanOrEqual(
-      mean(jungle()) + 0.2,
-    );
-    expect(mean(shots), `rocks per run ${shots.join(' ')}`).toBeGreaterThanOrEqual(9.73);
+  it('has a row for the worlds from 8 on, in order, none skipped', () => {
+    DIFFICULTY.forEach((r, n) => expect(r.world, `row ${n}`).toBe(8 + n));
+    expect(DIFFICULTY.length).toBeLessThanOrEqual(WORLDS.length - 7);
   });
 
-  it('takes no single fort under 4.5 rocks on average', () => {
-    for (let i = 110; i < 120; i++) {
-      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
-      expect(mean(shots), `${FORTS[i].name}: ${shots.join(' ')}`).toBeGreaterThanOrEqual(4.5);
-    }
-  });
-
-  it('keeps every fort at or over its measured baseline', () => {
-    for (let i = 110; i < 120; i++) {
-      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
-      expect(mean(shots), FORTS[i].name).toBeGreaterThanOrEqual(AUDIT_FLOOR[i] - 1e-3);
-    }
-  });
-});
-
-describe('Robot Factory needs the most rocks yet', () => {
-  // Forts 121 to 130 average at least 10.56 rocks (over seeds 1 to 3: the Haunted Castle's saved
-  // 10.37 plus 0.2) and no fort averages under 4.5: conveyor belts must not make a fort easier.
-  // It reads the saved results.
-  const factory = () =>
-    [...used]
-      .filter(([key]) => Number(key.split(':')[0]) >= 120 && Number(key.split(':')[0]) < 130)
-      .map(([, n]) => n);
-  const haunted = () =>
-    [...used]
-      .filter(([key]) => Number(key.split(':')[0]) >= 110 && Number(key.split(':')[0]) < 120)
-      .map(([, n]) => n);
-  const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
-
-  it('takes the sloppy player 0.2 rocks more a fort than the Haunted Castle, 10.56 or more', () => {
-    const shots = factory();
-    expect(shots).toHaveLength(30);
-    expect(mean(shots), `rocks per run ${shots.join(' ')}`).toBeGreaterThanOrEqual(
-      mean(haunted()) + 0.2,
-    );
-    expect(mean(shots), `rocks per run ${shots.join(' ')}`).toBeGreaterThanOrEqual(10.56);
-  });
-
-  it('takes no single fort under 4.5 rocks on average', () => {
-    for (let i = 120; i < 130; i++) {
-      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
-      expect(mean(shots), `${FORTS[i].name}: ${shots.join(' ')}`).toBeGreaterThanOrEqual(4.5);
-    }
-  });
-
-  it('keeps every fort at or over its measured baseline', () => {
-    for (let i = 120; i < 130; i++) {
-      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
-      expect(mean(shots), FORTS[i].name).toBeGreaterThanOrEqual(AUDIT_FLOOR[i] - 1e-3);
-    }
-  });
+  it.each(WORLDS.slice(7).map((w, n) => [n + 8, w.name] as const))(
+    'world %i (%s) takes the sloppy player as many rocks as its row, or the default rule, says',
+    (world) => {
+      const row = rows.get(world);
+      const shots = worldRocks(world);
+      expect(shots).toHaveLength(FORTS_PER_WORLD * 3);
+      const report = `rocks per run ${shots.join(' ')}`;
+      const previous = mean(worldRocks(world - 1));
+      if (row?.minAverage !== undefined) {
+        expect(mean(shots), report).toBeGreaterThanOrEqual(row.minAverage);
+      }
+      if (row?.overPrevious !== undefined) {
+        expect(mean(shots), report).toBeGreaterThanOrEqual(previous + row.overPrevious);
+      }
+      if (!row) expect(mean(shots), report).toBeGreaterThanOrEqual(previous + NEXT_WORLD_STEP);
+      const floor = row ? (row.minFort ?? 0) : NEXT_WORLD_MIN_FORT;
+      for (const i of forts(world)) {
+        expect(mean(rocks(i)), `${FORTS[i].name}: ${rocks(i).join(' ')}`).toBeGreaterThanOrEqual(
+          floor,
+        );
+      }
+    },
+  );
 });

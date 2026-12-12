@@ -1,20 +1,7 @@
 /** The goblin forts (pure data): blocks of wood, stone and ice, with goblins standing on top. */
-import { MEADOW_FORTS } from './forts-meadow';
-import { DESERT_FORTS } from './forts-desert';
-import { SNOWY_FORTS } from './forts-snowy';
-import { SWAMP_FORTS } from './forts-swamp';
-import { CAVE_FORTS } from './forts-caves';
-import { PIRATE_FORTS } from './forts-pirate';
-import { CANDY_FORTS } from './forts-candy';
-import { MOON_FORTS } from './forts-moon';
-import { JUNGLE_FORTS } from './forts-jungle';
-import { HAUNTED_FORTS } from './forts-haunted';
 import type { BoulderSpec, RampSpec } from './boulders';
 import type { PortalPairSpec } from './portals';
 import type { BeltSpec } from './belts';
-import { FACTORY_FORTS } from './forts-factory';
-import { SKY_FORTS } from './forts-sky';
-import { VOLCANO_FORTS } from './forts-volcano';
 
 export type BlockKind = 'wood' | 'stone' | 'ice' | 'tnt' | 'jelly' | 'glass';
 /** An axis-aligned box: centre in fort-local metres (x = 0 is the fort's middle, y = 0 the ground). */
@@ -145,22 +132,8 @@ export function goblinSpan(g: GoblinSpec): [number, number] {
 
 export { column } from './fort-column';
 
-/** Every fort in order; a world's forts are in its own file. */
-export const FORTS: Fort[] = [
-  ...MEADOW_FORTS,
-  ...SNOWY_FORTS,
-  ...DESERT_FORTS,
-  ...SWAMP_FORTS,
-  ...VOLCANO_FORTS,
-  ...SKY_FORTS,
-  ...CAVE_FORTS,
-  ...PIRATE_FORTS,
-  ...CANDY_FORTS,
-  ...MOON_FORTS,
-  ...JUNGLE_FORTS,
-  ...HAUNTED_FORTS,
-  ...FACTORY_FORTS,
-];
+/** Every fort in order, and the forts of each world (a world's forts are in its own file). */
+export { FORTS, WORLD_FORTS } from './world-forts';
 
 /** The top of a hook's tree: a little over the hook, or the top of its leaning trunk. */
 export const hookTreeTop = (h: HookSpec): number =>
@@ -269,4 +242,71 @@ export function fortBounds(fort: Fort): { minX: number; maxX: number; maxY: numb
     maxY = Math.max(maxY, hookTreeTop(h));
   }
   return { minX, maxX, maxY };
+}
+
+/**
+ * What a fort holds, counted: goblins by kind, blocks by kind, each element and its size. The
+ * fort-contents table in `tests/goblin-siege-fort-specs.ts` lists what each fort must at least have.
+ */
+export interface Features {
+  goblins: number;
+  plain: number;
+  helmet: number;
+  king: number;
+  balloon: number;
+  shield: number;
+  wood: number;
+  stone: number;
+  ice: number;
+  tnt: number;
+  jelly: number;
+  glass: number;
+  hooks: number;
+  ropes: number;
+  links: number;
+  pads: number;
+  movers: number;
+  zones: number;
+  boulders: number;
+  ramps: number;
+  portals: number;
+  belts: number;
+  /** Metres: `fortBounds(fort).maxY`. */
+  height: number;
+  /** Metres: `maxX - minX` of `fortBounds(fort)`. */
+  width: number;
+}
+
+/** Count what a fort holds (pure). */
+export function fortFeatures(fort: Fort): Features {
+  const goblins = (kind: GoblinKind) =>
+    fort.goblins.filter((g) => (g.kind ?? 'plain') === kind).length;
+  const blocks = (kind: BlockKind) => fort.blocks.filter((b) => b.kind === kind).length;
+  const bounds = fortBounds(fort);
+  return {
+    goblins: fort.goblins.length,
+    plain: goblins('plain'),
+    helmet: goblins('helmet'),
+    king: goblins('king'),
+    balloon: goblins('balloon'),
+    shield: goblins('shield'),
+    wood: blocks('wood'),
+    stone: blocks('stone'),
+    ice: blocks('ice'),
+    tnt: blocks('tnt'),
+    jelly: blocks('jelly'),
+    glass: blocks('glass'),
+    hooks: fort.hooks?.length ?? 0,
+    ropes: fort.ropes?.length ?? 0,
+    links: fort.links?.length ?? 0,
+    pads: fort.pads?.length ?? 0,
+    movers: fort.movers?.length ?? 0,
+    zones: fort.zones?.length ?? 0,
+    boulders: fort.boulders?.length ?? 0,
+    ramps: fort.ramps?.length ?? 0,
+    portals: fort.portals?.length ?? 0,
+    belts: fort.belts?.length ?? 0,
+    height: bounds.maxY,
+    width: bounds.maxX - bounds.minX,
+  };
 }

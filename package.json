@@ -20,6 +20,7 @@
     "check": "tsx scripts/check.ts",
     "audit": "tsx scripts/audit.ts",
     "shots": "tsx scripts/shots/main.ts",
+    "shots:world": "tsx scripts/shots-world.ts",
     "fore-assets": "tsx scripts/fore-assets/main.ts",
     "maps": "tsx scripts/maps/us-states.ts && tsx scripts/maps/world.ts",
     "worker:dev": "wrangler dev --config worker/wrangler.toml",
