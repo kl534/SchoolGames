@@ -39,15 +39,6 @@ import {
   makeBoulder,
   makeRamp,
 } from './boulders';
-import {
-  carriedBodies,
-  driveMovers,
-  makeKinematic,
-  moverSpeed,
-  placeMovers,
-  startingRiders,
-  type MoverBody,
-} from './movers';
 import { GRAVITY, LAUNCH_POINT, launchVelocity, type Aim } from './rules';
 import {
   FIXED_STEP,
@@ -280,9 +271,6 @@ export function createPhysics(): Physics {
   /** Balloon goblins whose balloon has popped, and the clock time their soft landing ends. */
   let popped: boolean[] = [];
   let softUntil: number[] = [];
-  /** The fort's moving platforms (kinematic blocks), and what each carries right now. */
-  let movers: MoverBody[] = [];
-  let carried = new Map<Body, { x: number; y: number }>();
   /** The ropes of the fort (then its plank links): constraints, the knot body and both ends. */
   let ropeList: {
     cons: (DistanceConstraint | PointToPointConstraint)[];
@@ -534,8 +522,6 @@ export function createPhysics(): Physics {
     balloons = [];
     popped = [];
     softUntil = [];
-    movers = [];
-    carried = new Map();
     pendingBlasts = [];
     rockBody = null;
     events = [];
@@ -611,7 +597,8 @@ export function createPhysics(): Physics {
   /** Still: asleep, or hardly moving (a body riding a mover: hardly moving against the mover). */
   const isStill = (body: Body): boolean => {
     if (body.sleepState === Body.SLEEPING) return true;
-    const frame = carried.get(body);
+    let frame: { x: number; y: number } | undefined;
+    for (const p of plugins) if ((frame = p.frame?.(body))) break;
     const vx = body.velocity.x - (frame?.x ?? 0);
     const vy = body.velocity.y - (frame?.y ?? 0);
     return Math.hypot(vx, vy) < STILL_SPEED && body.angularVelocity.length() < STILL_ANGULAR;
@@ -662,9 +649,7 @@ export function createPhysics(): Physics {
       if (balloons[i]) body.force.y += body.mass * GRAVITY;
     });
     plugins.forEach((p) => p.beforeStep?.());
-    driveMovers(movers, sinceBuild, FIXED_STEP);
     world.step(FIXED_STEP);
-    placeMovers(movers, sinceBuild + FIXED_STEP);
     plugins.forEach((p) => p.afterWorldStep?.());
     flushStrings();
     for (const rope of ropeList) if (!rope.snapped) rope.last = rope.ends();
@@ -763,19 +748,6 @@ export function createPhysics(): Physics {
 
     plugins.forEach((p) => p.afterSupport?.());
 
-    // What a mover carries is judged against the mover, and never sleeps (the mover never rests).
-    if (movers.length > 0) {
-      carried = carriedBodies(world.contacts, movers, (b) => {
-        const t = tags.get(b)?.type;
-        return t === 'block' || t === 'goblin';
-      });
-      for (const [body] of carried) {
-        if (body.type !== Body.DYNAMIC) continue;
-        body.allowSleep = false;
-        if (body.sleepState === Body.SLEEPING) body.wakeUp();
-      }
-    }
-
     let still = true;
     for (const body of world.bodies) {
       if (body === ground || body.type === Body.KINEMATIC) continue;
@@ -834,7 +806,6 @@ export function createPhysics(): Physics {
     scalars: [number, number, number, number, number, number, number, boolean, boolean];
     sturdiness: number;
     supportCheck: number;
-    carried: [Body, { x: number; y: number }][];
     plugins: unknown[];
   }
 
@@ -886,7 +857,6 @@ export function createPhysics(): Physics {
       rockRadius,
       sturdiness,
       supportCheck,
-      carried: [...carried].map(([b, v]) => [b, { ...v }]),
       plugins: plugins.map((p) => p.snapshot?.()),
       scalars: [clock, time, acc, stillFor, thudWait, guard, sinceBuild, dropping, touched],
     };
@@ -951,7 +921,6 @@ export function createPhysics(): Physics {
     // wakeUnsupported runs every few steps: its counter must come back too, or a replay checks for
     // lost support on different steps and plays out differently.
     supportCheck = snap.supportCheck;
-    carried = new Map(snap.carried.map(([b, v]) => [b, { ...v }]));
     plugins.forEach((p, i) => p.restore?.(snap.plugins[i]));
     [clock, time, acc, stillFor, thudWait, guard, sinceBuild] = snap.scalars as unknown as number[];
     dropping = snap.scalars[7];
@@ -1150,14 +1119,6 @@ export function createPhysics(): Physics {
         }
       });
       plugins.forEach((p) => p.built?.(fort));
-      // Moving platforms: their blocks turn kinematic, and what stands on them starts at their speed
-      // and never sleeps.
-      (fort.movers ?? []).forEach((spec) => {
-        const body = blocks[spec.block]!;
-        makeKinematic(body);
-        movers.push({ spec, body, x0: body.position.x, y0: body.position.y });
-      });
-      if (movers.length > 0) placeMovers(movers, 0);
       if (!dropping && (fort.links?.length ?? 0) > 0) {
         // A rope bridge sags a little under its load: let it settle before the fort shows.
         for (let i = 0; i < BRIDGE_SAG_STEPS; i++) {
@@ -1166,20 +1127,7 @@ export function createPhysics(): Physics {
         }
         events = [];
       }
-      if (movers.length > 0) {
-        // What stands on a mover starts at its speed and never sleeps.
-        for (const r of startingRiders(fort)) {
-          const body = r.kind === 'block' ? blocks[r.index]! : goblins[r.index];
-          const m = movers[r.mover];
-          body.allowSleep = false;
-          body.wakeUp();
-          body.velocity.set(
-            m.spec.axis === 'x' ? moverSpeed(m.spec, 0) : 0,
-            m.spec.axis === 'y' ? moverSpeed(m.spec, 0) : 0,
-            0,
-          );
-        }
-      }
+      plugins.forEach((p) => p.ready?.(fort));
       if (!dropping) {
         for (const body of world.bodies) if (body !== ground && body.allowSleep) body.sleep();
       }
