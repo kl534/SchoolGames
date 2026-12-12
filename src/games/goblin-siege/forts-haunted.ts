@@ -1,4 +1,5 @@
 /** World 12, Haunted Castle: forts 111 to 120 (the tenth, the Ghost King's Tower, is the last fort). */
+import { tunedForts, type Tuning } from './tuning';
 import { column } from './fort-column';
 import type { BlockKind, Fort, GoblinSpec, ZoneSpec } from './forts';
 import { bridge, pane } from './forts-candy';
@@ -6,7 +7,6 @@ import { JungleParts } from './forts-jungle';
 import { keep, perch, sturdyFrame, tower, frame } from './forts-moon';
 import type { PortalPairSpec } from './portals';
 
-const round = (n: number) => Math.round(n * 1000) / 1000;
 const stone: BlockKind = 'stone';
 
 /** Parts, and teleport portals (pairs of rings) and low gravity zones. */
@@ -34,27 +34,22 @@ export class HauntedParts extends JungleParts {
   }
 }
 
-/** The whole fort moved sideways by `dx` (a small nudge that was found with the audit). */
-export const shifted = (fort: Fort, dx: number): Fort => {
-  if (dx === 0) return fort;
-  const mv = <T extends { x: number }>(o: T): T => ({ ...o, x: round(o.x + dx) });
-  return {
-    ...fort,
-    blocks: fort.blocks.map(mv),
-    goblins: fort.goblins.map(mv),
-    ...(fort.hooks ? { hooks: fort.hooks.map(mv) } : {}),
-    ...(fort.pads ? { pads: fort.pads.map(mv) } : {}),
-    ...(fort.boulders ? { boulders: fort.boulders.map(mv) } : {}),
-    ...(fort.ramps ? { ramps: fort.ramps.map(mv) } : {}),
-    ...(fort.zones ? { zones: fort.zones.map(mv) } : {}),
-    ...(fort.portals ? { portals: fort.portals.map((p) => ({ a: mv(p.a), b: mv(p.b) })) } : {}),
-  };
-};
+/** Each fort's tuning, found with `npm run tune` (a different one is just another roll). */
+export const TUNING: Tuning[] = [
+  { shift: 0.45, raise: 0 },
+  { shift: 0.5, raise: 0 },
+  { shift: 0.2, raise: 0 },
+  { shift: -0.15, raise: 0 },
+  { shift: -0.05, raise: 0 },
+  { shift: -0.2, raise: 0 },
+  { shift: -0.1, raise: 0 },
+  { shift: 0.3, raise: 0 },
+  { shift: 0.3, raise: 0 },
+  { shift: -0.1, raise: 0 },
+];
 
-/** Each fort's nudge sideways (m), found with the audit (a different one is just another roll). */
-const SHIFT = [0.45, 0.5, 0.2, -0.15, -0.05, -0.2, -0.1, 0.3, 0.3, -0.1];
-
-export const HAUNTED_FORTS: Fort[] = (() => {
+/** The forts as drawn, before their tuning. */
+const drawn = (): Fort[] => {
   // 111: a warm-up: a pumpkin patch of wood and stone with five goblins.
   const patch = new HauntedParts();
   patch.add(tower(-4.0, 2.0, [1.8, 1.8], 'wood', 'wood'));
@@ -272,5 +267,10 @@ export const HAUNTED_FORTS: Fort[] = (() => {
       { x: -3.0, kind: 'balloon', y: 7.4 },
       { x: 3.2, kind: 'balloon', y: 8.4 },
     ]),
-  ].map((fort, n) => shifted(fort, SHIFT[n]));
-})();
+  ];
+};
+
+/** The world's forts with the given tuning (the tuner tries others). */
+export const buildHauntedForts = (tuning: Tuning[]): Fort[] => tunedForts(drawn(), tuning);
+
+export const HAUNTED_FORTS: Fort[] = buildHauntedForts(TUNING);

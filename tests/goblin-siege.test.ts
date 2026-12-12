@@ -1,9 +1,6 @@
 import { reachedAfter, startFortIn, worldsOpen } from '../src/games/goblin-siege/start';
 import { describe, expect, it } from 'vitest';
 import {
-  balloonTie,
-  BALLOON_R,
-  BALLOON_UP,
   BLOCK_DEPTH,
   FORT_X,
   FORTS,
@@ -16,17 +13,12 @@ import {
   MAX_FORT_H,
   MAX_FORT_W,
   MAX_THICK,
-  PAD_H,
-  PAD_W,
   fortBounds,
   goblinSize,
   goblinSpan,
   goblinY,
-  isHung,
-  isMover,
   SHIELD_H,
   SHIELD_W,
-  HOOK_TRUNK_W,
   type BlockSpec,
   type Features,
 } from '../src/games/goblin-siege/forts';
@@ -36,12 +28,10 @@ import {
   CHOCK,
   RAMP_FLAT,
   RAMP_MAX_SLOPE,
-  rampSlope,
-  rampTopAt,
 } from '../src/games/goblin-siege/boulders';
 import { buildJungle, MONKEYS, PARROTS, VINE_BOTTOM_MIN } from '../src/games/goblin-siege/jungle';
 import { BATS, buildHaunted, GHOSTS, PUMPKINS } from '../src/games/goblin-siege/haunted';
-import { PORTAL_GAP, PORTAL_R, PORTAL_X_MIN } from '../src/games/goblin-siege/portals';
+import { PORTAL_GAP, PORTAL_R } from '../src/games/goblin-siege/portals';
 import {
   CRATES,
   GEARS,
@@ -51,17 +41,8 @@ import {
   buildFactory,
   PUFF_EVERY,
 } from '../src/games/goblin-siege/factory';
-import {
-  BELT_GRIP,
-  BELT_H,
-  BELT_SPEED,
-  beltProblems,
-  beltStop,
-  blocksOnBelt,
-  goblinsOnBelt,
-} from '../src/games/goblin-siege/belts';
+import { BELT_GRIP, BELT_H, BELT_SPEED } from '../src/games/goblin-siege/belts';
 import { chevronOffset } from '../src/games/goblin-siege/belt-view';
-import { ROCK_R } from '../src/games/goblin-siege/physics';
 import {
   aimFromDrag,
   CALL_LINES,
@@ -89,8 +70,7 @@ import {
   type ShotOutcome,
 } from '../src/games/goblin-siege/rules';
 import { beltAim, kingFort, portalAim } from '../src/games/goblin-siege/dev';
-import { moverOffset, startingRiders } from '../src/games/goblin-siege/movers';
-import { ZONE_R_MAX, ZONE_R_MIN, ZONE_X_MIN } from '../src/games/goblin-siege/zones';
+import { moverOffset } from '../src/games/goblin-siege/movers';
 import {
   fireworkBursts,
   FIREWORK_LIFE,
@@ -116,6 +96,30 @@ import {
 } from '../src/games/goblin-siege/views';
 import { VOICE_LINES } from '../src/games/goblin-siege/voice';
 import manifest from '../src/games/goblin-siege/game.json';
+import {
+  balloonProblems,
+  beltLayoutProblems,
+  goblinProblems,
+  layoutProblems,
+  moverProblems,
+  overlapProblems,
+  padProblems,
+  portalProblems,
+  rampBoulderProblems,
+  restingProblems,
+  ropeProblems,
+  sizeProblems,
+  thicknessProblems,
+  zoneProblems,
+} from '../src/games/goblin-siege/forts-check';
+import { TUNING as MOON_TUNING } from '../src/games/goblin-siege/forts-moon';
+import { TUNING as JUNGLE_TUNING } from '../src/games/goblin-siege/forts-jungle';
+import { TUNING as HAUNTED_TUNING } from '../src/games/goblin-siege/forts-haunted';
+import {
+  buildFactoryForts,
+  TUNING as FACTORY_TUNING,
+} from '../src/games/goblin-siege/forts-factory';
+import { NO_TUNING, tuned } from '../src/games/goblin-siege/tuning';
 import { FORT_SPECS } from './goblin-siege-fort-specs';
 import { THEMES } from './goblin-siege-themes';
 import { frozenHash, loadFrozen } from './goblin-siege-audit-cache';
@@ -667,24 +671,8 @@ describe('glass', () => {
 });
 
 describe('moving platforms', () => {
-  it('keeps every moving platform valid: a wood or stone plank, never hung, one mover a block', () => {
-    FORTS.forEach((f) => {
-      const seen = new Set<number>();
-      for (const m of f.movers ?? []) {
-        expect(f.blocks[m.block], `${f.name}: mover block`).toBeDefined();
-        expect(seen.has(m.block), `${f.name}: one mover a block`).toBe(false);
-        seen.add(m.block);
-        expect(['x', 'y']).toContain(m.axis);
-        expect(m.range).toBeGreaterThanOrEqual(0.5);
-        expect(m.range).toBeLessThanOrEqual(2);
-        expect(m.period).toBeGreaterThanOrEqual(4);
-        expect(m.period).toBeLessThanOrEqual(7);
-        expect(['wood', 'stone'], `${f.name}: a mover never breaks`).toContain(
-          f.blocks[m.block].kind,
-        );
-        expect(isHung(f, m.block), `${f.name}: a mover is not hung`).toBe(false);
-      }
-    });
+  it('keeps every moving platform valid, its sweep clear and its riders seated', () => {
+    FORTS.forEach((f) => expect(moverProblems(f), f.name).toEqual([]));
   });
 
   it('follows start + range x sin(2 pi t / period)', () => {
@@ -694,124 +682,6 @@ describe('moving platforms', () => {
     expect(moverOffset(m, 2.5)).toBeCloseTo(0, 9);
     expect(moverOffset(m, 3.75)).toBeCloseTo(-1.5, 9);
     expect(moverOffset(m, 5)).toBeCloseTo(0, 9);
-  });
-
-  it('keeps every mover sweep clear of other blocks, hooks, pads and goblins', () => {
-    FORTS.forEach((f) => {
-      const ms = f.movers ?? [];
-      if (ms.length === 0) return;
-      const riders = startingRiders(f);
-      const rider = (kind: 'block' | 'goblin', index: number) =>
-        riders.find((r) => r.kind === kind && r.index === index);
-      /** The region something occupies over a whole swing of mover `mi`. */
-      const sweep = (box: { x0: number; x1: number; y0: number; y1: number }, mi: number) => {
-        const m = ms[mi];
-        return m.axis === 'x'
-          ? { ...box, x0: box.x0 - m.range, x1: box.x1 + m.range }
-          : { ...box, y0: box.y0 - m.range, y1: box.y1 + m.range };
-      };
-      const hit = (
-        a: { x0: number; x1: number; y0: number; y1: number },
-        b: { x0: number; x1: number; y0: number; y1: number },
-      ) =>
-        Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > EPS &&
-        Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > EPS;
-      const blockBox = (b: BlockSpec) => ({
-        x0: b.x - b.w / 2,
-        x1: b.x + b.w / 2,
-        y0: b.y - b.h / 2,
-        y1: b.y + b.h / 2,
-      });
-      const goblinBox = (g: (typeof f.goblins)[number]) => {
-        const [x0, x1] = goblinSpan(g);
-        const y = goblinY(f, g);
-        const h = goblinSize(g).h;
-        // A balloon goblin takes the balloon over him too.
-        return {
-          x0,
-          x1,
-          y0: y - h / 2,
-          y1: y + h / 2 + (g.kind === 'balloon' ? BALLOON_UP + BALLOON_R : 0),
-        };
-      };
-      // What moves: each mover, then what rides it, as boxes swept over its swing.
-      const moving: { label: string; mi: number; box: ReturnType<typeof blockBox> }[] = [];
-      ms.forEach((m, mi) =>
-        moving.push({ label: `mover ${m.block}`, mi, box: sweep(blockBox(f.blocks[m.block]), mi) }),
-      );
-      for (const r of riders) {
-        const box =
-          r.kind === 'block' ? blockBox(f.blocks[r.index]) : goblinBox(f.goblins[r.index]);
-        moving.push({
-          label: `${r.kind} ${r.index} on mover ${r.mover}`,
-          mi: r.mover,
-          box: sweep(box, r.mover),
-        });
-      }
-      for (const a of moving) {
-        f.blocks.forEach((b, n) => {
-          if (isMover(f, n) || rider('block', n)) return;
-          expect(hit(a.box, blockBox(b)), `${f.name}: ${a.label} sweeps into block ${n}`).toBe(
-            false,
-          );
-        });
-        f.goblins.forEach((g, n) => {
-          if (rider('goblin', n)) return;
-          expect(hit(a.box, goblinBox(g)), `${f.name}: ${a.label} sweeps into goblin ${n}`).toBe(
-            false,
-          );
-        });
-        for (const h of f.hooks ?? []) {
-          const base = h.base ?? h.x;
-          const tree = { x0: base - HOOK_TRUNK_W / 2, x1: base + HOOK_TRUNK_W / 2, y0: 0, y1: h.y };
-          expect(hit(a.box, tree), `${f.name}: ${a.label} sweeps into a hook tree`).toBe(false);
-        }
-        for (const p of f.pads ?? []) {
-          const pad = { x0: p.x - PAD_W / 2, x1: p.x + PAD_W / 2, y0: 0, y1: PAD_H };
-          expect(hit(a.box, pad), `${f.name}: ${a.label} sweeps into a pad`).toBe(false);
-        }
-        // And never down into the ground.
-        expect(a.box.y0, `${f.name}: ${a.label} sweeps down to the ground`).toBeGreaterThanOrEqual(
-          1.3,
-        );
-      }
-      // Two movers (and their riders) never sweep into each other.
-      moving.forEach((a, n) =>
-        moving.slice(n + 1).forEach((b) => {
-          if (a.mi === b.mi) return;
-          expect(hit(a.box, b.box), `${f.name}: ${a.label} and ${b.label}`).toBe(false);
-        }),
-      );
-      // Everything stays inside the fort's bounds, sweeps included.
-      const bounds = fortBounds(f);
-      for (const a of moving) {
-        expect(a.box.x0).toBeGreaterThanOrEqual(bounds.minX - EPS);
-        expect(a.box.x1).toBeLessThanOrEqual(bounds.maxX + EPS);
-        expect(a.box.y1).toBeLessThanOrEqual(bounds.maxY + EPS);
-      }
-      expect(bounds.maxX - bounds.minX, f.name).toBeLessThanOrEqual(MAX_FORT_W);
-      expect(bounds.maxY, f.name).toBeLessThanOrEqual(MAX_FORT_H);
-    });
-  });
-
-  it('seats every goblin on a mover at least 0.2 m from the plank ends, with the plank under him', () => {
-    FORTS.forEach((f) => {
-      for (const r of startingRiders(f)) {
-        if (r.kind !== 'goblin') continue;
-        const g = f.goblins[r.index];
-        const plank = f.blocks[f.movers![r.mover].block];
-        const [left, right] = goblinSpan(g);
-        expect(
-          left - (plank.x - plank.w / 2),
-          `${f.name}: goblin ${r.index}`,
-        ).toBeGreaterThanOrEqual(0.2 - EPS);
-        expect(
-          plank.x + plank.w / 2 - right,
-          `${f.name}: goblin ${r.index}`,
-        ).toBeGreaterThanOrEqual(0.2 - EPS);
-        expect(goblinY(f, g) - goblinSize(g).h / 2).toBeCloseTo(plank.y + plank.h / 2, 6);
-      }
-    });
   });
 
   it('counts the sweep of a mover in the fort bounds', () => {
@@ -830,16 +700,7 @@ describe('moving platforms', () => {
 
 describe('low gravity zones', () => {
   it('keeps every low gravity zone valid', () => {
-    FORTS.forEach((f) => {
-      for (const z of f.zones ?? []) {
-        expect(z.r, `${f.name}: radius`).toBeGreaterThanOrEqual(ZONE_R_MIN);
-        expect(z.r, `${f.name}: radius`).toBeLessThanOrEqual(ZONE_R_MAX);
-        expect(z.x, `${f.name}: x`).toBeGreaterThanOrEqual(ZONE_X_MIN);
-        expect(z.x + z.r, `${f.name}: x`).toBeLessThanOrEqual(8);
-        expect(z.y - z.r, `${f.name}: y`).toBeGreaterThanOrEqual(0);
-        expect(z.y + z.r, `${f.name}: y`).toBeLessThanOrEqual(MAX_FORT_H + 2);
-      }
-    });
+    FORTS.forEach((f) => expect(zoneProblems(f), f.name).toEqual([]));
   });
 });
 
@@ -848,13 +709,7 @@ describe('boulders and ramps', () => {
     expect([BOULDER_R, BOULDER_MASS, RAMP_FLAT, RAMP_MAX_SLOPE, CHOCK]).toEqual([
       0.5, 120, 1.2, 35, 0.2,
     ]);
-    for (const f of FORTS) {
-      for (const r of f.ramps ?? []) {
-        expect(rampSlope(r), `${f.name}: slope`).toBeLessThanOrEqual(RAMP_MAX_SLOPE);
-        expect(r.y, `${f.name}: ramps stand on the ground`).toBe(0);
-        expect(r.w, `${f.name}: width`).toBeGreaterThan(RAMP_FLAT);
-      }
-    }
+    FORTS.forEach((f) => expect(rampBoulderProblems(f), f.name).toEqual([]));
   });
 });
 
@@ -864,71 +719,7 @@ describe('teleport portals', () => {
     // The rock must be able to come out of a ring: nothing within PORTAL_R + ROCK_R of a ring's
     // centre, both rings clear of the ground, ring a in front (x down to -8) and ring b in or
     // behind the fort.
-    const near = (cx: number, cy: number, x0: number, x1: number, y0: number, y1: number) =>
-      Math.hypot(cx - Math.min(Math.max(cx, x0), x1), cy - Math.min(Math.max(cy, y0), y1));
-    const clear = PORTAL_R + ROCK_R;
-    for (const f of FORTS) {
-      f.portals?.forEach((p, n) => {
-        const label = `${f.name} pair ${n}`;
-        expect(p.a.x, `${label}: ring a`).toBeGreaterThanOrEqual(PORTAL_X_MIN);
-        expect(p.a.x, `${label}: ring a is in front of ring b`).toBeLessThan(p.b.x);
-        expect(p.b.x, `${label}: ring b is in or behind the fort`).toBeGreaterThanOrEqual(
-          fortBounds(f).minX,
-        );
-        for (const [name, c] of [
-          ['a', p.a],
-          ['b', p.b],
-        ] as const) {
-          expect(c.y, `${label} ring ${name}: above the ground`).toBeGreaterThanOrEqual(
-            PORTAL_R + 0.2,
-          );
-          for (const b of f.blocks) {
-            expect(
-              near(c.x, c.y, b.x - b.w / 2, b.x + b.w / 2, b.y - b.h / 2, b.y + b.h / 2),
-              `${label} ring ${name}: block at ${b.x}, ${b.y}`,
-            ).toBeGreaterThan(clear);
-          }
-          for (const g of f.goblins) {
-            const size = goblinSize(g);
-            const y = goblinY(f, g);
-            const [left, right] = goblinSpan(g);
-            expect(
-              near(c.x, c.y, left, right, y - size.h / 2, y + size.h / 2),
-              `${label} ring ${name}: goblin at ${g.x}`,
-            ).toBeGreaterThan(clear);
-          }
-          for (const h of f.hooks ?? []) {
-            expect(Math.hypot(c.x - h.x, c.y - h.y), `${label} ring ${name}: hook`).toBeGreaterThan(
-              clear,
-            );
-          }
-          for (const pad of f.pads ?? []) {
-            expect(
-              near(c.x, c.y, pad.x - PAD_W / 2, pad.x + PAD_W / 2, 0, PAD_H),
-              `${label} ring ${name}: pad`,
-            ).toBeGreaterThan(clear);
-          }
-          for (const r of f.ramps ?? []) {
-            expect(
-              near(c.x, c.y, r.x - r.w / 2, r.x + r.w / 2, r.y, r.y + r.h),
-              `${label} ring ${name}: ramp`,
-            ).toBeGreaterThan(clear);
-          }
-          for (const b of f.boulders ?? []) {
-            expect(
-              Math.hypot(c.x - b.x, c.y - b.y),
-              `${label} ring ${name}: boulder`,
-            ).toBeGreaterThan(clear);
-          }
-          for (const z of f.zones ?? []) {
-            expect(
-              Math.hypot(c.x - z.x, c.y - z.y),
-              `${label} ring ${name}: zone centre`,
-            ).toBeGreaterThan(clear);
-          }
-        }
-      });
-    }
+    FORTS.forEach((f) => expect(portalProblems(f), f.name).toEqual([]));
   });
 
   it('aims the ?portal=1 dev shot at ring a so the rock goes through', () => {
@@ -941,85 +732,12 @@ describe('teleport portals', () => {
 describe('conveyor belts', () => {
   it('keeps the belt numbers and every belt valid', () => {
     expect([BELT_H, BELT_SPEED, BELT_GRIP]).toEqual([0.3, 1.2, 6]);
-    for (const f of FORTS) {
-      for (const [n, belt] of (f.belts ?? []).entries()) {
-        expect(beltProblems(f, belt), `${f.name} belt ${n}`).toEqual([]);
-        expect(['left', 'right']).toContain(belt.dir);
-        expect(belt.w, `${f.name} belt ${n}`).toBeGreaterThanOrEqual(2);
-        expect(belt.y, `${f.name} belt ${n}: above the ground`).toBeGreaterThan(BELT_H + 0.5);
-        // The stop is a block at least 0.4 tall at the downstream end, over the belt.
-        const stop = f.blocks[beltStop(f, belt)];
-        expect(stop.h).toBeGreaterThanOrEqual(0.4);
-        const sign = belt.dir === 'right' ? 1 : -1;
-        expect(sign * (stop.x + (sign * stop.w) / 2)).toBeCloseTo(
-          sign * (belt.x + (sign * belt.w) / 2),
-          2,
-        );
-        // Everything on the belt starts touching: the fort is still at the start.
-        expect(blocksOnBelt(f, belt).length + goblinsOnBelt(f, belt).length).toBeGreaterThan(1);
-      }
-    }
+    FORTS.forEach((f) => expect(beltLayoutProblems(f), f.name).toEqual([]));
   });
 
   it('keeps every belt clear of blocks, hooks, pads, ramps, portals, boulders and standing goblins', () => {
-    const near = (cx: number, cy: number, x0: number, x1: number, y0: number, y1: number) =>
-      Math.hypot(cx - Math.min(Math.max(cx, x0), x1), cy - Math.min(Math.max(cy, y0), y1));
-    for (const f of FORTS) {
-      for (const [n, belt] of (f.belts ?? []).entries()) {
-        const label = `${f.name} belt ${n}`;
-        const x0 = belt.x - belt.w / 2;
-        const x1 = belt.x + belt.w / 2;
-        const y0 = belt.y - BELT_H;
-        const y1 = belt.y;
-        // Blocks may touch the belt (they stand on it) but never overlap it. A mover's sweep counts.
-        f.blocks.forEach((b, i) => {
-          const m = f.movers?.find((k) => k.block === i);
-          const rx = m?.axis === 'x' ? m.range : 0;
-          const ry = m?.axis === 'y' ? m.range : 0;
-          // A mover's sweep keeps 0.3 m from the belt's ends: the stop must never be bumped.
-          const gap = m ? 0.3 : 0;
-          const overlapX =
-            Math.min(b.x + b.w / 2 + rx + gap, x1) - Math.max(b.x - b.w / 2 - rx - gap, x0);
-          const overlapY = Math.min(b.y + b.h / 2 + ry, y1) - Math.max(b.y - b.h / 2 - ry, y0);
-          expect(overlapX > 1e-6 && overlapY > 1e-6, `${label}: block ${i} at ${b.x}, ${b.y}`).toBe(
-            false,
-          );
-        });
-        for (const h of f.hooks ?? []) {
-          expect(near(h.x, h.y, x0, x1, y0, y1), `${label}: hook`).toBeGreaterThan(HOOK_TRUNK_W);
-        }
-        for (const p of f.pads ?? []) {
-          expect(near(p.x, 0.2, x0, x1, y0, y1), `${label}: pad`).toBeGreaterThan(PAD_W / 2);
-        }
-        for (const r of f.ramps ?? []) {
-          const lo = Math.max(r.x - r.w / 2, x0);
-          const hi = Math.min(r.x + r.w / 2, x1);
-          expect(hi - lo > 0 && Math.min(r.y + r.h, y1) > Math.max(r.y, y0), `${label}: ramp`).toBe(
-            false,
-          );
-        }
-        for (const bd of f.boulders ?? []) {
-          expect(near(bd.x, bd.y, x0, x1, y0, y1), `${label}: boulder`).toBeGreaterThan(BOULDER_R);
-        }
-        for (const pair of f.portals ?? []) {
-          for (const c of [pair.a, pair.b]) {
-            expect(near(c.x, c.y, x0, x1, y0, y1), `${label}: portal ring`).toBeGreaterThan(
-              PORTAL_R + ROCK_R,
-            );
-          }
-        }
-        // No goblin stands anywhere under a belt (he would be put on it), unless he rides it.
-        const riders = new Set(goblinsOnBelt(f, belt));
-        f.goblins.forEach((g, i) => {
-          if (g.kind === 'balloon' || riders.has(i)) return;
-          if (Math.abs(g.x - belt.x) >= belt.w / 2) return;
-          expect(
-            goblinY(f, g) - goblinSize(g).h / 2,
-            `${label}: goblin ${i} at ${g.x} stands under the belt`,
-          ).toBeGreaterThanOrEqual(y1 - 1e-6);
-        });
-      }
-    }
+    // beltLayoutProblems (above) checks the clearances too; this names the rule.
+    FORTS.forEach((f) => expect(beltLayoutProblems(f), f.name).toEqual([]));
   });
 
   it('scrolls the belt chevrons the way the belt runs', () => {
@@ -1073,7 +791,6 @@ describe('nextFort', () => {
 const overlap = (a: [number, number], b: [number, number]) =>
   Math.min(a[1], b[1]) - Math.max(a[0], b[0]);
 const xs = (b: BlockSpec): [number, number] => [b.x - b.w / 2, b.x + b.w / 2];
-const ys = (b: BlockSpec): [number, number] => [b.y - b.h / 2, b.y + b.h / 2];
 const EPS = 1e-6;
 
 describe('forts', () => {
@@ -1094,16 +811,8 @@ describe('forts', () => {
       jelly: 1.2,
       glass: 0.5,
     });
-    for (const f of FORTS) {
-      for (const b of f.blocks) {
-        expect(Math.min(b.w, b.h), `${f.name}: ${JSON.stringify(b)}`).toBeLessThanOrEqual(
-          MAX_THICK[b.kind] + 1e-9,
-        );
-        // Ice cubes stay at most 1 x 1 and TNT is exactly 1 x 1.
-        if (b.kind === 'ice') expect(Math.min(b.w, b.h)).toBeLessThanOrEqual(1);
-        if (b.kind === 'tnt') expect([b.w, b.h]).toEqual([1, 1]);
-      }
-    }
+    // Ice cubes stay at most 1 x 1 and TNT is exactly 1 x 1.
+    FORTS.forEach((f) => expect(thicknessProblems(f), f.name).toEqual([]));
   });
 
   it('sizes goblins by kind', () => {
@@ -1139,310 +848,89 @@ describe('forts', () => {
     const fort = FORTS[i];
 
     it('rests every block on the ground or on a block it overlaps by 0.2 m (a hung block or a mover need not)', () => {
-      fort.blocks.forEach((b, n) => {
-        // A moving platform floats on purpose (it is kinematic).
-        if (isHung(fort, n) || isMover(fort, n)) return;
-        const bottom = b.y - b.h / 2;
-        const onGround = Math.abs(bottom) < EPS;
-        const onBlock = fort.blocks.some(
-          (o) => o !== b && Math.abs(ys(o)[1] - bottom) < EPS && overlap(xs(o), xs(b)) >= 0.2 - EPS,
-        );
-        // A belt holds up what stands on it (and the stop at its end, fully over it).
-        const onBelt = (fort.belts ?? []).some(
-          (o) =>
-            Math.abs(o.y - bottom) < EPS &&
-            overlap([o.x - o.w / 2, o.x + o.w / 2], xs(b)) >= Math.min(0.2, b.w) - EPS,
-        );
-        // A chock sits on a ramp's flat top.
-        const onRamp = (fort.ramps ?? []).some(
-          (r) =>
-            Math.abs(rampTopAt(r, b.x - b.w / 2) - bottom) < EPS &&
-            Math.abs(rampTopAt(r, b.x + b.w / 2) - bottom) < EPS,
-        );
-        expect(onGround || onBlock || onBelt || onRamp, `block at ${b.x},${b.y}`).toBe(true);
-      });
+      expect(restingProblems(fort)).toEqual([]);
     });
 
     it('ties every rope to a real block and hook, and keeps the hook trees clear of everything', () => {
-      for (const r of fort.ropes ?? []) {
-        expect(fort.blocks[r.block], 'rope block').toBeDefined();
-        expect(fort.hooks?.[r.hook], 'rope hook').toBeDefined();
-      }
-      for (const [a, b] of fort.links ?? []) {
-        expect(fort.blocks[a] && fort.blocks[b], 'link planks').toBeTruthy();
-        // The right end of the first meets the left end of the next, a little apart.
-        const gap =
-          fort.blocks[b].x - fort.blocks[b].w / 2 - (fort.blocks[a].x + fort.blocks[a].w / 2);
-        expect(gap).toBeGreaterThan(0);
-        expect(gap).toBeLessThan(0.5);
-        expect(fort.blocks[a].y).toBeCloseTo(fort.blocks[b].y, 6);
-      }
-      // A hung block really is held: it has a rope, or a chain of links that reaches one.
-      fort.blocks.forEach((_, n) => {
-        if (!isHung(fort, n)) return;
-        const held = new Set((fort.ropes ?? []).map((r) => r.block));
-        let grew = true;
-        while (grew) {
-          grew = false;
-          for (const [a, b] of fort.links ?? []) {
-            if (held.has(a) !== held.has(b)) {
-              held.add(a);
-              held.add(b);
-              grew = true;
-            }
-          }
-        }
-        expect(held.has(n), `block ${n} hangs on nothing`).toBe(true);
-      });
-      for (const h of fort.hooks ?? []) {
-        const base = h.base ?? h.x;
-        const trunk: [number, number] = [base - HOOK_TRUNK_W / 2, base + HOOK_TRUNK_W / 2];
-        for (const b of fort.blocks) {
-          const clash = overlap(trunk, xs(b)) > EPS && b.y - b.h / 2 < h.y - EPS;
-          expect(clash, `hook tree at ${base} in block ${JSON.stringify(b)}`).toBe(false);
-        }
-        for (const g of fort.goblins) {
-          const size = goblinSize(g);
-          const clash =
-            overlap(trunk, goblinSpan(g)) > EPS && goblinY(fort, g) - size.h / 2 < h.y - EPS;
-          expect(clash, `hook tree at ${base} in goblin at ${g.x}`).toBe(false);
-        }
-      }
+      expect(ropeProblems(fort)).toEqual([]);
     });
 
     it('has no two blocks overlapping', () => {
-      fort.blocks.forEach((a, n) => {
-        fort.blocks.slice(n + 1).forEach((b) => {
-          const clash = overlap(xs(a), xs(b)) > EPS && overlap(ys(a), ys(b)) > EPS;
-          expect(clash, `${JSON.stringify(a)} and ${JSON.stringify(b)}`).toBe(false);
-        });
-      });
+      expect(overlapProblems(fort)).toEqual([]);
     });
 
     it('stands every goblin fully on a block top at least 1.5 m up, 0.9 m apart', () => {
-      for (const g of fort.goblins.filter((k) => k.kind !== 'balloon')) {
-        const size = goblinSize(g);
-        const y = goblinY(fort, g) - size.h / 2;
-        expect(y).toBeGreaterThanOrEqual(1.5 - EPS);
-        // A shield goblin's shield is part of its width: it stands fully over its block.
-        const [left, right] = goblinSpan(g);
-        const support = fort.blocks.filter(
-          (b) =>
-            Math.abs(b.y + b.h / 2 - y) < EPS &&
-            b.x - b.w / 2 <= left + EPS &&
-            b.x + b.w / 2 >= right - EPS,
-        );
-        // A goblin riding a belt stands on the belt, fully over it.
-        const onBelt = (fort.belts ?? []).some(
-          (o) =>
-            Math.abs(o.y - y) < EPS && o.x - o.w / 2 <= left + EPS && o.x + o.w / 2 >= right - EPS,
-        );
-        expect(support.length > 0 || onBelt, `goblin at ${g.x}`).toBe(true);
-        // A TNT crate never holds a goblin up.
-        expect(
-          support.length > 0 && support.every((b) => b.kind === 'tnt'),
-          `goblin at ${g.x} on TNT`,
-        ).toBe(false);
-        // Nothing sits inside the goblin.
-        for (const b of fort.blocks) {
-          const inside =
-            overlap(goblinSpan(g), xs(b)) > EPS && overlap([y, y + size.h], ys(b)) > EPS;
-          expect(inside).toBe(false);
-        }
-      }
-      // Goblins riding one belt press against each other on purpose (the fort starts still).
-      const together = (a: number, b: number) =>
-        (fort.belts ?? []).some((o) => {
-          const riding = goblinsOnBelt(fort, o);
-          return riding.includes(a) && riding.includes(b);
-        });
-      fort.goblins.forEach((a, n) => {
-        fort.goblins.slice(n + 1).forEach((b, m) => {
-          if (together(n, n + 1 + m)) return;
-          const gap = Math.max(0.9, (goblinSize(a).w + goblinSize(b).w) / 2 + 0.2);
-          // Balloon goblins hang at their own heights: only a pair at about one height needs the gap.
-          if (a.kind === 'balloon' || b.kind === 'balloon') {
-            const near = Math.abs(goblinY(fort, a) - goblinY(fort, b)) < 1.5;
-            if (!near) return;
-          }
-          expect(Math.abs(a.x - b.x)).toBeGreaterThanOrEqual(gap - EPS);
-          // The shields count too: the two goblins' spans are at least 0.2 m apart.
-          const [a0, a1] = goblinSpan(a);
-          const [b0, b1] = goblinSpan(b);
-          if (a.kind !== 'balloon' && b.kind !== 'balloon') {
-            expect(
-              Math.max(a0 - b1, b0 - a1),
-              `goblins at ${a.x} and ${b.x}`,
-            ).toBeGreaterThanOrEqual(0.2 - EPS);
-          }
-        });
-      });
+      expect(goblinProblems(fort)).toEqual([]);
     });
 
     it('floats every balloon goblin 1.5 m over its tie point, under 12 m and clear of everything', () => {
-      const balloons = fort.goblins.filter((g) => g.kind === 'balloon');
-      for (const g of balloons) {
-        expect(g.y, 'a balloon goblin needs its height').toBeDefined();
-        const tie = balloonTie(fort, g);
-        expect(g.y! - GOBLIN_H / 2).toBeGreaterThanOrEqual(tie.top + 1.5 - EPS);
-        expect(g.y! + BALLOON_UP + BALLOON_R).toBeLessThanOrEqual(12 + EPS);
-        const box: [number, number] = [g.x - GOBLIN_W / 2, g.x + GOBLIN_W / 2];
-        const rows: [number, number] = [g.y! - GOBLIN_H / 2, g.y! + GOBLIN_H / 2];
-        for (const b of fort.blocks) {
-          expect(overlap(box, xs(b)) > EPS && overlap(rows, ys(b)) > EPS, 'goblin in a block').toBe(
-            false,
-          );
-          // The balloon circle against the block's box.
-          const cx = Math.min(Math.max(g.x, b.x - b.w / 2), b.x + b.w / 2);
-          const cy = Math.min(Math.max(g.y! + BALLOON_UP, b.y - b.h / 2), b.y + b.h / 2);
-          expect(
-            Math.hypot(g.x - cx, g.y! + BALLOON_UP - cy),
-            'balloon in a block',
-          ).toBeGreaterThan(BALLOON_R);
-        }
-        for (const o of fort.goblins) {
-          if (o === g) continue;
-          const size = goblinSize(o);
-          const oy = goblinY(fort, o);
-          const [o0, o1] = goblinSpan(o);
-          const cx = Math.min(Math.max(g.x, o0), o1);
-          const cy = Math.min(Math.max(g.y! + BALLOON_UP, oy - size.h / 2), oy + size.h / 2);
-          expect(
-            Math.hypot(g.x - cx, g.y! + BALLOON_UP - cy),
-            'balloon in a goblin',
-          ).toBeGreaterThan(BALLOON_R);
-          expect(
-            overlap(box, [o0, o1]) > EPS && overlap(rows, [oy - size.h / 2, oy + size.h / 2]) > EPS,
-            'goblin in a goblin',
-          ).toBe(false);
-        }
-      }
+      expect(balloonProblems(fort)).toEqual([]);
     });
 
     it('keeps bounce pads on the ground, clear of blocks, hooks and each other, with nothing on them', () => {
-      const pads = fort.pads ?? [];
-      pads.forEach((p, n) => {
-        const span: [number, number] = [p.x - PAD_W / 2, p.x + PAD_W / 2];
-        const b = fortBounds(fort);
-        expect(b.minX, 'the fort width counts the pad').toBeLessThanOrEqual(span[0] + EPS);
-        expect(b.maxX, 'the fort width counts the pad').toBeGreaterThanOrEqual(span[1] - EPS);
-        for (const block of fort.blocks) {
-          const clash = overlap(span, xs(block)) > EPS && overlap([0, PAD_H], ys(block)) > EPS;
-          expect(clash, `pad at ${p.x} in block ${JSON.stringify(block)}`).toBe(false);
-          // Nothing rests on a pad: no block sits right on its top.
-          const rests = overlap(span, xs(block)) > EPS && Math.abs(ys(block)[0] - PAD_H) < EPS;
-          expect(rests, `block on the pad at ${p.x}`).toBe(false);
-        }
-        for (const h of fort.hooks ?? []) {
-          const base = h.base ?? h.x;
-          expect(
-            overlap(span, [base - HOOK_TRUNK_W / 2, base + HOOK_TRUNK_W / 2]),
-          ).toBeLessThanOrEqual(EPS);
-        }
-        for (const g of fort.goblins) {
-          const size = goblinSize(g);
-          if (g.kind === 'balloon') continue;
-          expect(
-            overlap(span, goblinSpan(g)) > EPS && goblinY(fort, g) - size.h / 2 < PAD_H,
-            'goblin on a pad',
-          ).toBe(false);
-        }
-        pads
-          .slice(n + 1)
-          .forEach((o) => expect(Math.abs(o.x - p.x)).toBeGreaterThanOrEqual(PAD_W - EPS));
-      });
+      expect(padProblems(fort)).toEqual([]);
     });
 
     it('keeps ramps clear of blocks, hooks and pads, and boulders resting still on a flat top, chocked at a ramp head', () => {
-      for (const r of fort.ramps ?? []) {
-        const span: [number, number] = [r.x - r.w / 2, r.x + r.w / 2];
-        const rows: [number, number] = [r.y, r.y + r.h];
-        for (const b of fort.blocks) {
-          // A chock may stand on a ramp's flat top (its bottom is the ramp top there).
-          const onTop = Math.abs(ys(b)[0] - (r.y + r.h)) < EPS;
-          expect(
-            overlap(span, xs(b)) > EPS && overlap(rows, ys(b)) > EPS && !onTop,
-            `ramp in block ${JSON.stringify(b)}`,
-          ).toBe(false);
-        }
-        for (const p of fort.pads ?? []) {
-          expect(overlap(span, [p.x - PAD_W / 2, p.x + PAD_W / 2])).toBeLessThanOrEqual(EPS);
-        }
-        for (const h of fort.hooks ?? []) {
-          const base = h.base ?? h.x;
-          expect(
-            overlap(span, [base - HOOK_TRUNK_W / 2, base + HOOK_TRUNK_W / 2]),
-          ).toBeLessThanOrEqual(EPS);
-        }
-        for (const g of fort.goblins) {
-          if (g.kind === 'balloon') continue;
-          expect(overlap(span, goblinSpan(g)) > EPS && goblinY(fort, g) - 0.45 < r.y + r.h).toBe(
-            false,
-          );
-        }
-      }
-      for (const [n, o] of (fort.boulders ?? []).entries()) {
-        const left = o.x - BOULDER_R;
-        const right = o.x + BOULDER_R;
-        const bottom = o.y - BOULDER_R;
-        // It rests fully over a flat block top or a ramp's flat top.
-        const onBlock = fort.blocks.some(
-          (b) =>
-            Math.abs(ys(b)[1] - bottom) < EPS && xs(b)[0] <= left + EPS && xs(b)[1] >= right - EPS,
-        );
-        const ramp = (fort.ramps ?? []).find(
-          (r) => Math.abs(r.y + r.h - bottom) < EPS && Math.abs(rampTopAt(r, o.x) - bottom) < EPS,
-        );
-        let onRamp = false;
-        if (ramp) {
-          const flat: [number, number] =
-            ramp.dir === 'right'
-              ? [ramp.x - ramp.w / 2, ramp.x - ramp.w / 2 + RAMP_FLAT]
-              : [ramp.x + ramp.w / 2 - RAMP_FLAT, ramp.x + ramp.w / 2];
-          onRamp = left >= flat[0] - EPS && right <= flat[1] + EPS;
-          if (onRamp) {
-            // At the head of a ramp it is held on its downhill side by a chock (a wood 0.2 x 0.2 block).
-            const downhill = ramp.dir === 'right' ? right : left;
-            const chock = fort.blocks.find(
-              (b) =>
-                b.kind === 'wood' &&
-                b.w === CHOCK &&
-                b.h === CHOCK &&
-                Math.abs(b.y - b.h / 2 - bottom + BOULDER_R) < 1 &&
-                Math.abs(ramp.dir === 'right' ? xs(b)[0] - downhill : xs(b)[1] - downhill) < EPS,
-            );
-            expect(chock, `boulder ${n} needs a chock`).toBeDefined();
-          }
-        }
-        expect(onBlock || onRamp, `boulder ${n} rests on a flat top`).toBe(true);
-        // Nothing overlaps it.
-        for (const b of fort.blocks) {
-          const cx = Math.min(Math.max(o.x, xs(b)[0]), xs(b)[1]);
-          const cy = Math.min(Math.max(o.y, ys(b)[0]), ys(b)[1]);
-          expect(Math.hypot(o.x - cx, o.y - cy), `boulder ${n} in block`).toBeGreaterThan(
-            BOULDER_R - 1e-3,
-          );
-        }
-        for (const g of fort.goblins) {
-          if (g.kind === 'balloon') continue;
-          const [g0, g1] = goblinSpan(g);
-          const gy = goblinY(fort, g);
-          const cx = Math.min(Math.max(o.x, g0), g1);
-          const cy = Math.min(Math.max(o.y, gy - 0.45), gy + 0.45);
-          expect(Math.hypot(o.x - cx, o.y - cy), `boulder ${n} in goblin`).toBeGreaterThan(
-            BOULDER_R,
-          );
-        }
-      }
+      expect(rampBoulderProblems(fort)).toEqual([]);
     });
 
     it('is at most 12 m wide and 12 m tall, uses two kinds of block and has 1 x 1 TNT', () => {
-      const b = fortBounds(fort);
-      expect(b.maxX - b.minX).toBeLessThanOrEqual(MAX_FORT_W);
-      expect(b.maxY).toBeLessThanOrEqual(MAX_FORT_H);
-      expect(new Set(fort.blocks.map((k) => k.kind)).size).toBeGreaterThanOrEqual(2);
-      for (const k of fort.blocks) if (k.kind === 'tnt') expect([k.w, k.h]).toEqual([1, 1]);
+      expect(sizeProblems(fort)).toEqual([]);
+      expect(thicknessProblems(fort)).toEqual([]);
     });
+
+    it('passes every layout check the tuner uses', () => {
+      expect(layoutProblems(fort)).toEqual([]);
+    });
+  });
+});
+
+describe('fort tuning and the layout checks the tuner shares', () => {
+  const worlds = [
+    ['Moon Base', MOON_TUNING],
+    ['Jungle Temple', JUNGLE_TUNING],
+    ['Haunted Castle', HAUNTED_TUNING],
+    ['Robot Factory', FACTORY_TUNING],
+  ] as const;
+
+  it.each(worlds)('keeps every %s tuning inside the tuning range', (_name, tuning) => {
+    expect(tuning).toHaveLength(FORTS_PER_WORLD);
+    for (const t of tuning) {
+      expect(Math.abs(t.shift)).toBeLessThanOrEqual(1);
+      expect(Math.abs(t.raise)).toBeLessThanOrEqual(1.2);
+    }
+  });
+
+  it('applies a tuning: no tuning is the fort itself, a shift moves every x, a raise only balloons', () => {
+    const fort = FORTS[121];
+    expect(tuned(fort, NO_TUNING)).toBe(fort);
+    const moved = tuned(fort, { shift: 0.5, raise: 0 });
+    expect(moved.blocks[0].x).toBeCloseTo(fort.blocks[0].x + 0.5, 9);
+    expect(moved.blocks.map((b) => b.y)).toEqual(fort.blocks.map((b) => b.y));
+    const lifted = tuned(FORTS[125], { shift: 0, raise: 0.6 });
+    FORTS[125].goblins.forEach((g, n) => {
+      expect(lifted.goblins[n].x).toBe(g.x);
+      expect(lifted.goblins[n].y).toBe(
+        g.kind === 'balloon' ? Math.round((g.y! + 0.6) * 1000) / 1000 : g.y,
+      );
+    });
+    expect(buildFactoryForts(FACTORY_TUNING)).toEqual(WORLD_FORTS[12]);
+  });
+
+  it('finds what is wrong: a floating block, a balloon too low, a goblin in a block', () => {
+    const fort = FORTS[0];
+    expect(layoutProblems(fort)).toEqual([]);
+    const floating = {
+      ...fort,
+      blocks: [...fort.blocks, { kind: 'wood' as const, x: 0, y: 6, w: 0.3, h: 0.3 }],
+    };
+    expect(restingProblems(floating).length).toBeGreaterThan(0);
+    const low = { ...fort, goblins: [...fort.goblins, { x: 0, kind: 'balloon' as const, y: 2.5 }] };
+    expect(balloonProblems(low).length).toBeGreaterThan(0);
+    const thick = { ...fort, blocks: [{ kind: 'wood' as const, x: 0, y: 1, w: 2, h: 2 }] };
+    expect(thicknessProblems(thick).length).toBeGreaterThan(0);
+    expect(layoutProblems(thick).length).toBeGreaterThan(0);
   });
 });
 

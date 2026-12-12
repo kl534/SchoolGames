@@ -1,4 +1,5 @@
 /** World 13, Robot Factory: forts 121 to 130 (the tenth, the Robo-King's Assembly Line, is the last fort). */
+import { tunedForts, type Tuning } from './tuning';
 import { column } from './fort-column';
 import type { BeltSpec } from './belts';
 import type { BlockKind, Fort, GoblinKind, GoblinSpec } from './forts';
@@ -65,31 +66,22 @@ const plain: Rider = { goblin: 'plain' };
 const helmet: Rider = { goblin: 'helmet' };
 const crate = (w = 0.5, h = 0.5, block: BlockKind = 'wood'): Rider => ({ block, w, h });
 
-/** The whole fort moved sideways by `dx` (a small nudge that was found with the audit). */
-export const shifted = (fort: Fort, dx: number): Fort => {
-  if (dx === 0) return fort;
-  const mv = <T extends { x: number }>(o: T): T => ({ ...o, x: round(o.x + dx) });
-  return {
-    ...fort,
-    blocks: fort.blocks.map(mv),
-    goblins: fort.goblins.map(mv),
-    ...(fort.hooks ? { hooks: fort.hooks.map(mv) } : {}),
-    ...(fort.pads ? { pads: fort.pads.map(mv) } : {}),
-    ...(fort.boulders ? { boulders: fort.boulders.map(mv) } : {}),
-    ...(fort.ramps ? { ramps: fort.ramps.map(mv) } : {}),
-    ...(fort.zones ? { zones: fort.zones.map(mv) } : {}),
-    ...(fort.portals ? { portals: fort.portals.map((p) => ({ a: mv(p.a), b: mv(p.b) })) } : {}),
-    ...(fort.belts ? { belts: fort.belts.map(mv) } : {}),
-  };
-};
+/** Each fort's tuning, found with `npm run tune` (a fort's layout is chaotic: a hand's breadth either way decides how many rocks the sloppy player needs). */
+export const TUNING: Tuning[] = [
+  { shift: 0.2, raise: -1.2 },
+  { shift: 0.2, raise: 0 },
+  { shift: -0.2, raise: 0.3 },
+  { shift: 0.3, raise: -0.3 },
+  { shift: 0.2, raise: 0.3 },
+  { shift: 0.4, raise: 0.6 },
+  { shift: -0.9, raise: 0.6 },
+  { shift: -0.4, raise: 0.6 },
+  { shift: 0.9, raise: 1.2 },
+  { shift: -0.3, raise: -0.6 },
+];
 
-/** Each fort's nudge sideways (m), found with the audit (a different one is just another roll). */
-const SHIFT = [0.2, 0.2, -0.2, 0.3, 0.2, 0.4, -0.9, -0.4, 0.9, -0.3];
-
-/** Each fort's balloon goblins moved up or down (m), found the same way. */
-const RAISE = [-1.2, 0, 0.3, -0.3, 0.3, 0.6, 0.6, 0.6, 1.2, -0.6];
-
-export const FACTORY_FORTS: Fort[] = (() => {
+/** The forts as drawn, before their tuning. */
+const drawn = (): Fort[] => {
   // 121: a warm-up: a scrap shed of stone and wood, five goblins.
   const shed = new FactoryParts();
   shed.add(tower(-4.2, 2.0, [1.8, 1.8], stone, 'wood'));
@@ -302,16 +294,10 @@ export const FACTORY_FORTS: Fort[] = (() => {
       { x: -1.6, kind: 'balloon', y: 8.4 },
       { x: 2.6, kind: 'balloon', y: 9.4 },
     ]),
-  ]
-    .map((fort, n) => shifted(fort, SHIFT[n]))
-    .map((fort, n) =>
-      RAISE[n] === 0
-        ? fort
-        : {
-            ...fort,
-            goblins: fort.goblins.map((g) =>
-              g.kind === 'balloon' ? { ...g, y: round(g.y! + RAISE[n]) } : g,
-            ),
-          },
-    );
-})();
+  ];
+};
+
+/** The world's forts with the given tuning (the tuner tries others). */
+export const buildFactoryForts = (tuning: Tuning[]): Fort[] => tunedForts(drawn(), tuning);
+
+export const FACTORY_FORTS: Fort[] = buildFactoryForts(TUNING);

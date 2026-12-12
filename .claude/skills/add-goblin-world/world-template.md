@@ -32,8 +32,8 @@ balloon, shield and King goblins; hooks and ropes, links (rope bridges), bounce 
 
 Default rule (no row in `tests/goblin-siege-difficulty.ts`): the world's saved average is at least
 the previous world's + 0.2 rocks, and no fort under 4.5 rocks. State a different rule here and
-add a `DIFFICULTY` row only if the owner asked for one. The agent tunes sturdiness (and fort details)
-to meet it; it never loosens the audit.
+add a `DIFFICULTY` row only if the owner asked for one. The agent tunes with `npm run tune -- --world <N>`
+(each fort's `TUNING`), then sturdiness and fort details if that is not enough; it never loosens the audit.
 
 ## 4. Forts (`forts-<id>.ts`, `<ID>_FORTS`, one per row; the 10th has the King)
 

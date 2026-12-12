@@ -1,4 +1,5 @@
 /** World 11, Jungle Temple: forts 101 to 110 (the tenth, the Jungle King's Temple, is the last fort). */
+import { tunedForts, type Tuning } from './tuning';
 import { CHOCK, type BoulderSpec, type RampSpec } from './boulders';
 import { column } from './fort-column';
 import type { BlockKind, BlockSpec, Fort, GoblinSpec } from './forts';
@@ -56,21 +57,6 @@ export class JungleParts extends CandyParts {
   }
 }
 
-/** The whole fort moved sideways by `dx` (a small nudge that was found with the audit). */
-export const shifted = (fort: Fort, dx: number): Fort => {
-  if (dx === 0) return fort;
-  const mv = <T extends { x: number }>(o: T): T => ({ ...o, x: round(o.x + dx) });
-  return {
-    ...fort,
-    blocks: fort.blocks.map(mv),
-    goblins: fort.goblins.map(mv),
-    ...(fort.hooks ? { hooks: fort.hooks.map(mv) } : {}),
-    ...(fort.pads ? { pads: fort.pads.map(mv) } : {}),
-    ...(fort.boulders ? { boulders: fort.boulders.map(mv) } : {}),
-    ...(fort.ramps ? { ramps: fort.ramps.map(mv) } : {}),
-  };
-};
-
 /** A stepped tower: sturdy frames of the given widths one on top of the next, each `h` tall. */
 const zig = (
   x: number,
@@ -89,10 +75,22 @@ const zigSpots = (x: number, widths: number[]): number[] => [
   x,
 ];
 
-/** Each fort's nudge sideways (m), found with the audit (a different one is just another roll). */
-const SHIFT = [0, 0.1, -0.4, 0.3, -0.1, 0.2, -0.2, -0.2, 0.5, -0.3];
+/** Each fort's tuning, found with `npm run tune` (a different one is just another roll). */
+export const TUNING: Tuning[] = [
+  { shift: 0, raise: 0 },
+  { shift: 0.1, raise: 0 },
+  { shift: -0.4, raise: 0 },
+  { shift: 0.3, raise: 0 },
+  { shift: -0.1, raise: 0 },
+  { shift: 0.2, raise: 0 },
+  { shift: -0.2, raise: 0 },
+  { shift: -0.2, raise: 0 },
+  { shift: 0.5, raise: 0 },
+  { shift: -0.3, raise: 0 },
+];
 
-export const JUNGLE_FORTS: Fort[] = (() => {
+/** The forts as drawn, before their tuning. */
+const drawn = (): Fort[] => {
   // 101: a warm-up: a vine hut of wood and stone with five goblins.
   const hut = new JungleParts();
   hut.add(tower(-4.2, 2.0, [1.8, 1.8], 'wood', 'wood'));
@@ -298,7 +296,12 @@ export const JUNGLE_FORTS: Fort[] = (() => {
       { x: 0.2, kind: 'balloon', y: 9.0 },
       { x: -3.0, kind: 'balloon', y: 7.4 },
     ]),
-  ].map((fort, n) => shifted(fort, SHIFT[n]));
-})();
+  ];
+};
+
+/** The world's forts with the given tuning (the tuner tries others). */
+export const buildJungleForts = (tuning: Tuning[]): Fort[] => tunedForts(drawn(), tuning);
+
+export const JUNGLE_FORTS: Fort[] = buildJungleForts(TUNING);
 
 export type { BlockSpec };
