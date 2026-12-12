@@ -25,8 +25,10 @@ const START_BUTTON = '.sg-overlay .sg-btn-primary';
 
 type ShotScript = (page: Page, size: Size) => Promise<void>;
 
-interface Shot {
+export interface Shot {
   size: Size;
+  /** Shown in the sheet's corner instead of the size. */
+  label?: string;
   png: Buffer;
   errors: string[];
   threw: boolean;
@@ -41,7 +43,7 @@ function withTopic(target: string): string {
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-async function shoot(
+export async function shoot(
   browser: Browser,
   origin: string,
   target: string,
@@ -114,13 +116,13 @@ async function shoot(
 }
 
 /** Draw the screenshots on a canvas in a blank page and return it as a JPEG. */
-async function composeSheet(browser: Browser, shots: Shot[]): Promise<Buffer> {
+export async function composeSheet(browser: Browser, shots: Shot[]): Promise<Buffer> {
   const layout = sheetLayout(shots.length);
   const cells = shots.map((shot, i) => {
     const cell = layout.cells[i];
     return {
       rect: cellRect(shot.size, cell),
-      label: `${shot.size.w}×${shot.size.h}`,
+      label: shot.label ?? `${shot.size.w}×${shot.size.h}`,
       cell,
       data: shot.png.length ? `data:image/png;base64,${shot.png.toString('base64')}` : '',
     };
@@ -160,6 +162,31 @@ async function composeSheet(browser: Browser, shots: Shot[]): Promise<Buffer> {
   }
 }
 
+/** Start the dev server (unless `--url` points at one) and headless Chromium. */
+export async function openShots(
+  url?: string,
+): Promise<{ origin: string; browser: Browser; close: () => Promise<void> }> {
+  let server: ViteDevServer | undefined;
+  let origin = url;
+  if (!origin) {
+    server = await createServer({ root, logLevel: 'silent', server: { port: 0 } });
+    await server.listen();
+    origin = `http://localhost:${(server.httpServer!.address() as AddressInfo).port}`;
+  }
+  const browser = await chromium.launch({
+    executablePath: process.env.SG_CHROME || undefined,
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio'],
+  });
+  return {
+    origin,
+    browser,
+    close: async () => {
+      await browser.close();
+      await server?.close();
+    },
+  };
+}
+
 async function main(): Promise<number> {
   const options = parseShotArgs(process.argv.slice(2));
   let script: ShotScript | undefined;
@@ -170,24 +197,15 @@ async function main(): Promise<number> {
     script = mod.default;
   }
 
-  let server: ViteDevServer | undefined;
-  let browser: Browser | undefined;
+  let opened: Awaited<ReturnType<typeof openShots>> | undefined;
   let failed = false;
   try {
-    let origin = options.url;
-    if (!origin) {
-      server = await createServer({ root, logLevel: 'silent', server: { port: 0 } });
-      await server.listen();
-      origin = `http://localhost:${(server.httpServer!.address() as AddressInfo).port}`;
-    }
-    browser = await chromium.launch({
-      executablePath: process.env.SG_CHROME || undefined,
-      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio'],
-    });
+    opened = await openShots(options.url);
+    const { origin, browser } = opened;
     const outDir = resolve(root, options.out);
     await mkdir(outDir, { recursive: true });
     for (const target of options.targets) {
-      const one = (size: Size) => shoot(browser!, origin!, target, size, options, script);
+      const one = (size: Size) => shoot(browser, origin, target, size, options, script);
       const shots: Shot[] = [];
       if (options.serial) for (const size of options.sizes) shots.push(await one(size));
       else shots.push(...(await Promise.all(options.sizes.map(one))));
@@ -204,16 +222,17 @@ async function main(): Promise<number> {
       if (shots.some((s) => s.threw)) failed = true;
     }
   } finally {
-    await browser?.close();
-    await server?.close();
+    await opened?.close();
   }
   return failed ? 1 : 0;
 }
 
-main().then(
-  (code) => process.exit(code),
-  (e) => {
-    console.error(e instanceof Error ? e.message : e);
-    process.exit(1);
-  },
-);
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main().then(
+    (code) => process.exit(code),
+    (e) => {
+      console.error(e instanceof Error ? e.message : e);
+      process.exit(1);
+    },
+  );
+}
