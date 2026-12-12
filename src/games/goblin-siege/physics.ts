@@ -31,10 +31,8 @@ import {
   goblinY,
   type BlockKind,
   type Fort,
-  type ZoneSpec,
   ropeEnd,
 } from './forts';
-import { applyZones } from './zones';
 import {
   BOULDER_R,
   BOULDER_ROLL_SPEED,
@@ -314,7 +312,6 @@ export function createPhysics(): Physics {
   let shieldShot = false;
   /** The fort's moving platforms (kinematic blocks), and what each carries right now. */
   let movers: MoverBody[] = [];
-  let zones: ZoneSpec[] = [];
   /** The fort's teleport portals, and the clock time the rock may next enter one. */
   let portals: PortalPairSpec[] = [];
   let portalUntil = -Infinity;
@@ -632,7 +629,6 @@ export function createPhysics(): Physics {
     shields = [];
     shieldShot = false;
     movers = [];
-    zones = [];
     portals = [];
     portalUntil = -Infinity;
     belts = [];
@@ -771,7 +767,7 @@ export function createPhysics(): Physics {
     goblins.forEach((body, i) => {
       if (balloons[i]) body.force.y += body.mass * GRAVITY;
     });
-    applyZones(zones, world.bodies);
+    plugins.forEach((p) => p.beforeStep?.());
     driveMovers(movers, sinceBuild, FIXED_STEP);
     world.step(FIXED_STEP);
     placeMovers(movers, sinceBuild + FIXED_STEP);
@@ -1301,6 +1297,7 @@ export function createPhysics(): Physics {
           balloons[index] = { rope, anchor, block: tie.block, x: tie.x };
         }
       });
+      plugins.forEach((p) => p.built?.(fort));
       // Conveyor belts: static boxes (never blocks), each with the index of its stop block.
       (fort.belts ?? []).forEach((spec, index) => {
         const body = new Body({
@@ -1323,7 +1320,6 @@ export function createPhysics(): Physics {
       for (const r of startingBeltRiders(fort)) {
         (r.kind === 'block' ? blocks[r.index]! : goblins[r.index]).allowSleep = false;
       }
-      zones = (fort.zones ?? []).slice();
       portals = (fort.portals ?? []).slice();
       // Moving platforms: their blocks turn kinematic, and what stands on them starts at their speed
       // and never sleeps.
