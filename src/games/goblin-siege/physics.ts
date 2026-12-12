@@ -40,7 +40,6 @@ import {
   makeRamp,
 } from './boulders';
 import { beltStop, BELT_H, driveBelts, startingBeltRiders, type BeltBody } from './belts';
-import { PORTAL_GAP, portalHit, type PortalPairSpec } from './portals';
 import {
   carriedBodies,
   driveMovers,
@@ -289,9 +288,6 @@ export function createPhysics(): Physics {
   let softUntil: number[] = [];
   /** The fort's moving platforms (kinematic blocks), and what each carries right now. */
   let movers: MoverBody[] = [];
-  /** The fort's teleport portals, and the clock time the rock may next enter one. */
-  let portals: PortalPairSpec[] = [];
-  let portalUntil = -Infinity;
   /** The fort's conveyor belts, and the bodies whose sleep a belt has turned off while they ride. */
   let belts: BeltBody[] = [];
   let beltRiders = new Set<Body>();
@@ -548,8 +544,6 @@ export function createPhysics(): Physics {
     popped = [];
     softUntil = [];
     movers = [];
-    portals = [];
-    portalUntil = -Infinity;
     belts = [];
     beltRiders = new Set();
     carried = new Map();
@@ -701,24 +695,7 @@ export function createPhysics(): Physics {
     thudWait -= FIXED_STEP;
     if (guard > 0 && !dropping) guard -= FIXED_STEP;
 
-    // The rock that flies into a ring comes out of the other, same velocity and spin.
-    if (rockBody && portals.length > 0 && clock >= portalUntil) {
-      const hit = portalHit(portals, rockBody.position.x, rockBody.position.y);
-      if (hit) {
-        rockBody.position.set(hit.exit.x, hit.exit.y, 0);
-        rockBody.previousPosition.copy(rockBody.position);
-        rockBody.interpolatedPosition.copy(rockBody.position);
-        rockBody.aabbNeedsUpdate = true;
-        portalUntil = clock + PORTAL_GAP;
-        events.push({
-          type: 'portal',
-          pair: hit.pair,
-          from: hit.from,
-          x: hit.enter.x,
-          y: hit.enter.y,
-        });
-      }
-    }
+    plugins.forEach((p) => p.afterClock?.());
 
     for (const body of removals) {
       if (world.bodies.includes(body)) world.removeBody(body);
@@ -879,7 +856,6 @@ export function createPhysics(): Physics {
     scalars: [number, number, number, number, number, number, number, boolean, boolean];
     sturdiness: number;
     supportCheck: number;
-    portalUntil: number;
     carried: [Body, { x: number; y: number }][];
     beltRiders: Body[];
     plugins: unknown[];
@@ -933,7 +909,6 @@ export function createPhysics(): Physics {
       rockRadius,
       sturdiness,
       supportCheck,
-      portalUntil,
       beltRiders: [...beltRiders],
       carried: [...carried].map(([b, v]) => [b, { ...v }]),
       plugins: plugins.map((p) => p.snapshot?.()),
@@ -1000,7 +975,6 @@ export function createPhysics(): Physics {
     // wakeUnsupported runs every few steps: its counter must come back too, or a replay checks for
     // lost support on different steps and plays out differently.
     supportCheck = snap.supportCheck;
-    portalUntil = snap.portalUntil;
     beltRiders = new Set(snap.beltRiders);
     carried = new Map(snap.carried.map(([b, v]) => [b, { ...v }]));
     plugins.forEach((p, i) => p.restore?.(snap.plugins[i]));
@@ -1223,7 +1197,6 @@ export function createPhysics(): Physics {
       for (const r of startingBeltRiders(fort)) {
         (r.kind === 'block' ? blocks[r.index]! : goblins[r.index]).allowSleep = false;
       }
-      portals = (fort.portals ?? []).slice();
       // Moving platforms: their blocks turn kinematic, and what stands on them starts at their speed
       // and never sleeps.
       (fort.movers ?? []).forEach((spec) => {
@@ -1281,7 +1254,6 @@ export function createPhysics(): Physics {
       touched = false;
       plugins.forEach((p) => p.launch?.());
       rolled = rolled.map(() => false);
-      portalUntil = -Infinity;
       time = 0;
       stillFor = 0;
       acc = 0;

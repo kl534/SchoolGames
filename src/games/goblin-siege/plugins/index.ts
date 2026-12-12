@@ -7,13 +7,15 @@
  */
 import type { ElementDef } from '../elements';
 import { breakablesElement } from './breakables';
-import { shieldsElement } from './shields';
 import { padsElement } from './pads';
+import { portalsElement } from './portals';
+import { shieldsElement } from './shields';
 import { zonesElement } from './zones';
 
 export const ELEMENTS: ElementDef[] = [
-  breakablesElement,
   shieldsElement,
   zonesElement,
   padsElement,
+  portalsElement,
+  breakablesElement,
 ];
