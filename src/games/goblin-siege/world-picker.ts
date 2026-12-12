@@ -1,4 +1,7 @@
-/** The world picker shown before a run: a card for every world reached; one tap starts there. */
+/**
+ * The world picker shown before a run: a card for every world. The worlds reached can be tapped and
+ * start there; the ones not reached yet are shown greyed out with a lock and cannot be picked.
+ */
 import { FORTS_PER_WORLD, WORLDS } from './worlds';
 
 export interface WorldPicker {
@@ -25,11 +28,14 @@ export function showWorldPicker(options: {
   cards.className = 'gs-picker-cards';
   root.append(title, cards);
 
-  WORLDS.slice(0, options.open).forEach((world, i) => {
+  WORLDS.forEach((world, i) => {
+    const locked = i >= options.open;
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'gs-world';
-    card.classList.toggle('current', i === options.current);
+    card.classList.toggle('current', i === options.current && !locked);
+    card.classList.toggle('locked', locked);
+    card.disabled = locked;
     card.style.setProperty('--sky', hex(world.sky));
     card.style.setProperty('--ground', hex(world.ground));
     const number = document.createElement('span');
@@ -40,15 +46,19 @@ export function showWorldPicker(options: {
     name.textContent = world.name;
     const forts = document.createElement('span');
     forts.className = 'gs-world-forts';
-    forts.textContent =
-      i === options.current
+    forts.textContent = locked
+      ? '🔒 Locked'
+      : i === options.current
         ? `▶ Fort ${options.currentFort + 1}`
         : `Forts ${i * FORTS_PER_WORLD + 1}–${(i + 1) * FORTS_PER_WORLD}`;
+    if (locked) card.setAttribute('aria-label', `World ${i + 1}, ${world.name}: locked`);
     card.append(number, name, forts);
-    card.addEventListener('click', () => {
-      root.remove();
-      options.onPick(i);
-    });
+    if (!locked) {
+      card.addEventListener('click', () => {
+        root.remove();
+        options.onPick(i);
+      });
+    }
     cards.appendChild(card);
   });
 
