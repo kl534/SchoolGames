@@ -27,6 +27,7 @@ import { buildCandy } from './candy';
 import { buildMoon } from './moon';
 import { buildJungle } from './jungle';
 import { buildHaunted } from './haunted';
+import { buildFactory } from './factory';
 import { FORT_X } from './forts';
 import { WORLDS, type WorldTheme } from './worlds';
 
@@ -421,6 +422,10 @@ export function buildScenery(scene: Scene): Scenery {
   const haunted = buildHaunted();
   scene.add(haunted.group);
 
+  // Robot Factory extras: a steel wall with gears, steam pipes, blinking lights and a waving robot arm.
+  const factory = buildFactory();
+  scene.add(factory.group);
+
   // Five puffy clouds drifting slowly to the right, and round again.
   const clouds: { group: Group; speed: number }[] = [];
   const puff = new SphereGeometry(1, 12, 8);
@@ -472,6 +477,7 @@ export function buildScenery(scene: Scene): Scenery {
       if (moon.group.visible) moon.update(elapsed);
       if (jungle.group.visible) jungle.update(elapsed, delta);
       if (haunted.group.visible) haunted.update(elapsed);
+      if (factory.group.visible) factory.update(elapsed);
       if (swamp.visible) {
         for (let i = 0; i < FIREFLIES; i++) {
           flyData[i * 3] = flyHome[i * 3] + Math.sin(elapsed * 0.5 + i * 1.7) * 1.2;
@@ -533,10 +539,12 @@ export function buildScenery(scene: Scene): Scenery {
       jungle.group.visible = theme.extras === 'jungle';
       const isHaunted = theme.extras === 'haunted';
       haunted.group.visible = isHaunted;
+      const isFactory = theme.extras === 'factory';
+      factory.group.visible = isFactory;
       // Underground and on the Moon: no clouds or sun disc. The caves light is a little dimmer and
       // cooler; the Moon's a little bright and cool, so everything reads clearly.
-      for (const c of clouds) c.group.visible = !isCaves && !isMoon && !isHaunted;
-      sunDisc.visible = !isCaves && !isMoon && !isHaunted;
+      for (const c of clouds) c.group.visible = !isCaves && !isMoon && !isHaunted && !isFactory;
+      sunDisc.visible = !isCaves && !isMoon && !isHaunted && !isFactory;
       hemi.color.set(isCaves ? 0xb4b8ff : isMoon ? 0xdfe6ff : isHaunted ? 0xc9c0ff : 0xffffff);
       hemi.intensity = isCaves ? 1.2 : isMoon ? 1.7 : isHaunted ? 1.5 : 1.4;
       sun.color.set(isCaves ? 0xc8d0ff : isMoon ? 0xe6edff : isHaunted ? 0xd8d0ff : 0xffffff);

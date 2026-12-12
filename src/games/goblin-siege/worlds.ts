@@ -21,7 +21,8 @@ export interface WorldTheme {
     | 'candy'
     | 'moon'
     | 'jungle'
-    | 'haunted';
+    | 'haunted'
+    | 'factory';
   /** The Goblin King's cape and crown trim in this world. */
   kingCape: number;
   kingTrim: number;
@@ -38,7 +39,8 @@ export interface WorldTheme {
     | 'candy'
     | 'space'
     | 'feathers'
-    | 'ghost';
+    | 'ghost'
+    | 'robot';
   /** The colour of stone blocks here (a dark obsidian in the Volcano). */
   stoneTint: number;
   /** How sturdy the forts here are: 1 in the Meadow, more in each later world (see `physics.build`). */
@@ -204,6 +206,19 @@ export const WORLDS: WorldTheme[] = [
     kingGear: 'ghost',
     stoneTint: 0x7d7f8c,
     sturdiness: 3.2,
+  },
+  {
+    name: 'Robot Factory',
+    sky: 0x37474f,
+    ground: 0x607d8b,
+    dirt: 0x546e7a,
+    hills: [0x455a64, 0x3d5059, 0x4f6570],
+    extras: 'factory',
+    kingCape: 0xff7043,
+    kingTrim: 0xffeb3b,
+    kingGear: 'robot',
+    stoneTint: 0x90a4ae,
+    sturdiness: 3.4,
   },
 ];
 
