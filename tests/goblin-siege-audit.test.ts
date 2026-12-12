@@ -163,7 +163,7 @@ describe('each world is a little harder than the last', () => {
     FORTS.forEach((_, i) => expect(AUDIT_BASELINE[i], `fort ${i}`).toBeGreaterThanOrEqual(1));
   });
 
-  // Pirate Cove, Candy Land, Moon Base, Jungle Temple and Haunted Castle (world indexes 7 to 11) have no old baseline: they have their own tests below.
+  // Pirate Cove, Candy Land, Moon Base, Jungle Temple, Haunted Castle and Robot Factory (world indexes 7 to 12) have no old baseline: they have their own tests below.
   it.each(WORLDS.slice(0, 7).map((w, i) => [i, w.name] as const))(
     'world %i (%s) averages its baseline plus 2 x world / 6 rocks, less 0.3',
     (w) => {
@@ -205,6 +205,8 @@ describe('each world is a little harder than the last', () => {
     expect(WORLDS[10].sturdiness).toBe(3.0);
     expect(worldOf(119)).toBe(11);
     expect(WORLDS[11].sturdiness).toBe(3.2);
+    expect(worldOf(129)).toBe(12);
+    expect(WORLDS[12].sturdiness).toBe(3.4);
   });
 });
 
@@ -368,6 +370,44 @@ describe('Haunted Castle needs the most rocks yet', () => {
 
   it('keeps every fort at or over its measured baseline', () => {
     for (let i = 110; i < 120; i++) {
+      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
+      expect(mean(shots), FORTS[i].name).toBeGreaterThanOrEqual(AUDIT_FLOOR[i] - 1e-3);
+    }
+  });
+});
+
+describe('Robot Factory needs the most rocks yet', () => {
+  // Forts 121 to 130 average at least 10.56 rocks (over seeds 1 to 3: the Haunted Castle's saved
+  // 10.37 plus 0.2) and no fort averages under 4.5: conveyor belts must not make a fort easier.
+  // It reads the saved results.
+  const factory = () =>
+    [...used]
+      .filter(([key]) => Number(key.split(':')[0]) >= 120 && Number(key.split(':')[0]) < 130)
+      .map(([, n]) => n);
+  const haunted = () =>
+    [...used]
+      .filter(([key]) => Number(key.split(':')[0]) >= 110 && Number(key.split(':')[0]) < 120)
+      .map(([, n]) => n);
+  const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+
+  it('takes the sloppy player 0.2 rocks more a fort than the Haunted Castle, 10.56 or more', () => {
+    const shots = factory();
+    expect(shots).toHaveLength(30);
+    expect(mean(shots), `rocks per run ${shots.join(' ')}`).toBeGreaterThanOrEqual(
+      mean(haunted()) + 0.2,
+    );
+    expect(mean(shots), `rocks per run ${shots.join(' ')}`).toBeGreaterThanOrEqual(10.56);
+  });
+
+  it('takes no single fort under 4.5 rocks on average', () => {
+    for (let i = 120; i < 130; i++) {
+      const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
+      expect(mean(shots), `${FORTS[i].name}: ${shots.join(' ')}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('keeps every fort at or over its measured baseline', () => {
+    for (let i = 120; i < 130; i++) {
       const shots = [1, 2, 3].map((seed) => used.get(`${i}:${seed}`)!);
       expect(mean(shots), FORTS[i].name).toBeGreaterThanOrEqual(AUDIT_FLOOR[i] - 1e-3);
     }
