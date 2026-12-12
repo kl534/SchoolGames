@@ -49,6 +49,7 @@ import {
   devFort,
   devJeer,
   devFinale,
+  devReached,
   devKing,
   devMega,
   devShot,
@@ -92,6 +93,11 @@ import {
 } from './rules';
 import { buildScenery } from './scenery';
 import { isWorldFort, isWorldStart, WORLDS, worldOf } from './worlds';
+import { showWorldPicker } from './world-picker';
+import { reachedAfter, startFortIn, worldsOpen } from './start';
+
+/** The game-wide rung slot of the furthest fort the player has reached. */
+const REACHED = 'reached';
 import {
   ACTION_PAD,
   CAMERA_FOV,
@@ -441,16 +447,46 @@ function run(session: GameSession): void {
     showArc(null);
     catapult.setWind(0);
     catapult.setGlow(false);
-    const start = devFort() ?? Math.min(session.ladderRung(), FORTS.length - 1);
+    // The fort is kept for every topic alike, so switching topics keeps the player's place.
+    const saved = Math.min(session.gameRung(), FORTS.length - 1);
+    const reached = devReached() ?? Math.max(saved, session.gameRung(REACHED));
     // `?king=1` goes to the latest world fort that exists (or the world of `?fort=`).
-    const first = devFinale()
+    const fixed = devFinale()
       ? FORTS.length - 1
       : devKingPending
         ? kingFort(devFort() ?? FORTS.length - 1)
-        : start;
-    scenery.setWorld(themeOf(first));
-    buildFort(first, false);
+        : devFort();
+    scenery.setWorld(themeOf(fixed ?? saved));
+    buildFort(fixed ?? saved, false);
     goTo(FORT_Q, 0);
+    const open = worldsOpen(reached);
+    if (fixed !== null || open < 2) {
+      beginRound();
+      return;
+    }
+    // Ask which world to start in: any world reached; the saved world goes on from its fort.
+    const thisTurn = turn;
+    const current = Math.min(worldOf(saved), open - 1);
+    showWorldPicker({
+      open,
+      current,
+      currentFort: startFortIn(current, saved),
+      onPick: (world) => {
+        if (turn !== thisTurn) return;
+        const first = startFortIn(world, saved);
+        // A run started in another world goes on from there: a later visit does too.
+        if (first !== saved) session.recordGameRung(first);
+        if (first !== fortIndex) {
+          scenery.setWorld(themeOf(first));
+          buildFort(first, false);
+        }
+        beginRound();
+      },
+    });
+  };
+
+  /** The preview, then the intro pan, on the fort the round starts on. */
+  const beginRound = () => {
     showPreview({
       topic: session.topic,
       facts: feed.peek(10),
@@ -744,7 +780,8 @@ function run(session: GameSession): void {
     if (fortCleared) {
       phase = 'clear';
       const next = nextFort(fortIndex);
-      session.recordLadderRung(next);
+      session.recordGameRung(reachedAfter(session.gameRung(REACHED), fortIndex, next), REACHED);
+      session.recordGameRung(next);
       if (worldFort) {
         // The Goblin King is down: the world is cleared and the run is over; the next visit opens
         // on the next world.

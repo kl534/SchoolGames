@@ -1,7 +1,8 @@
 /**
  * Dev-only hooks for checking every state by eye. They compile away in production builds.
  *
- * - `?fort=<0-109>`: the round starts on that fort (later forts follow `nextFort`).
+ * - `?fort=<0-129>`: the round starts on that fort (later forts follow `nextFort`; no world picker).
+ * - `?reached=<0-129>`: the world picker opens as if the player had reached that fort.
  * - `?fling=1`: the first turn skips its question and opens straight on the fling (nothing recorded).
  * - `?aim=<deg>,<power>`: in the fling phase, hold the catapult wound to that aim with its arc shown.
  * - `?shot=<deg>,<power>`: every fling fires by itself with that aim 0.5 s after it opens.
@@ -60,6 +61,13 @@ export function devFort(): number | null {
   if (!import.meta.env.DEV) return null;
   const n = Number(params().get('fort'));
   return params().has('fort') && Number.isInteger(n) && n >= 0 && n < FORTS.length ? n : null;
+}
+
+/** The furthest fort the world picker counts as reached, if the address names one. */
+export function devReached(): number | null {
+  if (!import.meta.env.DEV) return null;
+  const n = Number(params().get('reached'));
+  return params().has('reached') && Number.isInteger(n) && n >= 0 && n < FORTS.length ? n : null;
 }
 
 export function devFling(): boolean {

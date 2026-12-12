@@ -6,6 +6,8 @@ import {
   recordAnswer,
   recordBest,
   recordHighScore,
+  gameLadder,
+  recordGameLadder,
   recordLadder,
   stepReport,
   timerSecondsFor,
@@ -76,6 +78,13 @@ export interface GameSession {
   ladderRung(): number;
   /** Saves the ladder rung (it can go down). Without a player it changes memory only. */
   recordLadderRung(rung: number): void;
+  /**
+   * A rung the game keeps for every topic alike, so switching topics keeps the player's place
+   * (`slot` keeps another one, e.g. the furthest reached). A mix reads and saves it too.
+   */
+  gameRung(slot?: string): number;
+  /** Saves a rung kept for every topic (it can go down). Without a player it changes memory only. */
+  recordGameRung(rung: number, slot?: string): void;
 }
 
 /**
@@ -207,6 +216,11 @@ export function startGameSession(
         return;
       }
       recordLadder(progress, topic.id, gameId, rung);
+      save();
+    },
+    gameRung: (slot) => gameLadder(progress, gameId, slot),
+    recordGameRung(rung, slot) {
+      recordGameLadder(progress, gameId, rung, slot);
       save();
     },
   };

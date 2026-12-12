@@ -40,6 +40,8 @@ import {
   timerSecondsFor,
   type FactStat,
   type PlayerProgress,
+  gameLadder,
+  recordGameLadder,
 } from '../src/shared/progress';
 import {
   LEVELS,
@@ -349,6 +351,21 @@ describe('createProgressStore', () => {
     expect(store.load('p1').ladders).toEqual({ t: { g: 2 } });
     raw.setItem('sg:progress:p2', JSON.stringify({ ladders: 7 }));
     expect(store.load('p2').ladders).toBeUndefined();
+  });
+
+  it('keeps a game-wide rung for every topic, first taken from the furthest per-topic rung', () => {
+    const p = emptyProgress();
+    expect(gameLadder(p, 'g')).toBe(0);
+    recordLadder(p, 'a', 'g', 4);
+    recordLadder(p, 'b', 'g', 9);
+    recordLadder(p, 'b', 'other', 20);
+    expect(gameLadder(p, 'g')).toBe(9);
+    expect(gameLadder(p, 'g', 'reached')).toBe(9);
+    recordGameLadder(p, 'g', 2);
+    recordGameLadder(p, 'g', 12, 'reached');
+    expect(gameLadder(p, 'g')).toBe(2);
+    expect(gameLadder(p, 'g', 'reached')).toBe(12);
+    expect(gameLadder(p, 'other')).toBe(20);
   });
 
   it('loads progress saved before My Level, and keeps levelsOpen once it is saved', () => {

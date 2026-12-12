@@ -1,3 +1,4 @@
+import { reachedAfter, startFortIn, worldsOpen } from '../src/games/goblin-siege/start';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
@@ -796,6 +797,21 @@ describe('the Sky Castle forts', () => {
     expect(nextFort(FORTS.length - 1)).toBe(0);
     expect(finalOutcomeLine(7)).toBe('You beat all 130 goblin forts with 7 rocks!');
     expect(finalOutcomeLine(9, 3)).toBe('You beat all 3 goblin forts with 9 rocks!');
+  });
+
+  it('opens every world reached in the picker and starts a world on the saved fort or its first', () => {
+    expect(worldsOpen(0)).toBe(1);
+    expect(worldsOpen(9)).toBe(1);
+    expect(worldsOpen(10)).toBe(2);
+    expect(worldsOpen(37)).toBe(4);
+    expect(worldsOpen(FORTS.length + 5)).toBe(WORLDS.length);
+    expect(startFortIn(3, 37)).toBe(37);
+    expect(startFortIn(1, 37)).toBe(10);
+    expect(startFortIn(0, 37)).toBe(0);
+    expect(reachedAfter(37, 12, 13)).toBe(37);
+    expect(reachedAfter(37, 37, 38)).toBe(38);
+    // The grand finish loops to fort 1 and keeps every world open.
+    expect(reachedAfter(129, 129, 0)).toBe(129);
   });
 
   it('has the Sky Castle theme: sunset sky, white marble, a winged King, the sky extras', () => {
