@@ -33,7 +33,7 @@ describe('element plug-ins', () => {
     expect(core.filter((f) => /^(forts-|world-forts|worlds)/.test(f))).toEqual([]);
     FORTS.forEach((fort, index) => {
       const features = fortFeatures(fort);
-      const used = ELEMENTS.filter((e) => e.uses(features)).map((e) => e.id);
+      const used = ELEMENTS.filter((e) => e.uses(features, fort)).map((e) => e.id);
       expect(
         fortPlugins(index).map(([id]) => id),
         fort.name,

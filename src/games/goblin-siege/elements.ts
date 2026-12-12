@@ -172,7 +172,10 @@ export interface ElementPlugin {
 export interface ElementDef {
   /** Also the plug-in's file name: `plugins/<id>.ts`. */
   id: string;
-  /** Whether a fort has any of this element (pure; decides which forts the plug-in's file touches). */
-  uses(features: Features): boolean;
+  /**
+   * Whether a fort has any of this element (pure; decides which forts the plug-in's file counts
+   * for). A new mechanic adds its own field to `Fort` and reads it here, so no core file changes.
+   */
+  uses(features: Features, fort: Fort): boolean;
   create(ctx: ElementCtx): ElementPlugin;
 }

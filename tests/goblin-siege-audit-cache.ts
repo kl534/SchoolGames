@@ -96,7 +96,7 @@ export function pluginFiles(id: string): string[] {
 /** The ids of the elements a fort has, each with a hash of the files of its plug-in, in registry order. */
 export function fortPlugins(index: number): [string, string][] {
   const features = fortFeatures(FORTS[index]);
-  return ELEMENTS.filter((def) => def.uses(features)).map((def) => {
+  return ELEMENTS.filter((def) => def.uses(features, FORTS[index])).map((def) => {
     if (!pluginHashes.has(def.id)) {
       const parts = pluginFiles(def.id).map(
         (f) => `${f.slice(root.length)}\n${readFileSync(f, 'utf8')}`,
