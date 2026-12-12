@@ -1,4 +1,5 @@
 /** World 10, Moon Base: forts 91 to 100 (the tenth, the Goblin Emperor's Moon Fortress, is the last fort). */
+import { tunedForts, type Tuning } from './tuning';
 import { column } from './fort-column';
 import type { BlockKind, BlockSpec, Fort, GoblinSpec, ZoneSpec } from './forts';
 import { bridge, CandyParts, pane } from './forts-candy';
@@ -65,20 +66,6 @@ export const sturdyFrame = (
   plank: BlockKind = 'wood',
 ): BlockSpec[] => [...frame(x, w, base, h, post, plank), ...column(x, POST_W, [[post, h]], base)];
 
-/** The whole fort moved sideways by `dx` (a small nudge that was found with the audit). */
-export const shifted = (fort: Fort, dx: number): Fort => {
-  if (dx === 0) return fort;
-  const mv = <T extends { x: number }>(o: T): T => ({ ...o, x: round(o.x + dx) });
-  return {
-    ...fort,
-    blocks: fort.blocks.map(mv),
-    goblins: fort.goblins.map(mv),
-    ...(fort.hooks ? { hooks: fort.hooks.map(mv) } : {}),
-    ...(fort.pads ? { pads: fort.pads.map(mv) } : {}),
-    ...(fort.zones ? { zones: fort.zones.map(mv) } : {}),
-  };
-};
-
 /** Storeys of three posts under a plank, so one post knocked out does not bring the storey down. */
 export const keep = (
   x: number,
@@ -113,13 +100,22 @@ class MoonParts extends CandyParts {
 
 const stone: BlockKind = 'stone';
 
-/**
- * Each fort's nudge sideways (m), found with the audit: a fort's layout is chaotic, and a hand's
- * breadth either way decides whether the sloppy player ever gets stuck.
- */
-const SHIFT = [-0.4, 0.2, -0.2, 0, 0.3, -0.4, 0, 0.2, 0, 0.2];
+/** Each fort's tuning, found with `npm run tune` (a fort's layout is chaotic: a hand's breadth either way decides how many rocks the sloppy player needs). */
+export const TUNING: Tuning[] = [
+  { shift: -0.4, raise: 0 },
+  { shift: 0.2, raise: 0 },
+  { shift: -0.2, raise: 0 },
+  { shift: 0, raise: 0 },
+  { shift: 0.3, raise: 0 },
+  { shift: -0.4, raise: 0 },
+  { shift: 0, raise: 0 },
+  { shift: 0.2, raise: 0 },
+  { shift: 0, raise: 0 },
+  { shift: 0.2, raise: 0 },
+];
 
-export const MOON_FORTS: Fort[] = (() => {
+/** The forts as drawn, before their tuning. */
+const drawn = (): Fort[] => {
   // 91: a warm-up: a crater camp of wood and stone with four goblins.
   const camp = new MoonParts();
   camp.add(tower(-4.2, 2.0, [1.8, 1.8], 'wood', 'wood'));
@@ -318,5 +314,10 @@ export const MOON_FORTS: Fort[] = (() => {
     ]),
     gate,
     fortress,
-  ].map((fort, n) => shifted(fort, SHIFT[n]));
-})();
+  ];
+};
+
+/** The world's forts with the given tuning (the tuner tries others). */
+export const buildMoonForts = (tuning: Tuning[]): Fort[] => tunedForts(drawn(), tuning);
+
+export const MOON_FORTS: Fort[] = buildMoonForts(TUNING);
