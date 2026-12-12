@@ -44,6 +44,7 @@ import {
   makeBoulder,
   makeRamp,
 } from './boulders';
+import { beltStop, BELT_H, driveBelts, startingBeltRiders, type BeltBody } from './belts';
 import { PORTAL_GAP, portalHit, type PortalPairSpec } from './portals';
 import { addShield, onShield, type ShapeContact } from './shields';
 import {
@@ -221,6 +222,7 @@ type Tag =
   | { type: 'rock' }
   | { type: 'pad'; index: number }
   | { type: 'boulder'; index: number }
+  | { type: 'belt'; index: number }
   | { type: 'ground' };
 
 const poseOf = (body: Body): BodyPose => ({
@@ -243,6 +245,7 @@ export function createPhysics(): Physics {
   const jellyMat = new Material('jelly');
   const padMat = new Material('pad');
   const boulderMat = new Material('boulder');
+  const beltMat = new Material('belt');
   const contact = (
     a: Material,
     b: Material,
@@ -286,6 +289,10 @@ export function createPhysics(): Physics {
   contact(boulderMat, rockMat, BOULDER_FRICTION, 0.2);
   contact(boulderMat, jellyMat, 0.4, 0.4);
   contact(boulderMat, padMat, BOULDER_FRICTION, 0.3);
+  // A belt carries by pulling speeds (see `belts.ts`), so it has no friction of its own.
+  for (const m of [groundMat, blockMat, goblinMat, rockMat, jellyMat, boulderMat]) {
+    contact(beltMat, m, 0, 0.05);
+  }
 
   const ground = new Body({ mass: 0, shape: new Plane(), material: groundMat });
   ground.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
@@ -337,6 +344,9 @@ export function createPhysics(): Physics {
   /** The fort's teleport portals, and the clock time the rock may next enter one. */
   let portals: PortalPairSpec[] = [];
   let portalUntil = -Infinity;
+  /** The fort's conveyor belts, and the bodies whose sleep a belt has turned off while they ride. */
+  let belts: BeltBody[] = [];
+  let beltRiders = new Set<Body>();
   let carried = new Map<Body, { x: number; y: number }>();
   /** The ropes of the fort (then its plank links): constraints, the knot body and both ends. */
   let ropeList: {
@@ -654,6 +664,8 @@ export function createPhysics(): Physics {
     zones = [];
     portals = [];
     portalUntil = -Infinity;
+    belts = [];
+    beltRiders = new Set();
     carried = new Map();
     pendingBlasts = [];
     rockBody = null;
@@ -840,6 +852,17 @@ export function createPhysics(): Physics {
 
     wakeUnsupported();
 
+    // Belts pull the x speed of what rides them, and hold their stops.
+    if (belts.length > 0) {
+      driveBelts(
+        belts,
+        world.contacts,
+        (b) => (b.stop >= 0 ? blocks[b.stop] : null),
+        beltRiders,
+        FIXED_STEP,
+      );
+    }
+
     // What a mover carries is judged against the mover, and never sleeps (the mover never rests).
     if (movers.length > 0) {
       carried = carriedBodies(world.contacts, movers, (b) => {
@@ -915,6 +938,7 @@ export function createPhysics(): Physics {
     supportCheck: number;
     portalUntil: number;
     carried: [Body, { x: number; y: number }][];
+    beltRiders: Body[];
   }
 
   const takeSnapshot = (): PhysicsSnapshot => {
@@ -968,6 +992,7 @@ export function createPhysics(): Physics {
       sturdiness,
       supportCheck,
       portalUntil,
+      beltRiders: [...beltRiders],
       carried: [...carried].map(([b, v]) => [b, { ...v }]),
       scalars: [clock, time, acc, stillFor, thudWait, guard, sinceBuild, dropping, touched],
     };
@@ -1035,6 +1060,7 @@ export function createPhysics(): Physics {
     // lost support on different steps and plays out differently.
     supportCheck = snap.supportCheck;
     portalUntil = snap.portalUntil;
+    beltRiders = new Set(snap.beltRiders);
     carried = new Map(snap.carried.map(([b, v]) => [b, { ...v }]));
     [clock, time, acc, stillFor, thudWait, guard, sinceBuild] = snap.scalars as unknown as number[];
     dropping = snap.scalars[7];
@@ -1243,6 +1269,28 @@ export function createPhysics(): Physics {
           balloons[index] = { rope, anchor, block: tie.block, x: tie.x };
         }
       });
+      // Conveyor belts: static boxes (never blocks), each with the index of its stop block.
+      (fort.belts ?? []).forEach((spec, index) => {
+        const body = new Body({
+          mass: 0,
+          shape: new Box(new Vec3(spec.w / 2, BELT_H / 2, BLOCK_DEPTH / 2)),
+          material: beltMat,
+          position: new Vec3(FORT_X + spec.x, spec.y - BELT_H / 2, 0),
+        });
+        tags.set(body, { type: 'belt', index });
+        world.addBody(body);
+        const stop = beltStop(fort, spec);
+        belts.push({
+          spec,
+          body,
+          stop,
+          stopX: stop >= 0 ? FORT_X + fort.blocks[stop].x : 0,
+        });
+      });
+      // Whatever starts on a belt never sleeps.
+      for (const r of startingBeltRiders(fort)) {
+        (r.kind === 'block' ? blocks[r.index]! : goblins[r.index]).allowSleep = false;
+      }
       zones = (fort.zones ?? []).slice();
       portals = (fort.portals ?? []).slice();
       // Moving platforms: their blocks turn kinematic, and what stands on them starts at their speed

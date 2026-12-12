@@ -11,6 +11,8 @@ import { JUNGLE_FORTS } from './forts-jungle';
 import { HAUNTED_FORTS } from './forts-haunted';
 import type { BoulderSpec, RampSpec } from './boulders';
 import type { PortalPairSpec } from './portals';
+import type { BeltSpec } from './belts';
+import { FACTORY_FORTS } from './forts-factory';
 import { SKY_FORTS } from './forts-sky';
 import { VOLCANO_FORTS } from './forts-volcano';
 
@@ -41,7 +43,11 @@ export interface GoblinSpec {
   x: number;
   /** Absent means 'plain'. */
   kind?: GoblinKind;
-  /** A balloon goblin's centre height (required for `balloon`; the others stand on a block). */
+  /**
+   * A balloon goblin's centre height (required for `balloon`; the others stand on a block). A goblin
+   * riding a belt gives it too (the belt top plus half his height), so he stays on the belt even
+   * under a bridge.
+   */
   y?: number;
 }
 /** A static anchor for a rope: the top of a dead-tree gallows (fort-local x, y). */
@@ -102,8 +108,10 @@ export interface Fort {
   ramps?: RampSpec[];
   /** Teleport portals (Haunted Castle): the rock that enters one ring comes out of the other. */
   portals?: PortalPairSpec[];
+  /** Conveyor belts (Robot Factory): static, carry what rides them toward a stop block. */
+  belts?: BeltSpec[];
 }
-export type { BoulderSpec, RampSpec, PortalPairSpec };
+export type { BoulderSpec, RampSpec, PortalPairSpec, BeltSpec };
 
 export const FORT_X = 26; // world x of fort-local x = 0
 export const BLOCK_DEPTH = 1; // z thickness of every block
@@ -151,6 +159,7 @@ export const FORTS: Fort[] = [
   ...MOON_FORTS,
   ...JUNGLE_FORTS,
   ...HAUNTED_FORTS,
+  ...FACTORY_FORTS,
 ];
 
 /** The top of a hook's tree: a little over the hook, or the top of its leaning trunk. */
@@ -193,7 +202,13 @@ export function balloonTie(fort: Fort, g: GoblinSpec): { x: number; top: number;
 /** Centre y of a goblin: a balloon goblin's own height, else the highest block top under its x plus half its height. */
 export function goblinY(fort: Fort, g: GoblinSpec): number {
   if (g.kind === 'balloon') return g.y ?? 0;
-  return balloonTie(fort, g).top + goblinSize(g).h / 2;
+  if (g.y !== undefined) return g.y;
+  let top = balloonTie(fort, g).top;
+  // A belt's top counts too (nothing is under a goblin on a belt but the belt).
+  for (const b of fort.belts ?? []) {
+    if (Math.abs(g.x - b.x) < b.w / 2 && b.y > top) top = b.y;
+  }
+  return top + goblinSize(g).h / 2;
 }
 
 /** How far a goblin standing on a rising and falling mover goes above where he starts. */
@@ -241,6 +256,11 @@ export function fortBounds(fort: Fort): { minX: number; maxX: number; maxY: numb
     minX = Math.min(minX, b.x - BOULDER_R);
     maxX = Math.max(maxX, b.x + BOULDER_R);
     maxY = Math.max(maxY, b.y + BOULDER_R);
+  }
+  for (const b of fort.belts ?? []) {
+    minX = Math.min(minX, b.x - b.w / 2);
+    maxX = Math.max(maxX, b.x + b.w / 2);
+    maxY = Math.max(maxY, b.y);
   }
   for (const h of fort.hooks ?? []) {
     const base = h.base ?? h.x;

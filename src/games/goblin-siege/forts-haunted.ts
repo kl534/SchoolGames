@@ -10,7 +10,7 @@ const round = (n: number) => Math.round(n * 1000) / 1000;
 const stone: BlockKind = 'stone';
 
 /** Parts, and teleport portals (pairs of rings) and low gravity zones. */
-class HauntedParts extends JungleParts {
+export class HauntedParts extends JungleParts {
   zones: ZoneSpec[] = [];
   portals: PortalPairSpec[] = [];
 

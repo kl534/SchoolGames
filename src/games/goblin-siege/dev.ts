@@ -21,6 +21,7 @@
  * - `?mover=1`: the first fling's rock is aimed by itself at the goblin on the fort's first mover.
  * - `?zone=1`: the first fling's rock is aimed by itself straight through the fort's first low gravity zone.
  * - `?portal=1`: the first fling's rock is aimed by itself into the first portal's ring a.
+ * - `?belt=1`: the first fling's rock is aimed by itself at the stop block of the fort's first belt.
  * - `?boulder=1`: the first fling's rock is aimed by itself at the fort's first rolling boulder.
  * - `?mega=1`: every rock is the Mega Boulder.
  * - `?rope=1`: the first fling's rock is aimed by itself at the middle of the fort's first rope.
@@ -39,6 +40,7 @@ import {
   type Fort,
 } from './forts';
 import { createPhysics, FIXED_STEP, SETTLE_MAX } from './physics';
+import { beltStop } from './belts';
 import { startingRiders } from './movers';
 import { inZone } from './zones';
 import { GRAVITY, LAUNCH_POINT, MAX_SPEED, MIN_SPEED, type Aim } from './rules';
@@ -318,6 +320,36 @@ export function portalAim(fort: Fort, sturdiness = 1): Aim | null {
     for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
       physics.step(FIXED_STEP);
       for (const e of physics.takeEvents()) if (e.type === 'portal' && e.pair === 0) return aim;
+    }
+  }
+  return null;
+}
+
+export function devBelt(): boolean {
+  return import.meta.env.DEV && params().get('belt') === '1';
+}
+
+/**
+ * An aim that flies the rock into the stop block of the fort's first belt: the flight is solved to
+ * pass the stop's centre at a few launch angles, and each is tried in the physics until the stop
+ * is knocked off its place (the belt then carries what rides it away).
+ */
+export function beltAim(fort: Fort, sturdiness = 1): Aim | null {
+  const belt = fort.belts?.[0];
+  if (!belt) return null;
+  const stop = beltStop(fort, belt);
+  if (stop < 0) return null;
+  const block = fort.blocks[stop];
+  for (const angle of [30, 35, 40, 25, 45, 20, 50, 55, 60, 65, 15, 70]) {
+    const aim = aimThrough(FORT_X + block.x, block.y, angle);
+    if (!aim) continue;
+    const physics = createPhysics();
+    physics.build(fort, { sturdiness });
+    physics.launch(aim);
+    for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
+      physics.step(FIXED_STEP);
+      const pose = physics.block(stop);
+      if (!pose || Math.abs(pose.x - (FORT_X + block.x)) > 0.5) return aim;
     }
   }
   return null;

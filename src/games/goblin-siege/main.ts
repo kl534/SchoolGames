@@ -38,6 +38,8 @@ import {
   padAim,
   devZone,
   devPortal,
+  devBelt,
+  beltAim,
   portalAim,
   zoneAim,
   ropeAim,
@@ -58,6 +60,7 @@ import { FORT_X, FORTS, type Fort } from './forts';
 import { progressScore } from './audit';
 import { createZoneView } from './zone-view';
 import { createPortalView } from './portal-view';
+import { createBeltView } from './belt-view';
 import { inZone } from './zones';
 import { createPhysics, MEGA_R, SETTLE_MAX, type ProgressState } from './physics';
 import {
@@ -153,6 +156,7 @@ function run(session: GameSession): void {
   const fortView = createFortView(scene);
   const zoneView = createZoneView(scene);
   const portalView = createPortalView(scene);
+  const beltView = createBeltView(scene);
   const fireworks = createFireworks(scene, () => sfx.firework());
   const rockMesh = createRock();
   rockMesh.visible = false;
@@ -254,6 +258,7 @@ function run(session: GameSession): void {
   let devPadPending = devPad();
   let devZonePending = devZone();
   let devPortalPending = devPortal();
+  let devBeltPending = devBelt();
   /** Whether this shot has shown its Whoosh! banner (the rock went through a portal). */
   let whooshShown = false;
   /** The zones the rock has already puffed in this shot (one puff per zone per shot). */
@@ -404,6 +409,7 @@ function run(session: GameSession): void {
     fortView.build(spec, popIn, themeOf(index));
     zoneView.build(spec.zones);
     portalView.build(spec.portals);
+    beltView.build(spec.belts);
     zonesPuffed = new Set();
     alive = spec.goblins.length;
     renderChips();
@@ -643,6 +649,9 @@ function run(session: GameSession): void {
     // `?portal=1` aims the first fling into the first portal's ring a.
     const portal = devPortalPending ? portalAim(playedFort, playedSturdy) : null;
     devPortalPending = false;
+    // `?belt=1` aims the first fling at the stop block of the fort's first belt.
+    const belt = devBeltPending ? beltAim(playedFort, playedSturdy) : null;
+    devBeltPending = false;
     // `?boulder=1` aims the first fling at the fort's first boulder, to knock it loose.
     const boulder = devBoulderPending ? boulderAim(playedFort, playedSturdy) : null;
     devBoulderPending = false;
@@ -658,6 +667,7 @@ function run(session: GameSession): void {
       mover ??
       zone ??
       portal ??
+      belt ??
       boulder;
     if (shot) {
       const thisTurn = turn;
@@ -942,6 +952,7 @@ function run(session: GameSession): void {
     fortView.update(delta, elapsed);
     zoneView.update(delta, elapsed);
     portalView.update(delta, elapsed);
+    beltView.update(delta, elapsed);
     catapult.update(delta);
     scenery.update(delta, elapsed);
     fireworks.update(delta);
@@ -1029,6 +1040,7 @@ function run(session: GameSession): void {
     fortView.dispose();
     zoneView.dispose();
     portalView.dispose();
+    beltView.dispose();
     megaRock.dispose();
     fireworks.dispose();
     ctx.dispose();
