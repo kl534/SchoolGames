@@ -1,10 +1,10 @@
 {
-  "code": "f6b9702c16e698943657951bdb032b67fefe1a1e0387b2da379eb47b65f24ef2",
+  "code": "95f21a444275ac0b0179cd010ae893ce2ff735345eb5e78598374b013b9f679e",
   "forts": [
     {
       "index": 0,
       "name": "Hut",
-      "fort": "9e88876bbc19caebfb1d0a2737091213aec15d3634cc45b6433a4d4e0f37fd8e",
+      "fort": "f89f5dc88209bc4c55119d5d177f60aa018f44f0a3dde91d85df4cabfcd85222",
       "seeds": {
         "1": { "cleared": true, "shots": 1, "stuckAt": null },
         "2": { "cleared": true, "shots": 1, "stuckAt": null },
@@ -14,7 +14,7 @@
     {
       "index": 1,
       "name": "Watchtower",
-      "fort": "1c5cfd391847dc6c89092db64b1ac43e8661134f8a7e26a3e8e80401fb48f6db",
+      "fort": "a14948cb197c5b684080e38b5c72797dab303b8f00fc975aabca30b99ba55b0c",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 1, "stuckAt": null },
@@ -24,7 +24,7 @@
     {
       "index": 2,
       "name": "Twin Towers",
-      "fort": "ba3293a0c10c471cc6d6a0278a1c296830bc459754a7804879847b91496140c1",
+      "fort": "13eb30a4eb09948ad3b90535b47ec37fea01b569cbe8901959f50e312442819d",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 1, "stuckAt": null },
@@ -34,7 +34,7 @@
     {
       "index": 3,
       "name": "Ice Palace",
-      "fort": "b7954cc0b457d3edc7ec00e791cd004da12f78997a3d2d7721fcc6968e4e3c71",
+      "fort": "56bc713fc9489664f3c117a2012dc4b8ff9df896df9758ac8f784df42bb01463",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 1, "stuckAt": null },
@@ -44,7 +44,7 @@
     {
       "index": 4,
       "name": "Stone Keep",
-      "fort": "4c84dafb2528bcd6104505baa15e457c36d8d7034461206f62f6734a3a3d56e1",
+      "fort": "825d6a7dcd5fd7813e9d53b3a4ecc8ed7d0e2e5b55c06c23215271e60575c8cf",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -54,7 +54,7 @@
     {
       "index": 5,
       "name": "Goblin Castle",
-      "fort": "bb7e7284d741ebd5e1a65e9d5827abe40f0df0203025ff1ae34f580249527748",
+      "fort": "d1d8b0179f663c59570e56d59d448029076cb701e198034a014bd4c02e0be5da",
       "seeds": {
         "1": { "cleared": true, "shots": 3, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -64,7 +64,7 @@
     {
       "index": 6,
       "name": "Windmill",
-      "fort": "5d763b3c21e5b8d6021bf8c4bf226e08b260e8b05970a5871562779d6a1bf7a8",
+      "fort": "3800f806348b4a1c1b5cae3d9e2920cf2debab94fbd821e86190ea79a91eff42",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 1, "stuckAt": null },
@@ -74,7 +74,7 @@
     {
       "index": 7,
       "name": "Barracks",
-      "fort": "22e516f7f4ac3d26c3bc772c57b794561bf026ba105c761716dfe1ed86172460",
+      "fort": "5e71874711e930d9f4f85a83e88ae2c67411d04721eea3f920668a1965af4633",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 1, "stuckAt": null },
@@ -84,7 +84,7 @@
     {
       "index": 8,
       "name": "Bridge Fort",
-      "fort": "43d5e36e99c9780d7c73f124fa9a49b710528aace148df525453e7cadac13169",
+      "fort": "315f580e905989ef1a1e8c25736ef307e4cc8dc069dc0091ac4c8fecf06eeda1",
       "seeds": {
         "1": { "cleared": true, "shots": 3, "stuckAt": null },
         "2": { "cleared": true, "shots": 1, "stuckAt": null },
@@ -94,7 +94,7 @@
     {
       "index": 9,
       "name": "Goblin King's Hall",
-      "fort": "fb9447560c44868231724ce54b8df26e74f0eeae53fc3d8fa71fd1bb1319ffd4",
+      "fort": "671cd9874d7b11d362694153893b27d23773c071f4dabb9947afc083f1d962df",
       "seeds": {
         "1": { "cleared": true, "shots": 1, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -104,7 +104,7 @@
     {
       "index": 10,
       "name": "Snow Hut",
-      "fort": "41e7b7a12a09b298c57a5c759729322dcf7926a94515278234803928a996e57c",
+      "fort": "38378beaf0445b465f7821f10df436588514a244a02b62767ea48a9ab2414678",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -114,7 +114,7 @@
     {
       "index": 11,
       "name": "Icicle Towers",
-      "fort": "d69a6c524645f7b61ee1ddbb1946d6fb4bd41b48565d9b8a1738d57fc7e6ac6b",
+      "fort": "646e309437a6cb15ccb0817f5a9b1688e21a7260294f991fd0b04d610b145c2c",
       "seeds": {
         "1": { "cleared": true, "shots": 3, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -124,7 +124,7 @@
     {
       "index": 12,
       "name": "Frozen Wall",
-      "fort": "f20b97dbe91472c370d76edc9d83a8a270b4ca6023c0b32b65cb08aa25cc2473",
+      "fort": "fa60834697ade13e7e52b6c3176cd211f393a9857fe4643f1f08164d0a182959",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 9, "stuckAt": null },
@@ -134,7 +134,7 @@
     {
       "index": 13,
       "name": "Igloo Stack",
-      "fort": "bebc3dc6642b30e663786596857bbe7e8abc6de2723c9d3c289cc530650becfd",
+      "fort": "9358e584b6d506b61d7c18eb62842f1c42abb7ba0b0ac296975c0fef10ad0ae0",
       "seeds": {
         "1": { "cleared": true, "shots": 4, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -144,7 +144,7 @@
     {
       "index": 14,
       "name": "Avalanche Ridge",
-      "fort": "d0271c7d1fd297f77018406365213d31a9accddc0df682f8b9da15a09d781e28",
+      "fort": "f81cc002c80336ff344b17765026aeac522d55c9de1050d3affc25dcdc6a79a2",
       "seeds": {
         "1": { "cleared": true, "shots": 3, "stuckAt": null },
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
@@ -154,7 +154,7 @@
     {
       "index": 15,
       "name": "Glacier Keep",
-      "fort": "bc3ac56ef447064edf2f93ab75c7e778876e7eaa45b0ca6dd25c3cef9bf992ce",
+      "fort": "48551e227f56ce5b8e6e786cd04481dc099b2d121e7a6f1f5ee67e7705b7c394",
       "seeds": {
         "1": { "cleared": true, "shots": 5, "stuckAt": null },
         "2": { "cleared": true, "shots": 6, "stuckAt": null },
@@ -164,7 +164,7 @@
     {
       "index": 16,
       "name": "Balloon Lookout",
-      "fort": "f5ed8f663c62d67f62405e0f54ae2ff5497fd86642cfcdf131ceb4990ec7521d",
+      "fort": "09086fe4ad989a1c48e77e16e6417e9dec41e46bf3b1329b858974f748b850ca",
       "seeds": {
         "1": { "cleared": true, "shots": 5, "stuckAt": null },
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
@@ -174,7 +174,7 @@
     {
       "index": 17,
       "name": "Sky Bridge",
-      "fort": "f7eade2530e9080f54105df8d0a072ed9a79678e40be8213ea20ac35e7a1beec",
+      "fort": "006041402b87ff2f8f0ebe7f12f6c785ded90c9919bf50d08828240092542e65",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -184,7 +184,7 @@
     {
       "index": 18,
       "name": "Snowball Fort",
-      "fort": "9ab12e34e908339487a60b754860b5142421d177acecbc676d5371b81eb2b86b",
+      "fort": "a80128189f5e6e10cd824828d0e8055044dd21e6c98d419869e0e661c0ca0a39",
       "seeds": {
         "1": { "cleared": true, "shots": 3, "stuckAt": null },
         "2": { "cleared": true, "shots": 1, "stuckAt": null },
@@ -194,7 +194,7 @@
     {
       "index": 19,
       "name": "Frost King's Citadel",
-      "fort": "0a5da40a1f73f7743686004424dfb084c6694c3746c2ea3be8b67685319bf643",
+      "fort": "a12af566cb10d8a66af102668711596db306ce89fdba4a9978fc38af00a8962e",
       "seeds": {
         "1": { "cleared": true, "shots": 7, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -204,7 +204,7 @@
     {
       "index": 20,
       "name": "Sand Hut",
-      "fort": "cb70e6fd75c320aa281b1f8767d64766474c52854516a053478a41c57ad59a62",
+      "fort": "c4b7fba87043c0a038a601e362b379c3d74902643e843c0f2a3e07b5e2465cd0",
       "seeds": {
         "1": { "cleared": true, "shots": 5, "stuckAt": null },
         "2": { "cleared": true, "shots": 1, "stuckAt": null },
@@ -214,7 +214,7 @@
     {
       "index": 21,
       "name": "Cactus Corral",
-      "fort": "f605fee88a8b56f8fea968d269d3016730270aa023812416e0afaa4f10474bdd",
+      "fort": "9db7bcd7e81644908b019f627727be4e45eda8d0ed33b00a33b2db9b1a321937",
       "seeds": {
         "1": { "cleared": true, "shots": 1, "stuckAt": null },
         "2": { "cleared": true, "shots": 1, "stuckAt": null },
@@ -224,7 +224,7 @@
     {
       "index": 22,
       "name": "Jelly Wall",
-      "fort": "51b3f87f8221859a490b84c47f800ce851599992553dffe0789ff1a68427efcf",
+      "fort": "e4538f934006b37c42adc4af6c24fc34455ea47c2480e7badaae5ee8f440e11b",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -234,7 +234,7 @@
     {
       "index": 23,
       "name": "Oasis Tower",
-      "fort": "315fcedf881189bb4df161de501cb2bd366ad6c270630f15d92c138c91b10667",
+      "fort": "e6a31dffd2653fcc2b68906a02e9b188cb0df602edeb54613b2c635c263dd9c2",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 4, "stuckAt": null },
@@ -244,7 +244,7 @@
     {
       "index": 24,
       "name": "Sandstone Arch",
-      "fort": "be3740cd3bb20bd022013132951344b7ffdfcf32073baeba2a1bc1048f970be7",
+      "fort": "4211cd14299aa483dc906c6b03b35c9e6e679e513a08b381c5ab0d31f74dfeab",
       "seeds": {
         "1": { "cleared": true, "shots": 5, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -254,7 +254,7 @@
     {
       "index": 25,
       "name": "Bouncy Bazaar",
-      "fort": "7f289d65915860a04b41e6960d4bf366a180bf04e0b136c3f86e1024db34949f",
+      "fort": "6f895245ae30cf6fa3ae2942f1b03eb7725836bdf1959b89332fe9b39771620d",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 4, "stuckAt": null },
@@ -264,7 +264,7 @@
     {
       "index": 26,
       "name": "Dune Fortress",
-      "fort": "9e542b27e750634b66e2fbeead773efabcff8eceba52d738a69b806687926a7c",
+      "fort": "f87953b809011d03645ee4b805042c71bd60cf092b5a99a1cb4d454ae3a09500",
       "seeds": {
         "1": { "cleared": true, "shots": 3, "stuckAt": null },
         "2": { "cleared": true, "shots": 4, "stuckAt": null },
@@ -274,7 +274,7 @@
     {
       "index": 27,
       "name": "Scorpion Spire",
-      "fort": "05fc08c4ae0824a812751425c5f173e7f9cf522ce2d25104277e93dd12b14147",
+      "fort": "509a74622db4847ded9da4ae740e9f898e4eaf765919a8ef13ccafc5964be97a",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 1, "stuckAt": null },
@@ -284,7 +284,7 @@
     {
       "index": 28,
       "name": "Mirage Palace",
-      "fort": "40313a6cbd06bf7a2a6ee99d4f89c15b34fb5dad8a13f82fc0fd441b17fc19dc",
+      "fort": "94c9fc45c200ce8debf495ea2771882ce5f0815eeb0c0c475737133232e12b7e",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
@@ -294,7 +294,7 @@
     {
       "index": 29,
       "name": "Sand King's Pyramid",
-      "fort": "e6796d4408dcfdeb68aaf5edfc3996fd4a05432fd2e7d7af55ce7f11b174cf07",
+      "fort": "9178a3801b2c19a3e74132f0e5954d5325c4ab06cceba532fa660fcef02d6df4",
       "seeds": {
         "1": { "cleared": true, "shots": 3, "stuckAt": null },
         "2": { "cleared": true, "shots": 4, "stuckAt": null },
@@ -304,7 +304,7 @@
     {
       "index": 30,
       "name": "Stilt Hut",
-      "fort": "645924c981e3d880ccb1fcbe44bcf360a72d9981889202cd6bc838e5b001d732",
+      "fort": "044856a38c1caf25157db6c758fd17f83421b5326de56bf33007d79c9ab0c4c5",
       "seeds": {
         "1": { "cleared": true, "shots": 3, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -314,7 +314,7 @@
     {
       "index": 31,
       "name": "Lantern Hollow",
-      "fort": "a7a0a9bbff4b55a73c53c0091b0704795e5f569e0c40d6baf9a0cb1caa7f37ac",
+      "fort": "d0afee7ce9f965619b3a69a718e6d6d1411495b50c3cabc3d944b9bf69ff1c1b",
       "seeds": {
         "1": { "cleared": true, "shots": 1, "stuckAt": null },
         "2": { "cleared": true, "shots": 1, "stuckAt": null },
@@ -324,7 +324,7 @@
     {
       "index": 32,
       "name": "Rope Bridge",
-      "fort": "c7a8340b527e26cb11a5e97f329a756eacec8cfbd14cc40ba15bd207f5e9fda5",
+      "fort": "7314aee5aa057829e3c18dbbd24bf8688fb7b8e5711a8d0f2d5ead97a7b6f15f",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 1, "stuckAt": null },
@@ -334,7 +334,7 @@
     {
       "index": 33,
       "name": "Mossy Mill",
-      "fort": "83cca422b643083251ea2ff5648b711eec2e267a53f6daddd7c09de887cab4c0",
+      "fort": "c8a7b9bca52a27eb0c45349ac73c831cdfd3573df442a86c571dbe805c2736b9",
       "seeds": {
         "1": { "cleared": true, "shots": 1, "stuckAt": null },
         "2": { "cleared": true, "shots": 1, "stuckAt": null },
@@ -344,7 +344,7 @@
     {
       "index": 34,
       "name": "Hanging Gardens",
-      "fort": "d1d54c190bffe8ebbb23f00023d88cba912f57e9421b682f2e41da172a6efb59",
+      "fort": "cfbfbde50ffa457e5a289493393719c287d3dc23bb9cc8cc5610a441141b93ac",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
@@ -354,7 +354,7 @@
     {
       "index": 35,
       "name": "Bog Tower",
-      "fort": "12ee07582dbd5399ddda6d2965a44b6297b08fb9516a58a40eeacc58131526c1",
+      "fort": "09d3eda22766c15aa37369363458764aaaf6f3f5f3f214308af6ec306e408417",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -364,7 +364,7 @@
     {
       "index": 36,
       "name": "Croaker Keep",
-      "fort": "30066bdd21bb46a3b54b0db0d6b9652d43d192faf02b1626c0b06b06752fa6a7",
+      "fort": "fd0ba61bbf12ff2c79e3509c92b503db7cc3a395bd9780f4a21f158c8cdfb250",
       "seeds": {
         "1": { "cleared": true, "shots": 6, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -374,7 +374,7 @@
     {
       "index": 37,
       "name": "Willow Watch",
-      "fort": "d52bb2443ff088fca26a3afe1f6ce00077e0c3c5adbca9f7b08004a4c982c122",
+      "fort": "9ecdfe3eca457462787c2c8ee3cdda5a83ccab01f2d5ea34576910de77793728",
       "seeds": {
         "1": { "cleared": true, "shots": 3, "stuckAt": null },
         "2": { "cleared": true, "shots": 10, "stuckAt": null },
@@ -384,7 +384,7 @@
     {
       "index": 38,
       "name": "Mire Manor",
-      "fort": "5237f42a94a3ef893a1f4ceb543992d137569954e25badfbf6320d7ee71c52d2",
+      "fort": "9531e6dd3da71c66579f51a465c942252534d0aa2e576c99b5bb5bb66b79d4f9",
       "seeds": {
         "1": { "cleared": true, "shots": 4, "stuckAt": null },
         "2": { "cleared": true, "shots": 1, "stuckAt": null },
@@ -394,7 +394,7 @@
     {
       "index": 39,
       "name": "Bog King's Tree Fort",
-      "fort": "5733a3700572fcec17c76ee46a9647302609717671b6743a92c56ae94fddaf74",
+      "fort": "e9b81803bf91a7700f57b87d71f9b8eebcccc3d05145dc83d3dd48c90555760a",
       "seeds": {
         "1": { "cleared": true, "shots": 8, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -404,7 +404,7 @@
     {
       "index": 40,
       "name": "Ash Hut",
-      "fort": "935e6c2bfbcd6b9f45b1b32c539524c167b62585c5501f915e2582772e6c635a",
+      "fort": "47310864904ab0c2cb46c7ba0783a49a86686bad4871a287c2cd86a253839ad8",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 7, "stuckAt": null },
@@ -414,7 +414,7 @@
     {
       "index": 41,
       "name": "Cinder Steps",
-      "fort": "0042670bac7644d93ee3c34bd6568b72ade302cf2c676c7462df15feb771fb30",
+      "fort": "e57ec92980bca33ffcb87128605942936b38663c3c091b60ff45a91730a1361c",
       "seeds": {
         "1": { "cleared": true, "shots": 3, "stuckAt": null },
         "2": { "cleared": true, "shots": 7, "stuckAt": null },
@@ -424,7 +424,7 @@
     {
       "index": 42,
       "name": "Lava Bridge",
-      "fort": "2d377145b46e8c9eabc6d1e7317b9aa69dfcf42b5adac13772c362da1b246da3",
+      "fort": "0c35aa0e67b6b0af73d83aac900e579d9894285b55d52da77645709cbf066b89",
       "seeds": {
         "1": { "cleared": true, "shots": 3, "stuckAt": null },
         "2": { "cleared": true, "shots": 4, "stuckAt": null },
@@ -434,7 +434,7 @@
     {
       "index": 43,
       "name": "Magma Mill",
-      "fort": "8a3db2cfcdc6f6fc3c8b4ea4e1cb2e7bb70c756ca50ac3331d3580db7cb9ecd6",
+      "fort": "422b1eb0e4963244165fec0045da0c18fdc4ae7bbd2a3c2720571d65f2cc03a4",
       "seeds": {
         "1": { "cleared": true, "shots": 5, "stuckAt": null },
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
@@ -444,7 +444,7 @@
     {
       "index": 44,
       "name": "Obsidian Spire",
-      "fort": "d55428f601d32479a3c63c6223b87ace168ef80f9b7b40c22fbe92604a9f695d",
+      "fort": "59ec8855d0979738c48c789c8f1e5c52e1b2ce098434d23d65bb7a5fcbf3d04f",
       "seeds": {
         "1": { "cleared": true, "shots": 7, "stuckAt": null },
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
@@ -454,7 +454,7 @@
     {
       "index": 45,
       "name": "Ember Barracks",
-      "fort": "bad3713465e8292834d292d6091ab33cbf4c169ae94331ab18944f992b44392e",
+      "fort": "fc178090356529162d2922bc200faf0606a8129280b72f3357c93c0b88052fa8",
       "seeds": {
         "1": { "cleared": true, "shots": 13, "stuckAt": null },
         "2": { "cleared": true, "shots": 5, "stuckAt": null },
@@ -464,7 +464,7 @@
     {
       "index": 46,
       "name": "Smoke Stack",
-      "fort": "821bbb09f364e15413b9c91a959c3014fced33bb2f3221939d5c00523ede99dc",
+      "fort": "3fa725dd717955f6eb18e52b101b679d82c01d8f2fc25af9d2d5997e8dda23f2",
       "seeds": {
         "1": { "cleared": true, "shots": 6, "stuckAt": null },
         "2": { "cleared": true, "shots": 7, "stuckAt": null },
@@ -474,7 +474,7 @@
     {
       "index": 47,
       "name": "Firefall Fort",
-      "fort": "f927e391051a16bb328e8d72786092efccd1ced5c408721a709e34bf68d8651a",
+      "fort": "c59edacb242830f06b30ffba2716f3eca508cfc327ceb28aba24f7c821b39209",
       "seeds": {
         "1": { "cleared": true, "shots": 3, "stuckAt": null },
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
@@ -484,7 +484,7 @@
     {
       "index": 48,
       "name": "Molten Gate",
-      "fort": "f7856c343f67b27fce643d13cc65cd12ddcb3d092af00cd0adf8c4d5c46bc8dd",
+      "fort": "37166e6205d2d288b574c44a54840e5a3cf6d58433329c82febcd1f8f8133b4e",
       "seeds": {
         "1": { "cleared": true, "shots": 3, "stuckAt": null },
         "2": { "cleared": true, "shots": 5, "stuckAt": null },
@@ -494,7 +494,7 @@
     {
       "index": 49,
       "name": "Goblin King's Volcano Castle",
-      "fort": "3286ed6e1dd5a2dc55256cfd35452acc4e6ca4e7d82ec58cdc10f1c2528f484f",
+      "fort": "04239ed115972d4c8309d7da3b3e4c58c7a75b443756afe4a8008e947dbb70a0",
       "seeds": {
         "1": { "cleared": true, "shots": 9, "stuckAt": null },
         "2": { "cleared": true, "shots": 6, "stuckAt": null },
@@ -504,7 +504,7 @@
     {
       "index": 50,
       "name": "Cloud Hut",
-      "fort": "a3ac5e3ffd2b3c6a8d63c0aa9962e6c5e8e5b7ba72d0789844699296aee03332",
+      "fort": "5180efcc7fc99b488eddb9a800a8f4308ee7334feac69a9f6cec112db17a9e23",
       "seeds": {
         "1": { "cleared": true, "shots": 4, "stuckAt": null },
         "2": { "cleared": true, "shots": 7, "stuckAt": null },
@@ -514,7 +514,7 @@
     {
       "index": 51,
       "name": "Mushroom Hop",
-      "fort": "86a56c49bde390c0053a037b3e3f130d903ac266fe6139710a0cb99c5b624733",
+      "fort": "2fde9c3412546e75e1bb2da46bf07a9b2c260ee9ee40a0e4177a49c202c7cd28",
       "seeds": {
         "1": { "cleared": true, "shots": 7, "stuckAt": null },
         "2": { "cleared": true, "shots": 6, "stuckAt": null },
@@ -524,7 +524,7 @@
     {
       "index": 52,
       "name": "Windy Perch",
-      "fort": "86c7bf796727110217b6f672e286c8cf68c663c59a9dd974fe0f9556c11fb2d9",
+      "fort": "5a7e51bd1ef54dc61bde74b2f08dcc2bf13e3f5207a9dba710375cf6bcd169c2",
       "seeds": {
         "1": { "cleared": true, "shots": 3, "stuckAt": null },
         "2": { "cleared": true, "shots": 4, "stuckAt": null },
@@ -534,7 +534,7 @@
     {
       "index": 53,
       "name": "Rainbow Bridge",
-      "fort": "65328b9c01ee0b541ccec5ad284b7c7f1415edd5181c740f4d44a70de823eaf9",
+      "fort": "5bf21c499612f44776ace8b5fb06095787752541f47f9d07bf26055d76612004",
       "seeds": {
         "1": { "cleared": true, "shots": 6, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -544,7 +544,7 @@
     {
       "index": 54,
       "name": "Thunder Tower",
-      "fort": "07add596e376af5936fad428e2163032a8b7046445164928f898b3a199333a58",
+      "fort": "fca36015686bc87795782d35a3c7765b6adfac5cffadf7a69b1b4ca90ccd9fb3",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -554,7 +554,7 @@
     {
       "index": 55,
       "name": "Kite Fort",
-      "fort": "7dbd53daafe724e971d5bbcc5d8c3c8759f064129d0ff66e7ddf5bcc441278a4",
+      "fort": "586df3cd8acc07461a3ad094c3f671f2f34c551397d58b1cd2bcaa4e9de244c7",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
@@ -564,7 +564,7 @@
     {
       "index": 56,
       "name": "Bounce Bastion",
-      "fort": "da552f1b59e1178522123fbc2302704f507c445635d63e07c9010b6c29f1495b",
+      "fort": "ed67521f62744ab1638536e8c525fadcd397c0385853443bd0ad4a1c0debf544",
       "seeds": {
         "1": { "cleared": true, "shots": 4, "stuckAt": null },
         "2": { "cleared": true, "shots": 4, "stuckAt": null },
@@ -574,7 +574,7 @@
     {
       "index": 57,
       "name": "Starlight Spire",
-      "fort": "74897a62e5d6da408eb483653dcbb49576b1673c5d1297a02c3ec9eb111d54e9",
+      "fort": "4912847f14c027df10533c9475610380b7e65ca162aed8ef7e45599a8947689c",
       "seeds": {
         "1": { "cleared": true, "shots": 7, "stuckAt": null },
         "2": { "cleared": true, "shots": 12, "stuckAt": null },
@@ -584,7 +584,7 @@
     {
       "index": 58,
       "name": "Storm Gate",
-      "fort": "7558c2a8756358a4c00dcd8369114cb9b6e680856be29fb6cfa4d0134dd759e5",
+      "fort": "81b0f3669fa510dca2820b8f3615049ec1116fb3ccb88a6494802c847a31eac2",
       "seeds": {
         "1": { "cleared": true, "shots": 2, "stuckAt": null },
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
@@ -594,7 +594,7 @@
     {
       "index": 59,
       "name": "Cloud King's Sky Palace",
-      "fort": "aedd3bae5769645efc1c793a986b36a7c21345513a25cbf2ea9dce0e58e0a499",
+      "fort": "79b1308ecf74839cb47c1a75c8a11477c9b01684ef628bdee8c36b6e3889bdb2",
       "seeds": {
         "1": { "cleared": true, "shots": 3, "stuckAt": null },
         "2": { "cleared": true, "shots": 4, "stuckAt": null },
@@ -604,7 +604,7 @@
     {
       "index": 60,
       "name": "Crystal Hut",
-      "fort": "fc5d7792c1efacf527c9e39895d9089cae64bea9f70356541a6c25e63975eb4d",
+      "fort": "21f4924493f2bea868ff2b24b37151e04de48ece8a8bb2819d8789355cb1defb",
       "seeds": {
         "1": { "cleared": true, "shots": 7, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -614,7 +614,7 @@
     {
       "index": 61,
       "name": "Glass House",
-      "fort": "e9dd58f9520367ab8ab06bbb14fc3179b0d1370161ac2494908353e6a1bd5fc9",
+      "fort": "c89cdbdc6cb5d8e958106d5fdb2e85ee8d7230bcfdd48a0b06d8df3cf1d9fa7b",
       "seeds": {
         "1": { "cleared": true, "shots": 5, "stuckAt": null },
         "2": { "cleared": true, "shots": 4, "stuckAt": null },
@@ -624,7 +624,7 @@
     {
       "index": 62,
       "name": "Stalagmite Steps",
-      "fort": "2789b993ad53edca85723aa30ae483d9e90edf5820939db3462a7ae48139453d",
+      "fort": "ce8949b8d5de604f632f4ff9e65fa758b7ad776f18d15f43714ecd428d316a54",
       "seeds": {
         "1": { "cleared": true, "shots": 13, "stuckAt": null },
         "2": { "cleared": true, "shots": 4, "stuckAt": null },
@@ -634,7 +634,7 @@
     {
       "index": 63,
       "name": "Gem Mine",
-      "fort": "ecb6a8ed20579a2215ff68a20928c0b839bdc951d98443f87fcc1f24020bb101",
+      "fort": "1f767634d452b5d5c9b04ac64b846a13da5f386b6b379de042d27a3a5c6a7b63",
       "seeds": {
         "1": { "cleared": true, "shots": 6, "stuckAt": null },
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
@@ -644,7 +644,7 @@
     {
       "index": 64,
       "name": "Glow Bridge",
-      "fort": "4cc91e66a9f9f5b9af15edb30b5d443ab33a39fd32db025b56d43a0d4b630b1f",
+      "fort": "4ee9cba0ef5015d4f39ebd3f088e5829e1a6ddf8a42e6e54faa4e11adf982e94",
       "seeds": {
         "1": { "cleared": true, "shots": 5, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -654,7 +654,7 @@
     {
       "index": 65,
       "name": "Echo Tower",
-      "fort": "7b338be39af0513ac4d18a6a9a9a79352592c7859da328af59ef3ccae432c21f",
+      "fort": "39abd3f544822a66c03d347aff2e45e28b6f76a023bde9cbd38dd759c76010eb",
       "seeds": {
         "1": { "cleared": true, "shots": 6, "stuckAt": null },
         "2": { "cleared": true, "shots": 5, "stuckAt": null },
@@ -664,7 +664,7 @@
     {
       "index": 66,
       "name": "Mirror Maze",
-      "fort": "c6095eed6ad43c5acd398c1b32c3183661e848ad50bdb860bdccb8c63cd473a2",
+      "fort": "8ec357a4443ed144e480748f9d949ca1ccef7c50bf398dccbaa7dc9b152c2056",
       "seeds": {
         "1": { "cleared": true, "shots": 6, "stuckAt": null },
         "2": { "cleared": true, "shots": 4, "stuckAt": null },
@@ -674,7 +674,7 @@
     {
       "index": 67,
       "name": "Amethyst Keep",
-      "fort": "5dba3ead3bc4068c5b23b17cfd17aa8170ca389459038ff917a224bd6e30c071",
+      "fort": "5a5a182382edc44689e43e05c93889546fb9a266a46792083e301f6c08d2c6e8",
       "seeds": {
         "1": { "cleared": true, "shots": 5, "stuckAt": null },
         "2": { "cleared": true, "shots": 8, "stuckAt": null },
@@ -684,7 +684,7 @@
     {
       "index": 68,
       "name": "Prism Gate",
-      "fort": "95792312b8dbe07110113ca892a715cfd67c750e1ae9fce29d15c254796617da",
+      "fort": "b7a88807d201b64c43d3daec9d9ec82785bf571cca181a502944a9b8e15404f7",
       "seeds": {
         "1": { "cleared": true, "shots": 12, "stuckAt": null },
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
@@ -694,7 +694,7 @@
     {
       "index": 69,
       "name": "Crystal King's Geode",
-      "fort": "33dc8cd9e85cff71a339708c0acd4db5bbc3c45ef94713063bb0c60932cb8f1c",
+      "fort": "347fe4888113c48316ff410113dc49d94864d8269a3797809c282ac9aa06a0f0",
       "seeds": {
         "1": { "cleared": true, "shots": 6, "stuckAt": null },
         "2": { "cleared": true, "shots": 7, "stuckAt": null },
@@ -704,7 +704,7 @@
     {
       "index": 70,
       "name": "Driftwood Shack",
-      "fort": "aa1a5e28d79373e74a1e89b875124f6ca91cb7de5a2584d623d22551076287ce",
+      "fort": "29a3b80f94c21721f958cce07dfff8988801274dfd3a0da174a6def414de385e",
       "seeds": {
         "1": { "cleared": true, "shots": 4, "stuckAt": null },
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
@@ -714,7 +714,7 @@
     {
       "index": 71,
       "name": "Shield Wall",
-      "fort": "b916fc0875a3cf12d2048a15ddc4306b5deccc838ece092fed884d96223826f3",
+      "fort": "4c1dbd3c5ff8f6fd2e27b9773915a112ab61a169c43da4f310e1c13d1385f6ca",
       "seeds": {
         "1": { "cleared": true, "shots": 4, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -724,7 +724,7 @@
     {
       "index": 72,
       "name": "Crow's Nest",
-      "fort": "8ca3da2766ee0aa2db53081033f0f7cb84ae921f8bdffb3b5a7f69cfc2cb144a",
+      "fort": "f29e11ddd662fe70292e3af3257bd7ab4e09052da51c78e8ba84221bfed391df",
       "seeds": {
         "1": { "cleared": true, "shots": 7, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -734,7 +734,7 @@
     {
       "index": 73,
       "name": "Plank Walk",
-      "fort": "ad92278005580dbb8a22287df1b3a55dd612f6b99b97ade3e790da1aaac44188",
+      "fort": "23bb130fad92e796b60f2fb7006d4a7010f29180938d4093545fdb089692f78b",
       "seeds": {
         "1": { "cleared": true, "shots": 9, "stuckAt": null },
         "2": { "cleared": true, "shots": 5, "stuckAt": null },
@@ -744,7 +744,7 @@
     {
       "index": 74,
       "name": "Cannon Battery",
-      "fort": "f791773169091223eaf37a6c443151a7856829a73f38e1852e7720564b7063e5",
+      "fort": "e51581b350a2ab838e87c6ba4c8b97205456b713c55efa821b5735ddb2f4a0f8",
       "seeds": {
         "1": { "cleared": true, "shots": 6, "stuckAt": null },
         "2": { "cleared": true, "shots": 4, "stuckAt": null },
@@ -754,7 +754,7 @@
     {
       "index": 75,
       "name": "Rope Rigging",
-      "fort": "6c1a6a232f685f015c2a7ce6c754b7397d851318648c14b6a59a721366d8f508",
+      "fort": "b1fec06561759c65d135a4980abcf611e6e2ffb4d1681362984bb9135359c899",
       "seeds": {
         "1": { "cleared": true, "shots": 3, "stuckAt": null },
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
@@ -764,7 +764,7 @@
     {
       "index": 76,
       "name": "Treasure Vault",
-      "fort": "8da1c2cd7027d52c539e33f7bd07417537ca76284276123ec1efab6ab9f6ada7",
+      "fort": "aed919cb640d171eef024c82d5a744da9956d2ced5e8fb6c8cfa39857450cbcd",
       "seeds": {
         "1": { "cleared": true, "shots": 6, "stuckAt": null },
         "2": { "cleared": true, "shots": 7, "stuckAt": null },
@@ -774,7 +774,7 @@
     {
       "index": 77,
       "name": "Lighthouse",
-      "fort": "3f34b1adfe27c063193eaf9e323195f2a86787decb38f24395b73791977cd16b",
+      "fort": "424ef7f5413edacce6696b2be3c96524f748889b7038cdc1e10270b862523320",
       "seeds": {
         "1": { "cleared": true, "shots": 8, "stuckAt": null },
         "2": { "cleared": true, "shots": 6, "stuckAt": null },
@@ -784,7 +784,7 @@
     {
       "index": 78,
       "name": "Shipwreck Reef",
-      "fort": "98149476eb62473b77503c3734cb73c088f85d373661d27165349d5d7ee00a71",
+      "fort": "7833dfa62345f008fd8e323f506c5f1452d08189fe7a6d7cfe66114870a15e49",
       "seeds": {
         "1": { "cleared": true, "shots": 4, "stuckAt": null },
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
@@ -794,7 +794,7 @@
     {
       "index": 79,
       "name": "Pirate King's Galleon",
-      "fort": "f2b6846b2be2aaec4e56d30d4c497b3b686603e6169f4ceed661a4cad44ab966",
+      "fort": "b44c3011b198dbd12a39875f2f8d23a257b4d9e2bea58f60d894edfdcaf43c93",
       "seeds": {
         "1": { "cleared": true, "shots": 5, "stuckAt": null },
         "2": { "cleared": true, "shots": 7, "stuckAt": null },
@@ -804,7 +804,7 @@
     {
       "index": 80,
       "name": "Gumdrop Hut",
-      "fort": "9244e09359e29603f53e3ad5f92c881b20e4cecd6afa9679b2b33494bb10d412",
+      "fort": "c7df472df7207162cb156ae976c16cde994e339af43320b6eff0145d22fbb697",
       "seeds": {
         "1": { "cleared": true, "shots": 5, "stuckAt": null },
         "2": { "cleared": true, "shots": 4, "stuckAt": null },
@@ -814,7 +814,7 @@
     {
       "index": 81,
       "name": "Sliding Sweets",
-      "fort": "d94522b61195a3524ca4a2a42955413d243a8441b65749dd3f7ec547fb59cd69",
+      "fort": "bc10d3cc82b9a289a76fd20eef8039f47a0db2b9718a96251cb942d96401c88c",
       "seeds": {
         "1": { "cleared": true, "shots": 7, "stuckAt": null },
         "2": { "cleared": true, "shots": 6, "stuckAt": null },
@@ -824,7 +824,7 @@
     {
       "index": 82,
       "name": "Lollipop Lane",
-      "fort": "0e9a0833ebb7857b3cd5573979c369ee908daa38589795ccce47f5bfd4d866e2",
+      "fort": "bf33078c0db3dc3a1b75260395c0f5a4b981c0e45ebc28ccc9d794be7d620cae",
       "seeds": {
         "1": { "cleared": true, "shots": 4, "stuckAt": null },
         "2": { "cleared": true, "shots": 9, "stuckAt": null },
@@ -834,7 +834,7 @@
     {
       "index": 83,
       "name": "Cookie Bridge",
-      "fort": "359d061f35f8f480865758b031e4ed4b0034d80169a303854e5d5cb817c8db76",
+      "fort": "dd313e768b10659cecaecc8ce87090a3ece06adc0a71bf5d5045784eff67ee74",
       "seeds": {
         "1": { "cleared": true, "shots": 7, "stuckAt": null },
         "2": { "cleared": true, "shots": 7, "stuckAt": null },
@@ -844,7 +844,7 @@
     {
       "index": 84,
       "name": "Jelly Bean Tower",
-      "fort": "c2ba6b2e0c8ba8106325def0dd241c2cb7df0f9c686b53f73dc6d1ce81dd639d",
+      "fort": "3dc823a32738c146f45e135250cdf33ebdb40d9e13d9eeeab0d7e569597a88b6",
       "seeds": {
         "1": { "cleared": true, "shots": 6, "stuckAt": null },
         "2": { "cleared": true, "shots": 7, "stuckAt": null },
@@ -854,7 +854,7 @@
     {
       "index": 85,
       "name": "Taffy Twister",
-      "fort": "6fa9b88534efe9abe3ab8648a2f03e275dc974ea69ea80e00377c1b28caff9de",
+      "fort": "7316533e9c7a2c90314735f5b4d7b12b24dd060098d28149d2cf48ea4da27909",
       "seeds": {
         "1": { "cleared": true, "shots": 15, "stuckAt": null },
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
@@ -864,7 +864,7 @@
     {
       "index": 86,
       "name": "Cupcake Castle",
-      "fort": "79183bbeb2d55c7d1eb2415bdc14397b48465e674652c02712c7617953b7d7ab",
+      "fort": "d4285396580a7e717da29004d49defd6bd1a3457fc6966a167e552f33f40c674",
       "seeds": {
         "1": { "cleared": true, "shots": 7, "stuckAt": null },
         "2": { "cleared": true, "shots": 2, "stuckAt": null },
@@ -874,7 +874,7 @@
     {
       "index": 87,
       "name": "Peppermint Pier",
-      "fort": "a048d493afaaa0531eaee8efc9941d746aa215af86336aaa3e7ec02f5b22f8b9",
+      "fort": "6618410b87661ecde942ed0b5893a9f8b74b9788e9de32db7f76c628e1799d2b",
       "seeds": {
         "1": { "cleared": true, "shots": 13, "stuckAt": null },
         "2": { "cleared": true, "shots": 7, "stuckAt": null },
@@ -884,7 +884,7 @@
     {
       "index": 88,
       "name": "Sugar Rush Gate",
-      "fort": "bbc9b2e8e6e5a5873579641dbbd6849ed00ad35e3169fba67f840f6d6b1ad1a9",
+      "fort": "ea2f8ba2e7eda97628a760ae4303b06862576b2c649ba02eb43cafd3494d5ef8",
       "seeds": {
         "1": { "cleared": true, "shots": 7, "stuckAt": null },
         "2": { "cleared": true, "shots": 9, "stuckAt": null },
@@ -894,7 +894,7 @@
     {
       "index": 89,
       "name": "Candy King's Gingerbread Castle",
-      "fort": "ad43605da501ca064e288affebfb8c3f93afe4d07eadb6576d2b8eb0ea8b969d",
+      "fort": "703028d831fbde43732961e4f8cf0769e1ef59ceb29d7f88a1bd57339d2cf1f9",
       "seeds": {
         "1": { "cleared": true, "shots": 6, "stuckAt": null },
         "2": { "cleared": true, "shots": 8, "stuckAt": null },
@@ -904,7 +904,7 @@
     {
       "index": 90,
       "name": "Crater Camp",
-      "fort": "78ea842010d646fa90701e07aef4aa5e2e9e54c7ae0d6258f5ed04449dfa9df2",
+      "fort": "1c94410de32366aa76bb26b487eff4d6bbbe1592b4aa30491ed72ad48d17a164",
       "seeds": {
         "1": { "cleared": true, "shots": 6, "stuckAt": null },
         "2": { "cleared": true, "shots": 10, "stuckAt": null },
@@ -914,7 +914,7 @@
     {
       "index": 91,
       "name": "Floaty Hut",
-      "fort": "bae402e7bafd35e008d6f9358644a3d05f57ae38fc9f66ccb70e3db59af26685",
+      "fort": "5bf16af9b11d200be0929c39df342880d419afeaaa841f2586063c365d58df81",
       "seeds": {
         "1": { "cleared": true, "shots": 7, "stuckAt": null },
         "2": { "cleared": true, "shots": 9, "stuckAt": null },
@@ -924,7 +924,7 @@
     {
       "index": 92,
       "name": "Antenna Array",
-      "fort": "12442dcc0078b1c3fdb0842298bba6ed688794c0d740d2bb02bb19c104f2893f",
+      "fort": "d0645cc0853f901e967f2201a5910fdac6809657e485a244e5f956ebd56bb93c",
       "seeds": {
         "1": { "cleared": true, "shots": 16, "stuckAt": null },
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
@@ -934,7 +934,7 @@
     {
       "index": 93,
       "name": "Dome Village",
-      "fort": "a1489475521bc0ac9685ce1e45b884fbd129c1205a157f4e6914c7490f8f21f0",
+      "fort": "8d1945400789fc52a74ab672a2ce7c9a88480cbc15329e14fc92560d1c52c67c",
       "seeds": {
         "1": { "cleared": true, "shots": 14, "stuckAt": null },
         "2": { "cleared": true, "shots": 4, "stuckAt": null },
@@ -944,7 +944,7 @@
     {
       "index": 94,
       "name": "Moon Rover Garage",
-      "fort": "87b96c1636407228bbbfa1a138c124aa6c62b56cdbab342e6265952b6da66891",
+      "fort": "9c064cea07a68ab9f734f1c214bf0aadb1f9292ed59014dc8ffa808a291f2555",
       "seeds": {
         "1": { "cleared": true, "shots": 9, "stuckAt": null },
         "2": { "cleared": true, "shots": 13, "stuckAt": null },
@@ -954,7 +954,7 @@
     {
       "index": 95,
       "name": "Rocket Pad",
-      "fort": "a6330f42b90a4a7312a38dc107845a1d558c138e10bff58c8a62d5306e9a4a77",
+      "fort": "1882c170237d26f269ced3a7ee5e0ef4ef818d98535541b53b89d1773e5c26d6",
       "seeds": {
         "1": { "cleared": true, "shots": 12, "stuckAt": null },
         "2": { "cleared": true, "shots": 5, "stuckAt": null },
@@ -964,7 +964,7 @@
     {
       "index": 96,
       "name": "Asteroid Belt",
-      "fort": "cf78f4ee3878410ee3720f37dcf5063a61ba4eb8475b4a47bb088477876b4600",
+      "fort": "a3c5db4b9bf4a07f19d581e8c7d338d5c005262d3df370e9b82fa53281c91161",
       "seeds": {
         "1": { "cleared": true, "shots": 10, "stuckAt": null },
         "2": { "cleared": true, "shots": 6, "stuckAt": null },
@@ -974,7 +974,7 @@
     {
       "index": 97,
       "name": "Satellite Dish",
-      "fort": "b89188ff70dec256c6b3bd215ce06ce97106446a39c995a1535f7af539132ff6",
+      "fort": "e1ef1fecffb6085995461eb9d0c2b7ff24d2632ade4785495c4eb82549c2de02",
       "seeds": {
         "1": { "cleared": true, "shots": 3, "stuckAt": null },
         "2": { "cleared": true, "shots": 4, "stuckAt": null },
@@ -984,7 +984,7 @@
     {
       "index": 98,
       "name": "Star Gate",
-      "fort": "f3d571b59513f69520ff1a74fbcbeb1a4b392da5bb8c1315651f054a4bdefda5",
+      "fort": "149f1d09cae340988f11f5705ea0832b9774650074af65263cd1edb96b6a168e",
       "seeds": {
         "1": { "cleared": true, "shots": 10, "stuckAt": null },
         "2": { "cleared": true, "shots": 10, "stuckAt": null },
@@ -994,7 +994,7 @@
     {
       "index": 99,
       "name": "Goblin Emperor's Moon Fortress",
-      "fort": "a026174e0e848bce6472d635a602d9ce9a55afb8091481b1edb51a8434087ed0",
+      "fort": "db0db7090c3df5c9a59f3c807fea51594f6a9547e915bfa90460a5a20f05c768",
       "seeds": {
         "1": { "cleared": true, "shots": 6, "stuckAt": null },
         "2": { "cleared": true, "shots": 9, "stuckAt": null },
@@ -1004,7 +1004,7 @@
     {
       "index": 100,
       "name": "Vine Hut",
-      "fort": "81ab56fb236df5e104966ea5819222344d15973db84c68e231f9eaa182f4d172",
+      "fort": "61b50618d50da3aff7406e4cbcedaf8d86001b29fe995d0e9c6b1e7fea52d3f7",
       "seeds": {
         "1": { "cleared": true, "shots": 13, "stuckAt": null },
         "2": { "cleared": true, "shots": 10, "stuckAt": null },
@@ -1014,7 +1014,7 @@
     {
       "index": 101,
       "name": "Rolling Stone",
-      "fort": "0f7890074184742a330030daba29bfa6b0002643c07b874a7b8eaf9057b04cd5",
+      "fort": "9bee8ba30d400e28ddd8b959f2b484203b370321b675624dd42af500e2e3cb7e",
       "seeds": {
         "1": { "cleared": true, "shots": 5, "stuckAt": null },
         "2": { "cleared": true, "shots": 12, "stuckAt": null },
@@ -1024,7 +1024,7 @@
     {
       "index": 102,
       "name": "Parrot Perch",
-      "fort": "def4177fc16e0d248b3f43a6913626b70f82e6b83ed78cc06172d0092f984758",
+      "fort": "19dc4163aa6e45fb77da811e265cc146848a20cdde0fd860772328e9878c8364",
       "seeds": {
         "1": { "cleared": true, "shots": 6, "stuckAt": null },
         "2": { "cleared": true, "shots": 11, "stuckAt": null },
@@ -1034,7 +1034,7 @@
     {
       "index": 103,
       "name": "Waterfall Bridge",
-      "fort": "7ce45997fac80678210c76faf3584975578f778665cd578ae30cd5249bf176b2",
+      "fort": "87e45bb8cb5eef66e34f9011031c76c8d49e16829920ee5e373b7945bcab8bbc",
       "seeds": {
         "1": { "cleared": true, "shots": 19, "stuckAt": null },
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
@@ -1044,7 +1044,7 @@
     {
       "index": 104,
       "name": "Monkey Tower",
-      "fort": "ad05981f9e5271f6547acb2f72607693f2dc55f4d29c525b7678d6f078698858",
+      "fort": "464ee5e47d990ff5835038817da4003b54d426180b5ecafe4f7f8e7d3253f0c9",
       "seeds": {
         "1": { "cleared": true, "shots": 10, "stuckAt": null },
         "2": { "cleared": true, "shots": 20, "stuckAt": null },
@@ -1054,7 +1054,7 @@
     {
       "index": 105,
       "name": "Idol Steps",
-      "fort": "d8aecba6c4e8c70e6bd8d6e789a22c0c5cc79c78698cb32c142f125ef228be3b",
+      "fort": "cf735e3a6c225c5d5d8cae4bc5b468a37176f0a8f9c2209016d62a589e7887c3",
       "seeds": {
         "1": { "cleared": true, "shots": 15, "stuckAt": null },
         "2": { "cleared": true, "shots": 14, "stuckAt": null },
@@ -1064,7 +1064,7 @@
     {
       "index": 106,
       "name": "Boulder Run",
-      "fort": "844c1c76e7aaa662784439ca5492e8d9b5d0f06c2d2df1480a8d67c3e681b485",
+      "fort": "37118636c77b4835e64efc563dddbac05340edbc6fa5950788d14cb194c34bf1",
       "seeds": {
         "1": { "cleared": true, "shots": 7, "stuckAt": null },
         "2": { "cleared": true, "shots": 4, "stuckAt": null },
@@ -1074,7 +1074,7 @@
     {
       "index": 107,
       "name": "Serpent Shrine",
-      "fort": "32b7828d8bce0f3a4bbb6087da70a6f7908add0140b8fdd0cd12eb55aa14821a",
+      "fort": "ce5d974a97fff25f41e438571e2f4c547109993fe55dc2ea6fdba49142ff2535",
       "seeds": {
         "1": { "cleared": true, "shots": 5, "stuckAt": null },
         "2": { "cleared": true, "shots": 9, "stuckAt": null },
@@ -1084,7 +1084,7 @@
     {
       "index": 108,
       "name": "Lost City Gate",
-      "fort": "fa456d5cc947018594a4a6073471c6858fcffecaab8407666b175f917333df3b",
+      "fort": "e5b52ce06f06f6a802fc84e697e2fda1eda465de9b4ab3bb9d66408d5aed25b1",
       "seeds": {
         "1": { "cleared": true, "shots": 5, "stuckAt": null },
         "2": { "cleared": true, "shots": 7, "stuckAt": null },
@@ -1094,7 +1094,7 @@
     {
       "index": 109,
       "name": "Jungle King's Temple",
-      "fort": "04e978fb0221fc1722c8b66142b823538e8d6cf0b7abea846a41dde60eece120",
+      "fort": "40d19ee0ebc2896c343db50cdf5b81ac34ceb76e3c13466edfeb8038ffd990d8",
       "seeds": {
         "1": { "cleared": true, "shots": 15, "stuckAt": null },
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
@@ -1104,7 +1104,7 @@
     {
       "index": 110,
       "name": "Pumpkin Patch",
-      "fort": "6b7e98ac83488466f185247ed9a81198b0ed2a25d213b84b49579db66497080d",
+      "fort": "363070162593f4c9569eebf0fe5ac46f4a13eed19818935eb4d08e39d9295191",
       "seeds": {
         "1": { "cleared": true, "shots": 14, "stuckAt": null },
         "2": { "cleared": true, "shots": 14, "stuckAt": null },
@@ -1114,7 +1114,7 @@
     {
       "index": 111,
       "name": "Spooky Shortcut",
-      "fort": "abe27a36533196af9fff6f9d813a5790d1808d759abcb72d922480e3fcc82e9d",
+      "fort": "e12ae02a5badd4c771dec9bbe01b8b082b263c7e9e4276bdbe6fe63717afa039",
       "seeds": {
         "1": { "cleared": true, "shots": 7, "stuckAt": null },
         "2": { "cleared": true, "shots": 13, "stuckAt": null },
@@ -1124,7 +1124,7 @@
     {
       "index": 112,
       "name": "Bat Belfry",
-      "fort": "317eabbfde842c5f8ddfc82d3dce2727b0f081c9033f7a081994559754d42990",
+      "fort": "80dc24a6ed01e9f52b30ec8e9b6a905c3e1e927c852de78b65ebe1073dcebf7b",
       "seeds": {
         "1": { "cleared": true, "shots": 11, "stuckAt": null },
         "2": { "cleared": true, "shots": 7, "stuckAt": null },
@@ -1134,7 +1134,7 @@
     {
       "index": 113,
       "name": "Creaky Bridge",
-      "fort": "8131eedbdb2218f1c97aa6e234f08c90abc747dfeaab96451bdad3a629ed300f",
+      "fort": "73eec91043e13813f81cb465ef18c1b47d685c25f5a7cedce5b91ea1aa936393",
       "seeds": {
         "1": { "cleared": true, "shots": 5, "stuckAt": null },
         "2": { "cleared": true, "shots": 4, "stuckAt": null },
@@ -1144,7 +1144,7 @@
     {
       "index": 114,
       "name": "Ghost Gallery",
-      "fort": "8cfd9c5e7e9fbf140e745ddb9d78de66322614940f1a000fbf938c8c3b73c5fc",
+      "fort": "4463ce88852666c60da0e878309e96428679c1ae6736e960301b1b82d84f7003",
       "seeds": {
         "1": { "cleared": true, "shots": 11, "stuckAt": null },
         "2": { "cleared": true, "shots": 13, "stuckAt": null },
@@ -1154,7 +1154,7 @@
     {
       "index": 115,
       "name": "Cauldron Kitchen",
-      "fort": "c3643406b938863eea3e88854b3a9cd9d61918e98f633d5f98b612b0367875b6",
+      "fort": "d8894b1336ea2ce11d0f58d4652b0a79fe3ba0b9729ad8ca3dc41edb66f1243c",
       "seeds": {
         "1": { "cleared": true, "shots": 9, "stuckAt": null },
         "2": { "cleared": true, "shots": 11, "stuckAt": null },
@@ -1164,7 +1164,7 @@
     {
       "index": 116,
       "name": "Crypt Steps",
-      "fort": "9e866b60e43efb4400d941d50e143ed65f66afc1ada04e36eb18314e7a7057c1",
+      "fort": "3279d99583e24b7aa9fd7b78c1ae1c204e66196043383a73c3898fe874a58771",
       "seeds": {
         "1": { "cleared": true, "shots": 18, "stuckAt": null },
         "2": { "cleared": true, "shots": 12, "stuckAt": null },
@@ -1174,7 +1174,7 @@
     {
       "index": 117,
       "name": "Moonlit Ramparts",
-      "fort": "0fbb380a5e9bbbb2504c0ed2ac3bdcff05888b5528aa5292ee665a2ba15b59a4",
+      "fort": "1f88d772b11d685b0b74abadcb421493a7161858fe88760f4a547622dbc12aae",
       "seeds": {
         "1": { "cleared": true, "shots": 6, "stuckAt": null },
         "2": { "cleared": true, "shots": 12, "stuckAt": null },
@@ -1184,7 +1184,7 @@
     {
       "index": 118,
       "name": "Phantom Gate",
-      "fort": "9a5892b45aa533703a56789d63bf4f700568f6d657cb18d8688b535538f268f6",
+      "fort": "76f40d3bf029b692f01e6e82af1fa47955a8fe8c81d763f2fc44b3ef82a731af",
       "seeds": {
         "1": { "cleared": true, "shots": 23, "stuckAt": null },
         "2": { "cleared": true, "shots": 9, "stuckAt": null },
@@ -1194,7 +1194,7 @@
     {
       "index": 119,
       "name": "Ghost King's Tower",
-      "fort": "929856851a430ed0888c06d682cab012907356d202b6080cd2e91f51c45f70e1",
+      "fort": "cf136ee2c99f3c7b80a91ea04c0cde5d16f61062298f17e6d4807ee7a3001f61",
       "seeds": {
         "1": { "cleared": true, "shots": 11, "stuckAt": null },
         "2": { "cleared": true, "shots": 14, "stuckAt": null },
@@ -1204,7 +1204,7 @@
     {
       "index": 120,
       "name": "Scrap Shed",
-      "fort": "bfea604b06a9ee19c988446f63de2445a52d1f47ce3294149493d0fbad491175",
+      "fort": "ff9b9b4aed594d94a695d7f7bd09c71588a64ed9b28536968e1b453e866c0bc7",
       "seeds": {
         "1": { "cleared": true, "shots": 12, "stuckAt": null },
         "2": { "cleared": true, "shots": 6, "stuckAt": null },
@@ -1214,7 +1214,7 @@
     {
       "index": 121,
       "name": "Belt Bay",
-      "fort": "481564e65f5c7a356f1965dcb9d3e36ff4d311b7f84c087b0a18b6c5eb7a7f00",
+      "fort": "09234c4b776944a1ac8d84a888a059bdd5ff495f4ea504f0d6cb8e6dd5101210",
       "seeds": {
         "1": { "cleared": true, "shots": 6, "stuckAt": null },
         "2": { "cleared": true, "shots": 19, "stuckAt": null },
@@ -1224,7 +1224,7 @@
     {
       "index": 122,
       "name": "Gear Tower",
-      "fort": "8b3f076d30b31e9b56818cb27d0d43fd7213c0f21cc42425a60be746707e7a0b",
+      "fort": "a1c8730950eac7ec146955d6f13f55ac4e6c4dd18708cd18f0355a2bca45b875",
       "seeds": {
         "1": { "cleared": true, "shots": 10, "stuckAt": null },
         "2": { "cleared": true, "shots": 17, "stuckAt": null },
@@ -1234,7 +1234,7 @@
     {
       "index": 123,
       "name": "Steam Bridge",
-      "fort": "c828622c33385489b23dedb6287cdf5da9a1f8689ad2b909d051864b0baeca53",
+      "fort": "8a68a68e8fbf141af7953e8930cddaf81e6bc6c83b546934ee9be0abaff05b26",
       "seeds": {
         "1": { "cleared": true, "shots": 15, "stuckAt": null },
         "2": { "cleared": true, "shots": 13, "stuckAt": null },
@@ -1244,7 +1244,7 @@
     {
       "index": 124,
       "name": "Spring Works",
-      "fort": "52a58e4d34a47a5bfcba53a2fb23e5df2cc5548ef97ac98635f332a773772cf8",
+      "fort": "22f1d4c0e398c76cfd32260186cb772c6d26d92fe65991652e4b47e115d01c16",
       "seeds": {
         "1": { "cleared": true, "shots": 4, "stuckAt": null },
         "2": { "cleared": true, "shots": 17, "stuckAt": null },
@@ -1254,7 +1254,7 @@
     {
       "index": 125,
       "name": "Assembly Line",
-      "fort": "f2f352c94d2bb141dd256ce4976f5f863e1084f832f9ccb7076faa50c30890c6",
+      "fort": "a4b9a926b4deb59b0fc9c0e185ac7afc51a9a729abc55f8d4e228ac5a71dae81",
       "seeds": {
         "1": { "cleared": true, "shots": 17, "stuckAt": null },
         "2": { "cleared": true, "shots": 12, "stuckAt": null },
@@ -1264,7 +1264,7 @@
     {
       "index": 126,
       "name": "Bolt Vault",
-      "fort": "786979d76cbc77a1c2d64ce94f17dfa465399cd21e7514adeb30087b1270cf83",
+      "fort": "9681f48dc6bf3454de8b087093624da59dd1a1691180b9b679cbb0549d4dbd5e",
       "seeds": {
         "1": { "cleared": true, "shots": 19, "stuckAt": null },
         "2": { "cleared": true, "shots": 11, "stuckAt": null },
@@ -1274,7 +1274,7 @@
     {
       "index": 127,
       "name": "Crane Yard",
-      "fort": "c2ae61f7269618379e4f88dd8d6c06fa00d15590c3a6cc45a1abf2a8ba57ba03",
+      "fort": "d6b89ebaa21052d98fc65e0c8ec63675c182377fcfe87747142595a3d3744929",
       "seeds": {
         "1": { "cleared": true, "shots": 6, "stuckAt": null },
         "2": { "cleared": true, "shots": 15, "stuckAt": null },
@@ -1284,7 +1284,7 @@
     {
       "index": 128,
       "name": "Factory Floor",
-      "fort": "d5cf500f3f0781f60a8607ecf60bb9bc7ad2dfeb376461d19cdf80f164185f18",
+      "fort": "287fe9a540b1cd6b72d2e31baea82d55d0144d1bb2c479e18c5517e6a661d99c",
       "seeds": {
         "1": { "cleared": true, "shots": 6, "stuckAt": null },
         "2": { "cleared": true, "shots": 14, "stuckAt": null },
@@ -1294,7 +1294,7 @@
     {
       "index": 129,
       "name": "Robo-King's Assembly Line",
-      "fort": "ce2888d998df8242175fc47fec374c3f9c8c9031489e045219a39a4702ca5b6d",
+      "fort": "67e29ee9a4e088725a6018f8af99c67bd25e76649540e9ad6941fd3217af2ded",
       "seeds": {
         "1": { "cleared": true, "shots": 15, "stuckAt": null },
         "2": { "cleared": true, "shots": 6, "stuckAt": null },

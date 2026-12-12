@@ -37,8 +37,8 @@ If `$ARGUMENTS` is empty, ask the owner what the world is about before anything 
 
 1. **Theme**: name, look (sky, ground, mood), the King's costume, props. Offer 2 or 3 concrete options.
 2. **Mechanic**: a new one, or none? **Recommend none (Recommended)**: a world with no new mechanic
-   is just data and takes about an hour. A new mechanic is its own design (a `docs/` doc and a
-   physics change, which re-audits every fort), so only go that way if the owner wants it, and then
+   is just data and takes about an hour. A new mechanic is its own design (a `docs/` doc and an element plug-in, which re-audits
+   only the forts that use it), so only go that way if the owner wants it, and then
    write that mechanic's design first and point at it from the template.
 3. Anything the owner wants in particular (a fort, a joke, a number).
 

@@ -28,8 +28,13 @@ and list it in your report.
 2. Read `CLAUDE.md`, `src/games/goblin-siege/MAP.md`, the design doc, and the last world's
    `forts-*.ts` for the helpers (`frame`, `tower`, `keep`, `perch`, `bridge`, `pane`, the `*Parts`).
 3. Add the world, all of it data:
-   - `worlds.ts`: the theme entry (and the `extras` union value if scenery is new; then a scenery
-     module and a branch in `scenery.ts`).
+   - `worlds.ts`: the theme entry, with its `scenery`: a list of parts from `scenery-parts.ts`
+     (data like `{ part: 'cacti', at: [[4, -6, 1]] }`: colours, counts, places; the kit in `scenery-kit.ts`
+     builds them; no branch in `scenery.ts`). Reuse the existing parts (`dunes`, `no-sky`,
+     `lighting`, `sun-disc`, `cloud-tint`, `fog`, `snow`, `cacti`, `dead-trees`, `fireflies`,
+     `embers`, ...). A prop no part can make is a new part: a type in `scenery-parts.ts`, a
+     builder in `scenery-kit.ts` (a small one-off builder file like `candy.ts` is fine when it is a
+     whole scene), and a line in `MAP.md`. Do not edit `scenery.ts`.
    - `forts-<id>.ts`: `<ID>_FORTS`, ten forts, the 10th with the King. Build from thin posts,
      planks and small cubes (`MAX_THICK`), leave gaps so a rock can get in, never fully enclose a
      goblin, never put TNT under a goblin. Draw the forts in a `drawn()` function and export
@@ -38,6 +43,14 @@ and list it in your report.
      (copy `forts-factory.ts`). Add the world's line to `TUNABLE` in `scripts/tune-worlds.ts`.
      Fort layout checks live in `forts-check.ts` (`layoutProblems`; the tests and the tuner share them).
    - `world-forts.ts`: one import and one line in `WORLD_FORTS`.
+   - A new element (only if the design says so): `src/games/goblin-siege/plugins/<id>.ts` (an
+     `ElementDef`: `id` = the file name, `uses(features)` from `fortFeatures`, `create(ctx)` with its
+     hooks, state in the closure and `snapshot()`/`restore()`; see `elements.ts` and any file in
+     `plugins/`), one line in `ELEMENTS` (`plugins/index.ts`: the order is the order of the hooks),
+     a `Features` count in `fortFeatures`, and a line in `MAP.md`. On a fort that does not use it
+     every hook must do nothing. Only forts that use the element (and the new ones) are stale after
+     it: audit them with `npm run audit -- --fort <indexes>`; the old forts' saved results must stay
+     identical, so a plug-in that moves a body or changes a number for other forts is a bug.
    - Tests, rows only: ten rows in `tests/goblin-siege-fort-specs.ts` (from the doc's fort table),
      one row in `tests/goblin-siege-themes.ts`, and, only if the doc says so, a `DIFFICULTY` row.
      Add the ten forts' measured averages to `AUDIT_BASELINE` in `tests/goblin-siege-baseline.ts`
