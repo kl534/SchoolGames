@@ -32,7 +32,11 @@ and list it in your report.
      module and a branch in `scenery.ts`).
    - `forts-<id>.ts`: `<ID>_FORTS`, ten forts, the 10th with the King. Build from thin posts,
      planks and small cubes (`MAX_THICK`), leave gaps so a rock can get in, never fully enclose a
-     goblin, never put TNT under a goblin. Fort data tuning: use throwaway scripts in `/tmp` only.
+     goblin, never put TNT under a goblin. Draw the forts in a `drawn()` function and export
+     `TUNING: Tuning[]` (ten `{ shift, raise }`, all zero at first, from `tuning.ts`),
+     `build<Id>Forts(tuning)` (`tunedForts(drawn(), tuning)`) and `<ID>_FORTS = build<Id>Forts(TUNING)`
+     (copy `forts-factory.ts`). Add the world's line to `TUNABLE` in `scripts/tune-worlds.ts`.
+     Fort layout checks live in `forts-check.ts` (`layoutProblems`; the tests and the tuner share them).
    - `world-forts.ts`: one import and one line in `WORLD_FORTS`.
    - Tests, rows only: ten rows in `tests/goblin-siege-fort-specs.ts` (from the doc's fort table),
      one row in `tests/goblin-siege-themes.ts`, and, only if the doc says so, a `DIFFICULTY` row.
@@ -41,8 +45,13 @@ and list it in your report.
    - Voice: `npm run voice`, commit the clips and `src/shared/voice-lines.json` (needs `uv`).
    - `MAP.md` (files, the world in the lists) and, if you add a dev hook or file, say so there.
 4. Audit: `npm run audit` (parallel; plays only stale forts; the first world run plays only the
-   new forts). Every fort must clear within `shotBudget`, never stuck. Tune the new forts and
-   sturdiness until the difficulty rule holds; commit `tests/goblin-siege-audit-results.json`.
+   new forts). Every fort must clear within `shotBudget`, never stuck. **`npm run tune -- --world <N>`
+   is THE way to tune a world's forts; never write throwaway search scripts.** It scans each fort's
+   `{ shift, raise }` (sideways nudge, balloon height) with the same audit, budget, stuck rule,
+   layout checks and difficulty rule as the tests, about 15 minutes for ten forts (run it in the
+   background), prints a table and, with `--write`, rewrites `TUNING` and re-plays the world with
+   `npm run audit -- --fort`. If it reports FAILS, change the forts (goblin kinds, places) or the
+   sturdiness and tune again; never loosen a rule. Commit `tests/goblin-siege-audit-results.json`.
    Then `npm run audit -- --freeze` and commit `tests/goblin-siege-frozen.json`.
 5. Look at it: `npm run shots:world -- <WORLD_NUMBER>` (844x390, three sheets in `.shots/`; WSL needs
    `LD_LIBRARY_PATH=/tmp/chromelibs/root/usr/lib/x86_64-linux-gnu` and `env -u WAYLAND_DISPLAY -u DISPLAY
