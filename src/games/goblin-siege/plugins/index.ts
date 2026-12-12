@@ -7,6 +7,7 @@
  */
 import type { ElementDef } from '../elements';
 import { beltsElement } from './belts';
+import { bouldersElement } from './boulders';
 import { breakablesElement } from './breakables';
 import { moversElement } from './movers';
 import { padsElement } from './pads';
@@ -20,6 +21,7 @@ export const ELEMENTS: ElementDef[] = [
   beltsElement,
   moversElement,
   padsElement,
+  bouldersElement,
   portalsElement,
   breakablesElement,
 ];

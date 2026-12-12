@@ -30,15 +30,6 @@ import {
   type Fort,
   ropeEnd,
 } from './forts';
-import {
-  BOULDER_R,
-  BOULDER_ROLL_SPEED,
-  BOULDER_ANGULAR_DAMPING,
-  BOULDER_FRICTION,
-  BOULDER_RESTITUTION,
-  makeBoulder,
-  makeRamp,
-} from './boulders';
 import { GRAVITY, LAUNCH_POINT, launchVelocity, type Aim } from './rules';
 import {
   FIXED_STEP,
@@ -113,8 +104,6 @@ export const BALLOON_ANGULAR_DAMPING = 0.9;
 /** A popped goblin's first soft landing on a block that is nearly still does not knock it out. */
 const SOFT_LANDING_SPEED = 2;
 const SOFT_LANDING_TIME = 0.25; // s
-/** On the grass a boulder loses speed like the rock, so it comes to rest instead of rolling on. */
-const BOULDER_GRASS_DAMPING = 0.4;
 
 /** A goblin whose lowest point is under this height is on the ground, and out. */
 const GROUND_OUT = 0.25;
@@ -196,7 +185,6 @@ export function createPhysics(): Physics {
   const goblinMat = new Material('goblin');
   const rockMat = new Material('rock');
   const jellyMat = new Material('jelly');
-  const boulderMat = new Material('boulder');
   const contact = (
     a: Material,
     b: Material,
@@ -227,13 +215,6 @@ export function createPhysics(): Physics {
   contact(jellyMat, jellyMat, 0.4, 0.4);
   contact(jellyMat, goblinMat, 0.4, 0.4);
   contact(jellyMat, groundMat, 0.4, 0.3);
-  // Boulders (and the static ramps, which use the ground's material): heavy, grippy, hardly bouncy.
-  contact(boulderMat, groundMat, BOULDER_FRICTION, BOULDER_RESTITUTION);
-  contact(boulderMat, blockMat, BOULDER_FRICTION, BOULDER_RESTITUTION);
-  contact(boulderMat, goblinMat, BOULDER_FRICTION, BOULDER_RESTITUTION);
-  contact(boulderMat, boulderMat, BOULDER_FRICTION, BOULDER_RESTITUTION);
-  contact(boulderMat, rockMat, BOULDER_FRICTION, 0.2);
-  contact(boulderMat, jellyMat, 0.4, 0.4);
 
   const ground = new Body({ mass: 0, shape: new Plane(), material: groundMat });
   ground.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
@@ -255,10 +236,6 @@ export function createPhysics(): Physics {
   let lastKnock: number[] = [];
   /** Per block: the clock time of its last jelly wobble. */
   let lastBoing: number[] = [];
-  /** The fort's boulders, and whether each has already rolled this shot (the `boulderRoll` event). */
-  let boulders: Body[] = [];
-  let rampBodies: Body[] = [];
-  let rolled: boolean[] = [];
   let sizes: { w: number; h: number }[] = [];
   /** Per goblin: the balloon tie, or null for a goblin without a balloon (or a popped one). */
   let stringCuts: { rope: DistanceConstraint; anchor: Body | null }[] = [];
@@ -515,9 +492,6 @@ export function createPhysics(): Physics {
     kingLeft = [];
     lastKnock = [];
     lastBoing = [];
-    boulders = [];
-    rampBodies = [];
-    rolled = [];
     sizes = [];
     balloons = [];
     popped = [];
@@ -581,8 +555,6 @@ export function createPhysics(): Physics {
   };
   /** One instance of every registered element (`plugins/index.ts`), in registry order. */
   const plugins: ElementPlugin[] = ELEMENTS.map((def) => def.create(ctx));
-  ctx.materials.boulder = boulderMat;
-  contact(boulderMat, ctx.materials.pad, BOULDER_FRICTION, 0.3);
   plugins.forEach((p) => p.contacts?.());
   const view = <K extends keyof NonNullable<ElementPlugin['view']>>(name: K) =>
     plugins.find((p) => p.view?.[name])!.view![name]!;
@@ -674,8 +646,8 @@ export function createPhysics(): Physics {
     removals = [];
 
     // The rock (and a boulder) bursts a balloon it touches and cuts a rope it passes through.
-    if (guard <= 0 && !dropping && (rockBody || boulders.length > 0)) {
-      const flying: { body: Body; r: number }[] = boulders.map((body) => ({ body, r: BOULDER_R }));
+    if (guard <= 0 && !dropping) {
+      const flying = plugins.flatMap((p) => p.flyers?.() ?? []);
       if (rockBody) flying.unshift({ body: rockBody, r: rockRadius });
       for (const { body, r } of flying) {
         balloons.forEach((b, i) => {
@@ -700,6 +672,7 @@ export function createPhysics(): Physics {
           const py = a.y + dy * t;
           if (Math.hypot(rx - px, ry - py) <= r + ROPE_R) snapRope(i, px, py);
         });
+        plugins.forEach((p) => p.flying?.(body, r));
       }
     }
 
@@ -733,16 +706,7 @@ export function createPhysics(): Physics {
       rockBody = null;
     }
 
-    // A boulder that starts rolling says so once a shot; on the grass it loses speed like the rock.
-    boulders.forEach((body, i) => {
-      if (!rolled[i] && guard <= 0 && !dropping && body.velocity.length() > BOULDER_ROLL_SPEED) {
-        rolled[i] = true;
-        events.push({ type: 'boulderRoll', index: i, x: body.position.x, y: body.position.y });
-      }
-      const onGrass = body.position.y < BOULDER_R + 0.05;
-      body.linearDamping = onGrass ? BOULDER_GRASS_DAMPING : 0.01;
-      body.angularDamping = onGrass ? BOULDER_GRASS_DAMPING : BOULDER_ANGULAR_DAMPING;
-    });
+    plugins.forEach((p) => p.afterKnocks?.());
 
     wakeUnsupported();
 
@@ -788,7 +752,6 @@ export function createPhysics(): Physics {
     kingLeft: number[];
     lastKnock: number[];
     lastBoing: number[];
-    rolled: boolean[];
     balloons: typeof balloons;
     popped: boolean[];
     softUntil: number[];
@@ -843,7 +806,6 @@ export function createPhysics(): Physics {
       kingLeft: kingLeft.slice(),
       lastKnock: lastKnock.slice(),
       lastBoing: lastBoing.slice(),
-      rolled: rolled.slice(),
       balloons: balloons.slice(),
       popped: popped.slice(),
       softUntil: softUntil.slice(),
@@ -902,7 +864,6 @@ export function createPhysics(): Physics {
     kingLeft = snap.kingLeft.slice();
     lastKnock = snap.lastKnock.slice();
     lastBoing = snap.lastBoing.slice();
-    rolled = snap.rolled.slice();
     balloons = snap.balloons.slice();
     popped = snap.popped.slice();
     softUntil = snap.softUntil.slice();
@@ -964,21 +925,6 @@ export function createPhysics(): Physics {
         blockBodies.push(body);
       });
       plugins.forEach((p) => p.build?.(fort, dropHeight));
-      // Ramps: static stone wedges, and the boulders resting on blocks and ramps.
-      (fort.ramps ?? []).forEach((spec) => {
-        const body = makeRamp(spec, groundMat);
-        world.addBody(body);
-        rampBodies.push(body);
-      });
-      (fort.boulders ?? []).forEach((spec, index) => {
-        const body = makeBoulder({ x: spec.x, y: spec.y + dropHeight }, boulderMat);
-        const tag: Tag = { type: 'boulder', index, hard: true };
-        tags.set(body, tag);
-        body.addEventListener('collide', onCollide(body, tag));
-        setup(body);
-        boulders.push(body);
-        rolled.push(false);
-      });
       // Ropes: a knot body is pinned to the block's end (the distance constraint only joins
       // centres) and a distance constraint ties the knot to a static hook body.
       const hookBodies = (fort.hooks ?? []).map((h) => {
@@ -1154,7 +1100,6 @@ export function createPhysics(): Physics {
       rockBody = body;
       touched = false;
       plugins.forEach((p) => p.launch?.());
-      rolled = rolled.map(() => false);
       time = 0;
       stillFor = 0;
       acc = 0;
@@ -1183,8 +1128,8 @@ export function createPhysics(): Physics {
     block: (i) => (blocks[i] ? poseOf(blocks[i]!) : null),
     goblin: (i) => poseOf(goblins[i]),
     pad: (i) => view('pad')(i),
-    boulder: (i) => poseOf(boulders[i]),
-    ramp: (i) => poseOf(rampBodies[i]),
+    boulder: (i) => view('boulder')(i),
+    ramp: (i) => view('ramp')(i),
     helmetOn: (i) => !!helmets[i] && !out[i],
     kingHits: (i) => (out[i] ? 0 : (kingLeft[i] ?? 0)),
     balloonOn: (i) => !!balloons[i] && !out[i],
