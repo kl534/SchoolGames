@@ -360,9 +360,9 @@ describe('world themes', () => {
 
   it('gives every world its own scenery and King gear, and each later world more sturdy forts', () => {
     expect(STONE_GREY).toBe(0x8d8f94);
-    const extras = WORLDS.map((w) => w.extras).filter((e) => e !== 'none');
-    expect(new Set(extras).size).toBe(extras.length);
-    expect(WORLDS.filter((w) => w.extras === 'none').map((w) => w.name)).toEqual(['Meadow']);
+    const scenery = WORLDS.map((w) => JSON.stringify(w.scenery)).filter((e) => e !== '[]');
+    expect(new Set(scenery).size).toBe(scenery.length);
+    expect(WORLDS.filter((w) => w.scenery.length === 0).map((w) => w.name)).toEqual(['Meadow']);
     expect(new Set(WORLDS.map((w) => w.kingGear)).size).toBe(WORLDS.length);
     expect(new Set(WORLDS.map((w) => w.name)).size).toBe(WORLDS.length);
     WORLDS.forEach((w, i) => {

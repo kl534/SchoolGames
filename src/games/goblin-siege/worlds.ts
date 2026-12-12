@@ -1,5 +1,7 @@
 /** The worlds of Goblin Siege (pure data, no three.js): ten forts each, with their own scenery. */
 
+import type { SceneryPart } from './scenery-parts';
+
 export const FORTS_PER_WORLD = 10;
 
 export interface WorldTheme {
@@ -8,21 +10,8 @@ export interface WorldTheme {
   ground: number;
   dirt: number;
   hills: [number, number, number];
-  /** The world's own scenery on top of the hills: snow, desert dunes and cacti, and so on. */
-  extras:
-    | 'none'
-    | 'snow'
-    | 'desert'
-    | 'swamp'
-    | 'volcano'
-    | 'sky'
-    | 'caves'
-    | 'pirate'
-    | 'candy'
-    | 'moon'
-    | 'jungle'
-    | 'haunted'
-    | 'factory';
+  /** The world's own scenery on top of the hills, as data: see `scenery-parts.ts` and `scenery-kit.ts`. */
+  scenery: SceneryPart[];
   /** The Goblin King's cape and crown trim in this world. */
   kingCape: number;
   kingTrim: number;
@@ -57,7 +46,7 @@ export const WORLDS: WorldTheme[] = [
     ground: 0x6abf4b,
     dirt: 0xb08a5a,
     hills: [0x58b04a, 0x4ea143, 0x63b955],
-    extras: 'none',
+    scenery: [],
     kingCape: 0x7b3fb5,
     kingTrim: 0xffcc33,
     kingGear: 'crown',
@@ -70,7 +59,7 @@ export const WORLDS: WorldTheme[] = [
     ground: 0xeef4f8,
     dirt: 0xc9d6df,
     hills: [0xdfe9f0, 0xc8d7e2, 0xf4f8fb],
-    extras: 'snow',
+    scenery: [{ part: 'snow', flakes: 150, fall: 1.1 }],
     kingCape: 0x5fb6e8,
     kingTrim: 0xffffff,
     kingGear: 'fur',
@@ -83,7 +72,22 @@ export const WORLDS: WorldTheme[] = [
     ground: 0xe8c483,
     dirt: 0xcfa565,
     hills: [0xdeb46e, 0xd2a35c, 0xe9c88a],
-    extras: 'desert',
+    scenery: [
+      { part: 'dunes' },
+      { part: 'sun-disc', scale: 2.2, x: -10, y: 28, color: 0xfff8dc },
+      {
+        part: 'cacti',
+        at: [
+          [4, -6, 1],
+          [12, -9, 1.3],
+          [42, -7, 1.1],
+          [48, -10, 1.5],
+          [54, -6, 0.9],
+          [19, -13, 1.4],
+        ],
+      },
+      { part: 'pyramid' },
+    ],
     kingCape: 0xe0a526,
     kingTrim: 0xc0392b,
     kingGear: 'scarf',
@@ -96,7 +100,33 @@ export const WORLDS: WorldTheme[] = [
     ground: 0x4f6b3a,
     dirt: 0x5a4632,
     hills: [0x3e5a32, 0x34502b, 0x4a663b],
-    extras: 'swamp',
+    scenery: [
+      { part: 'fog', color: 0x7a8f9e, near: 30, far: 90 },
+      {
+        part: 'dead-trees',
+        at: [
+          [-3, -7, 1.0, 0.12],
+          [8, -11, 1.3, -0.15],
+          [16, -8, 0.9, 0.18],
+          [37, -9, 1.2, -0.1],
+          [45, -12, 1.5, 0.14],
+          [55, -7, 1.0, -0.18],
+          [28, -16, 1.6, 0.1],
+        ],
+      },
+      {
+        part: 'puddles',
+        at: [
+          [10, 3.5, 1.6],
+          [40, 3.2, 1.9],
+          [-2, 5.5, 1.4],
+          [52, 5.8, 1.7],
+          [19, -4.5, 1.8],
+          [33, -5, 1.5],
+        ],
+      },
+      { part: 'fireflies', count: 20 },
+    ],
     kingCape: 0x4b6b2f,
     kingTrim: 0x9b59b6,
     kingGear: 'moss',
@@ -109,7 +139,25 @@ export const WORLDS: WorldTheme[] = [
     ground: 0x5b4a45,
     dirt: 0x3d302c,
     hills: [0x4a3b37, 0x6b3f2f, 0x3a2e2b],
-    extras: 'volcano',
+    scenery: [
+      { part: 'cloud-tint', a: 0x8c7b7a, b: 0x8c7b7a },
+      { part: 'volcano' },
+      {
+        part: 'cracks',
+        at: [
+          [2, 4.5, 3.2, 0.3],
+          [9, 6.5, 2.4, -0.5],
+          [-3, 3.2, 2.0, 0.8],
+          [15, 4.0, 2.8, -0.2],
+          [40, 4.8, 3.0, 0.4],
+          [47, 3.4, 2.2, -0.7],
+          [54, 6.0, 2.6, 0.1],
+          [33, -4.5, 3.5, 0.6],
+          [22, -6.0, 3.0, -0.3],
+        ],
+      },
+      { part: 'embers', count: 28 },
+    ],
     kingCape: 0xb3261e,
     kingTrim: 0x222222,
     kingGear: 'iron',
@@ -122,7 +170,13 @@ export const WORLDS: WorldTheme[] = [
     ground: 0xfdf6ff,
     dirt: 0xf3e6f7,
     hills: [0xffe0ec, 0xf6d0e8, 0xfff2f8],
-    extras: 'sky',
+    scenery: [
+      { part: 'cloud-tint', a: 0xffc2d8, b: 0xffe0a0 },
+      { part: 'sun-disc', scale: 3.4, x: 14, y: 9, color: 0xff8f3d },
+      { part: 'cloud-bank' },
+      { part: 'islands', count: 5 },
+      { part: 'birds', count: 4 },
+    ],
     kingCape: 0x8ec9ff,
     kingTrim: 0xffcc33,
     kingGear: 'wings',
@@ -135,7 +189,11 @@ export const WORLDS: WorldTheme[] = [
     ground: 0x3b3150,
     dirt: 0x2c2440,
     hills: [0x4a3d66, 0x3d3258, 0x56487a],
-    extras: 'caves',
+    scenery: [
+      { part: 'lighting', hemi: 0xb4b8ff, hemiIntensity: 1.2, sun: 0xc8d0ff, sunIntensity: 1.35 },
+      { part: 'no-sky' },
+      { part: 'caves' },
+    ],
     kingCape: 0x9b59ff,
     kingTrim: 0x7fe7ff,
     kingGear: 'crystal',
@@ -148,7 +206,7 @@ export const WORLDS: WorldTheme[] = [
     ground: 0xf2d9a0,
     dirt: 0xe0c07f,
     hills: [0xe8cf94, 0xdcc283, 0xf0dca8],
-    extras: 'pirate',
+    scenery: [{ part: 'dunes' }, { part: 'pirate' }],
     kingCape: 0xc0392b,
     kingTrim: 0xffd54f,
     kingGear: 'pirate',
@@ -161,7 +219,7 @@ export const WORLDS: WorldTheme[] = [
     ground: 0xb8f2d8,
     dirt: 0xffd1dc,
     hills: [0xff9ec7, 0xffb3d6, 0xa8e6cf],
-    extras: 'candy',
+    scenery: [{ part: 'dunes' }, { part: 'candy' }],
     kingCape: 0xff6fb5,
     kingTrim: 0xffffff,
     kingGear: 'candy',
@@ -174,7 +232,12 @@ export const WORLDS: WorldTheme[] = [
     ground: 0xb8b8c0,
     dirt: 0x9a9aa4,
     hills: [0xa6a6b0, 0x93939e, 0xc2c2ca],
-    extras: 'moon',
+    scenery: [
+      { part: 'lighting', hemi: 0xdfe6ff, hemiIntensity: 1.7, sun: 0xe6edff, sunIntensity: 1.7 },
+      { part: 'no-sky' },
+      { part: 'dunes' },
+      { part: 'moon' },
+    ],
     kingCape: 0x3f51b5,
     kingTrim: 0xffd54f,
     kingGear: 'space',
@@ -187,7 +250,7 @@ export const WORLDS: WorldTheme[] = [
     ground: 0x5b8c3a,
     dirt: 0x7a5a3a,
     hills: [0x3f7a2e, 0x356b27, 0x4c8a36],
-    extras: 'jungle',
+    scenery: [{ part: 'jungle' }],
     kingCape: 0x2e7d32,
     kingTrim: 0xffc107,
     kingGear: 'feathers',
@@ -200,7 +263,11 @@ export const WORLDS: WorldTheme[] = [
     ground: 0x4a5a3a,
     dirt: 0x3e3328,
     hills: [0x2f3d2a, 0x283424, 0x37472f],
-    extras: 'haunted',
+    scenery: [
+      { part: 'lighting', hemi: 0xc9c0ff, hemiIntensity: 1.5, sun: 0xd8d0ff, sunIntensity: 1.55 },
+      { part: 'no-sky' },
+      { part: 'haunted' },
+    ],
     kingCape: 0x5e35b1,
     kingTrim: 0xc6ff00,
     kingGear: 'ghost',
@@ -213,7 +280,7 @@ export const WORLDS: WorldTheme[] = [
     ground: 0x607d8b,
     dirt: 0x546e7a,
     hills: [0x455a64, 0x3d5059, 0x4f6570],
-    extras: 'factory',
+    scenery: [{ part: 'no-sky' }, { part: 'factory' }],
     kingCape: 0xff7043,
     kingTrim: 0xffeb3b,
     kingGear: 'robot',
