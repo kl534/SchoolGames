@@ -25,9 +25,6 @@ import {
   KNOCK_GAP,
   MEGA_MASS,
   MEGA_R,
-  PAD_GAP,
-  PAD_KEEP_X,
-  PAD_LAUNCH,
   ROCK_MASS,
   SETTLE_MAX,
   sturdyFriction,
@@ -36,6 +33,7 @@ import {
   type Physics,
   type PhysicsEvent,
 } from '../src/games/goblin-siege/physics';
+import { PAD_GAP, PAD_KEEP_X, PAD_LAUNCH } from '../src/games/goblin-siege/plugins/pads';
 import {
   flightTime,
   launchVelocity,

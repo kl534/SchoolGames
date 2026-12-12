@@ -71,13 +71,8 @@ export interface CollideEvent {
 export interface ElementCtx {
   readonly world: World;
   readonly ground: Body;
-  readonly materials: {
-    ground: Material;
-    block: Material;
-    goblin: Material;
-    rock: Material;
-    jelly: Material;
-  };
+  /** The materials by name: the core's (ground, block, goblin, rock, jelly) and each plug-in's own. */
+  readonly materials: Record<string, Material>;
   readonly tags: Map<Body, Tag>;
   /** The block bodies (null once broken) and the goblin bodies of the fort. */
   readonly blocks: (Body | null)[];
@@ -116,6 +111,8 @@ export type Consumed = boolean | void;
 
 export interface ElementPlugin {
   readonly id: string;
+  /** Contact materials with the other plug-ins' (and the core's) materials: every plug-in exists by now. */
+  contacts?(): void;
   /** Forgets the old fort (a build, before anything is added). */
   reset?(): void;
   /** Right after the blocks are in the world: adds bodies, in registry order. */
@@ -157,10 +154,10 @@ export interface ElementPlugin {
   goblinOut?(i: number): void;
   /** A block broke or blew up (`index` is its place in `ctx.blocks`). */
   blockGone?(index: number): void;
-  /** A TNT block blew up at (cx, cy). */
-  blast?(cx: number, cy: number): void;
-  /** A blast is looking at a body in the world with a tag (offset dx, dy from the blast). */
-  blastReach?(tag: Tag, dx: number, dy: number): void;
+  /** A TNT block blew up at (cx, cy); the blast reaches `radius` m. */
+  blast?(cx: number, cy: number, radius: number): void;
+  /** A blast of this radius is looking at a body in the world with a tag (offset dx, dy from the blast). */
+  blastReach?(tag: Tag, dx: number, dy: number, radius: number): void;
   /** What a body is moving along with (a mover's speed), for the settled check. */
   frame?(body: Body): { x: number; y: number } | undefined;
   /** Counts for `Physics.progress()`. */

@@ -25,8 +25,6 @@ import {
   BALLOON_UP,
   BLOCK_DEPTH,
   FORT_X,
-  PAD_H,
-  PAD_W,
   goblinSize,
   goblinY,
   type BlockKind,
@@ -44,7 +42,7 @@ import {
 } from './boulders';
 import { beltStop, BELT_H, driveBelts, startingBeltRiders, type BeltBody } from './belts';
 import { PORTAL_GAP, portalHit, type PortalPairSpec } from './portals';
-import { addShield, onShield, type ShapeContact } from './shields';
+import { addShield, onShield } from './shields';
 import {
   carriedBodies,
   driveMovers,
@@ -62,6 +60,7 @@ import {
   type BodyPose,
   type ElementCtx,
   type ElementPlugin,
+  type CollideEvent,
   type PhysicsEvent,
   type Tag,
 } from './elements';
@@ -118,9 +117,6 @@ export const KING_MASS = 20;
 export const KING_HITS = 2;
 export const KNOCK_GAP = 0.3; // s; a goblin cannot take two knocks closer together than this
 export const GOBLIN_MASS = 8;
-export const PAD_LAUNCH = 11; // m/s upward speed a bounce pad gives the rock
-export const PAD_KEEP_X = 0.9; // share of the rock's horizontal speed it keeps
-export const PAD_GAP = 0.25; // s before the same pad can launch again
 export const ROPE_R = 0.12; // m, a rope's thickness for the rock's snap
 const BRIDGE_SAG_STEPS = 180; // 1.5 s of silent settling for a rope bridge
 export const ROPE_STIFFNESS = 1e12;
@@ -215,7 +211,6 @@ export function createPhysics(): Physics {
   const goblinMat = new Material('goblin');
   const rockMat = new Material('rock');
   const jellyMat = new Material('jelly');
-  const padMat = new Material('pad');
   const boulderMat = new Material('boulder');
   const beltMat = new Material('belt');
   const contact = (
@@ -248,11 +243,6 @@ export function createPhysics(): Physics {
   contact(jellyMat, jellyMat, 0.4, 0.4);
   contact(jellyMat, goblinMat, 0.4, 0.4);
   contact(jellyMat, groundMat, 0.4, 0.3);
-  // Blocks and goblins that fall on a bounce pad just bounce; the rock is launched by hand.
-  contact(padMat, blockMat, 0.6, 0.5);
-  contact(padMat, goblinMat, 0.8, 0.5);
-  contact(padMat, jellyMat, 0.4, 0.5);
-  contact(padMat, rockMat, 0, 0.2);
   // Boulders (and the static ramps, which use the ground's material): heavy, grippy, hardly bouncy.
   contact(boulderMat, groundMat, BOULDER_FRICTION, BOULDER_RESTITUTION);
   contact(boulderMat, blockMat, BOULDER_FRICTION, BOULDER_RESTITUTION);
@@ -260,7 +250,6 @@ export function createPhysics(): Physics {
   contact(boulderMat, boulderMat, BOULDER_FRICTION, BOULDER_RESTITUTION);
   contact(boulderMat, rockMat, BOULDER_FRICTION, 0.2);
   contact(boulderMat, jellyMat, 0.4, 0.4);
-  contact(boulderMat, padMat, BOULDER_FRICTION, 0.3);
   // A belt carries by pulling speeds (see `belts.ts`), so it has no friction of its own.
   for (const m of [groundMat, blockMat, goblinMat, rockMat, jellyMat, boulderMat]) {
     contact(beltMat, m, 0, 0.05);
@@ -286,15 +275,10 @@ export function createPhysics(): Physics {
   let lastKnock: number[] = [];
   /** Per block: the clock time of its last jelly wobble. */
   let lastBoing: number[] = [];
-  /** Per bounce pad: the clock time of its last launch. */
-  let lastPad: number[] = [];
-  let padBodies: Body[] = [];
   /** The fort's boulders, and whether each has already rolled this shot (the `boulderRoll` event). */
   let boulders: Body[] = [];
   let rampBodies: Body[] = [];
   let rolled: boolean[] = [];
-  /** Rocks that landed on a pad this step: launched when the step is done. */
-  let padLaunches: { body: Body; vx: number; vy: number }[] = [];
   let sizes: { w: number; h: number }[] = [];
   /** Per goblin: the balloon tie, or null for a goblin without a balloon (or a popped one). */
   let stringCuts: { rope: DistanceConstraint; anchor: Body | null }[] = [];
@@ -361,105 +345,85 @@ export function createPhysics(): Physics {
     if (!removals.includes(body)) removals.push(body);
   };
 
-  const onCollide =
-    (self: Body, tag: Tag) =>
-    (e: { body: Body; contact: ShapeContact & { getImpactVelocityAlongNormal(): number } }) => {
-      const other = tags.get(e.body);
-      const impact = Math.abs(e.contact.getImpactVelocityAlongNormal());
-      if (tag.type === 'rock' && other && (other.type === 'block' || other.type === 'goblin')) {
-        touched = true;
-      }
-      if (impact >= THUD_SPEED && thudWait <= 0 && tag.type !== 'goblin') {
-        thudWait = THUD_GAP;
-        events.push({ type: 'thud', speed: impact, x: self.position.x, y: self.position.y });
-      }
-      if (tag.type === 'rock' && other?.type === 'pad') {
-        const pad = e.body;
-        const onTop = self.position.y > pad.position.y + PAD_H / 2 - 0.05;
-        if (onTop && clock - (lastPad[other.index] ?? -Infinity) >= PAD_GAP) {
-          lastPad[other.index] = clock;
-          // Set once the step is done: the contact solver would otherwise eat part of it.
-          padLaunches.push({
-            body: self,
-            vx: self.velocity.x * PAD_KEEP_X,
-            vy: Math.max(PAD_LAUNCH, Math.abs(self.velocity.y)),
-          });
-          events.push({
-            type: 'padBoing',
-            index: other.index,
-            x: self.position.x,
-            y: self.position.y,
-          });
-        }
-      }
-      if (guard > 0 || dropping) return;
-      if (
-        tag.type === 'block' &&
-        tag.kind === 'jelly' &&
-        impact >= JELLY_BOING_SPEED &&
-        clock - (lastBoing[tag.index] ?? -Infinity) >= JELLY_BOING_GAP
-      ) {
-        lastBoing[tag.index] = clock;
+  const onCollide = (self: Body, tag: Tag) => (e: CollideEvent) => {
+    const other = tags.get(e.body);
+    const impact = Math.abs(e.contact.getImpactVelocityAlongNormal());
+    if (tag.type === 'rock' && other && (other.type === 'block' || other.type === 'goblin')) {
+      touched = true;
+    }
+    if (impact >= THUD_SPEED && thudWait <= 0 && tag.type !== 'goblin') {
+      thudWait = THUD_GAP;
+      events.push({ type: 'thud', speed: impact, x: self.position.x, y: self.position.y });
+    }
+    plugins.forEach((p) => p.collide?.(self, tag, e, impact));
+    if (guard > 0 || dropping) return;
+    if (
+      tag.type === 'block' &&
+      tag.kind === 'jelly' &&
+      impact >= JELLY_BOING_SPEED &&
+      clock - (lastBoing[tag.index] ?? -Infinity) >= JELLY_BOING_GAP
+    ) {
+      lastBoing[tag.index] = clock;
+      events.push({
+        type: 'jellyBoing',
+        index: tag.index,
+        x: self.position.x,
+        y: self.position.y,
+      });
+    }
+    if (tag.type === 'goblin' && onShield(e.contact, self, shields[tag.index])) {
+      // The shield: a hit on it is never a knock (the push still moves the goblin). A rock's
+      // hard hit says Blocked!, once a shot.
+      if (other?.type === 'rock' && impact >= GOBLIN_KNOCK && !shieldShot && !out[tag.index]) {
+        shieldShot = true;
         events.push({
-          type: 'jellyBoing',
+          type: 'shieldBlock',
           index: tag.index,
           x: self.position.x,
           y: self.position.y,
         });
       }
-      if (tag.type === 'goblin' && onShield(e.contact, self, shields[tag.index])) {
-        // The shield: a hit on it is never a knock (the push still moves the goblin). A rock's
-        // hard hit says Blocked!, once a shot.
-        if (other?.type === 'rock' && impact >= GOBLIN_KNOCK && !shieldShot && !out[tag.index]) {
-          shieldShot = true;
-          events.push({
-            type: 'shieldBlock',
-            index: tag.index,
-            x: self.position.x,
-            y: self.position.y,
-          });
-        }
-        return;
+      return;
+    }
+    if (tag.type === 'goblin' && other?.type === 'block' && popped[tag.index]) {
+      // A popped balloon goblin landing on a block that is nearly still stays in the game: the
+      // landing is soft from the first touch until a moment after (a box lands in several contacts).
+      if (e.body.velocity.length() < SOFT_LANDING_SPEED) {
+        softUntil[tag.index] = clock + SOFT_LANDING_TIME;
       }
-      if (tag.type === 'goblin' && other?.type === 'block' && popped[tag.index]) {
-        // A popped balloon goblin landing on a block that is nearly still stays in the game: the
-        // landing is soft from the first touch until a moment after (a box lands in several contacts).
-        if (e.body.velocity.length() < SOFT_LANDING_SPEED) {
-          softUntil[tag.index] = clock + SOFT_LANDING_TIME;
-        }
-        if (clock < softUntil[tag.index]) return;
+      if (clock < softUntil[tag.index]) return;
+    }
+    if (
+      tag.type === 'goblin' &&
+      impact >= (other?.hard ? GOBLIN_KNOCK : sturdyKnock(sturdiness)) &&
+      !out[tag.index]
+    ) {
+      hardKnock(tag.index);
+    } else if (tag.type === 'block' && tag.kind === 'tnt' && impact >= TNT_TRIGGER) {
+      touched = true;
+      lightFuse(self, 0);
+    } else if (tag.type === 'block' && tag.kind === 'ice' && impact >= ICE_BREAK) {
+      if (blocks[tag.index] === self && !removals.includes(self)) {
+        events.push({
+          type: 'iceBreak',
+          index: tag.index,
+          x: self.position.x,
+          y: self.position.y,
+        });
+        remove(self);
       }
-      if (
-        tag.type === 'goblin' &&
-        impact >= (other?.hard ? GOBLIN_KNOCK : sturdyKnock(sturdiness)) &&
-        !out[tag.index]
-      ) {
-        hardKnock(tag.index);
-      } else if (tag.type === 'block' && tag.kind === 'tnt' && impact >= TNT_TRIGGER) {
-        touched = true;
-        lightFuse(self, 0);
-      } else if (tag.type === 'block' && tag.kind === 'ice' && impact >= ICE_BREAK) {
-        if (blocks[tag.index] === self && !removals.includes(self)) {
-          events.push({
-            type: 'iceBreak',
-            index: tag.index,
-            x: self.position.x,
-            y: self.position.y,
-          });
-          remove(self);
-        }
-      } else if (tag.type === 'block' && tag.kind === 'glass' && impact >= GLASS_BREAK) {
-        if (blocks[tag.index] === self && !removals.includes(self)) {
-          events.push({
-            type: 'glassBreak',
-            index: tag.index,
-            x: self.position.x,
-            y: self.position.y,
-          });
-          remove(self);
-        }
+    } else if (tag.type === 'block' && tag.kind === 'glass' && impact >= GLASS_BREAK) {
+      if (blocks[tag.index] === self && !removals.includes(self)) {
+        events.push({
+          type: 'glassBreak',
+          index: tag.index,
+          x: self.position.x,
+          y: self.position.y,
+        });
+        remove(self);
       }
-    };
+    }
+  };
 
   const lightFuse = (body: Body, delay: number) => {
     if (pendingBlasts.some((p) => p.body === body)) return;
@@ -616,12 +580,9 @@ export function createPhysics(): Physics {
     kingLeft = [];
     lastKnock = [];
     lastBoing = [];
-    lastPad = [];
-    padBodies = [];
     boulders = [];
     rampBodies = [];
     rolled = [];
-    padLaunches = [];
     sizes = [];
     balloons = [];
     popped = [];
@@ -693,6 +654,8 @@ export function createPhysics(): Physics {
   };
   /** One instance of every registered element (`plugins/index.ts`), in registry order. */
   const plugins: ElementPlugin[] = ELEMENTS.map((def) => def.create(ctx));
+  contact(boulderMat, ctx.materials.pad, BOULDER_FRICTION, 0.3);
+  plugins.forEach((p) => p.contacts?.());
   const view = <K extends keyof NonNullable<ElementPlugin['view']>>(name: K) =>
     plugins.find((p) => p.view?.[name])!.view![name]!;
 
@@ -771,8 +734,7 @@ export function createPhysics(): Physics {
     driveMovers(movers, sinceBuild, FIXED_STEP);
     world.step(FIXED_STEP);
     placeMovers(movers, sinceBuild + FIXED_STEP);
-    for (const l of padLaunches) l.body.velocity.set(l.vx, l.vy, 0);
-    padLaunches = [];
+    plugins.forEach((p) => p.afterWorldStep?.());
     flushStrings();
     for (const rope of ropeList) if (!rope.snapped) rope.last = rope.ends();
     time += FIXED_STEP;
@@ -942,7 +904,6 @@ export function createPhysics(): Physics {
     kingLeft: number[];
     lastKnock: number[];
     lastBoing: number[];
-    lastPad: number[];
     rolled: boolean[];
     balloons: typeof balloons;
     popped: boolean[];
@@ -1002,7 +963,6 @@ export function createPhysics(): Physics {
       kingLeft: kingLeft.slice(),
       lastKnock: lastKnock.slice(),
       lastBoing: lastBoing.slice(),
-      lastPad: lastPad.slice(),
       rolled: rolled.slice(),
       balloons: balloons.slice(),
       popped: popped.slice(),
@@ -1065,7 +1025,6 @@ export function createPhysics(): Physics {
     kingLeft = snap.kingLeft.slice();
     lastKnock = snap.lastKnock.slice();
     lastBoing = snap.lastBoing.slice();
-    lastPad = snap.lastPad.slice();
     rolled = snap.rolled.slice();
     balloons = snap.balloons.slice();
     popped = snap.popped.slice();
@@ -1131,18 +1090,7 @@ export function createPhysics(): Physics {
         blocks.push(body);
         blockBodies.push(body);
       });
-      // Bounce pads: static boxes on the ground (never blocks: they never move or break).
-      (fort.pads ?? []).forEach((spec, index) => {
-        const body = new Body({
-          mass: 0,
-          shape: new Box(new Vec3(PAD_W / 2, PAD_H / 2, BLOCK_DEPTH / 2)),
-          material: padMat,
-          position: new Vec3(FORT_X + spec.x, PAD_H / 2, 0),
-        });
-        tags.set(body, { type: 'pad', index });
-        world.addBody(body);
-        padBodies.push(body);
-      });
+      plugins.forEach((p) => p.build?.(fort, dropHeight));
       // Ramps: static stone wedges, and the boulders resting on blocks and ramps.
       (fort.ramps ?? []).forEach((spec) => {
         const body = makeRamp(spec, groundMat);
@@ -1406,7 +1354,7 @@ export function createPhysics(): Physics {
     },
     block: (i) => (blocks[i] ? poseOf(blocks[i]!) : null),
     goblin: (i) => poseOf(goblins[i]),
-    pad: (i) => poseOf(padBodies[i]),
+    pad: (i) => view('pad')(i),
     boulder: (i) => poseOf(boulders[i]),
     ramp: (i) => poseOf(rampBodies[i]),
     helmetOn: (i) => !!helmets[i] && !out[i],
