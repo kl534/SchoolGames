@@ -305,7 +305,7 @@
   opacity: 1;
 }
 
-/* The world picker before a run: one card per world reached, under the menu and sound buttons. */
+/* The world picker before a run: one card per world (the ones not reached yet locked), under the menu and sound buttons. */
 .gs-picker {
   position: fixed;
   inset: 0;
@@ -366,6 +366,13 @@
 .gs-world.current {
   border-color: #ffe066;
   box-shadow: 0 0 0 3px #ffe066;
+}
+
+.gs-world.locked {
+  border-color: rgba(255, 255, 255, 0.2);
+  filter: grayscale(0.8) brightness(0.7);
+  opacity: 0.6;
+  cursor: default;
 }
 
 .gs-world-number {
