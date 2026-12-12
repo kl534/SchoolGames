@@ -19,9 +19,6 @@ import {
   World,
 } from 'cannon-es';
 import {
-  balloonTie,
-  BALLOON_R,
-  BALLOON_UP,
   BLOCK_DEPTH,
   FORT_X,
   goblinSize,
@@ -99,11 +96,6 @@ export const ROPE_STIFFNESS = 1e12;
 export const ROPE_RELAXATION = 1;
 const ROPE_KNOT_MASS = 2; // kg, the little knot where a rope ties on to a block
 const ROPE_BLOCK_DAMPING = 0.3; // a hanging block's swing dies away
-export const BALLOON_LINEAR_DAMPING = 0.6; // a floating goblin drifts slowly
-export const BALLOON_ANGULAR_DAMPING = 0.9;
-/** A popped goblin's first soft landing on a block that is nearly still does not knock it out. */
-const SOFT_LANDING_SPEED = 2;
-const SOFT_LANDING_TIME = 0.25; // s
 
 /** A goblin whose lowest point is under this height is on the ground, and out. */
 const GROUND_OUT = 0.25;
@@ -227,7 +219,6 @@ export function createPhysics(): Physics {
   let rockRadius = ROCK_R;
   let helmetsLost = 0;
   let kingHitsTaken = 0;
-  let balloonsPopped = 0;
   let ropeSnaps = 0;
   let goblins: Body[] = [];
   let out: boolean[] = [];
@@ -237,17 +228,6 @@ export function createPhysics(): Physics {
   /** Per block: the clock time of its last jelly wobble. */
   let lastBoing: number[] = [];
   let sizes: { w: number; h: number }[] = [];
-  /** Per goblin: the balloon tie, or null for a goblin without a balloon (or a popped one). */
-  let stringCuts: { rope: DistanceConstraint; anchor: Body | null }[] = [];
-  let balloons: ({
-    rope: DistanceConstraint;
-    anchor: Body | null;
-    block: number;
-    x: number;
-  } | null)[] = [];
-  /** Balloon goblins whose balloon has popped, and the clock time their soft landing ends. */
-  let popped: boolean[] = [];
-  let softUntil: number[] = [];
   /** The ropes of the fort (then its plank links): constraints, the knot body and both ends. */
   let ropeList: {
     cons: (DistanceConstraint | PointToPointConstraint)[];
@@ -317,14 +297,6 @@ export function createPhysics(): Physics {
       });
     }
     if (plugins.some((p) => p.collideLive?.(self, tag, e, impact))) return;
-    if (tag.type === 'goblin' && other?.type === 'block' && popped[tag.index]) {
-      // A popped balloon goblin landing on a block that is nearly still stays in the game: the
-      // landing is soft from the first touch until a moment after (a box lands in several contacts).
-      if (e.body.velocity.length() < SOFT_LANDING_SPEED) {
-        softUntil[tag.index] = clock + SOFT_LANDING_TIME;
-      }
-      if (clock < softUntil[tag.index]) return;
-    }
     if (
       tag.type === 'goblin' &&
       impact >= (other?.hard ? GOBLIN_KNOCK : sturdyKnock(sturdiness)) &&
@@ -347,7 +319,7 @@ export function createPhysics(): Physics {
     if (out[i] || clock - lastKnock[i] < KNOCK_GAP) return;
     lastKnock[i] = clock;
     const { x, y } = goblins[i].position;
-    popBalloon(i);
+    plugins.forEach((p) => p.hardKnock?.(i));
     if (helmets[i]) {
       helmets[i] = false;
       helmetsLost++;
@@ -360,41 +332,6 @@ export function createPhysics(): Physics {
     } else {
       knock(i);
     }
-  };
-
-  /** Drops a goblin's string (its removal waits for the end of the step, as it may be called in one). */
-  const cutString = (i: number) => {
-    const b = balloons[i];
-    if (!b) return;
-    balloons[i] = null;
-    stringCuts.push(b);
-  };
-
-  const flushStrings = () => {
-    for (const b of stringCuts) {
-      world.removeConstraint(b.rope);
-      if (b.anchor) world.removeBody(b.anchor);
-    }
-    stringCuts = [];
-  };
-
-  /** Cuts the balloon loose: the string and the lift go and the goblin falls. */
-  const popBalloon = (i: number) => {
-    const b = balloons[i];
-    if (!b) return;
-    cutString(i);
-    const body = goblins[i];
-    body.linearDamping = 0.01;
-    body.angularDamping = 0.01;
-    body.wakeUp();
-    popped[i] = true;
-    balloonsPopped++;
-    events.push({
-      type: 'balloonPop',
-      index: i,
-      x: body.position.x,
-      y: body.position.y + BALLOON_UP,
-    });
   };
 
   const snapRope = (index: number, x?: number, y?: number) => {
@@ -430,7 +367,7 @@ export function createPhysics(): Physics {
     world.removeBody(tnt);
     blocks[tag.index] = null;
     dropRopesOf(tag.index);
-    balloons.forEach((b, i) => b && b.block === tag.index && popBalloon(i));
+    plugins.forEach((p) => p.blockGone?.(tag.index));
     touched = true;
     blastCount++;
     ropeList.forEach((r, i) => {
@@ -448,9 +385,7 @@ export function createPhysics(): Physics {
       const dx = body.position.x - cx;
       const dy = body.position.y - cy;
       const d = Math.hypot(dx, dy);
-      if (other?.type === 'goblin' && balloons[other.index]) {
-        if (Math.hypot(dx, dy + BALLOON_UP) < TNT_RADIUS) popBalloon(other.index);
-      }
+      plugins.forEach((p) => p.blastReach?.(other, dx, dy, TNT_RADIUS));
       if (d >= TNT_RADIUS) continue;
       const ux = dx;
       const uy = dy + 0.5;
@@ -468,14 +403,13 @@ export function createPhysics(): Physics {
     if (out[i]) return;
     out[i] = true;
     const body = goblins[i];
-    cutString(i);
+    plugins.forEach((p) => p.goblinOut?.(i));
     events.push({ type: 'goblinOut', index: i, x: body.position.x, y: body.position.y });
     remove(body);
   };
 
   const clear = () => {
     for (const c of world.constraints.slice()) world.removeConstraint(c);
-    stringCuts = [];
     for (const body of world.bodies.slice()) if (body !== ground) world.removeBody(body);
     ropeList = [];
     tags.clear();
@@ -484,7 +418,6 @@ export function createPhysics(): Physics {
     blastCount = 0;
     helmetsLost = 0;
     kingHitsTaken = 0;
-    balloonsPopped = 0;
     ropeSnaps = 0;
     goblins = [];
     out = [];
@@ -493,9 +426,6 @@ export function createPhysics(): Physics {
     lastKnock = [];
     lastBoing = [];
     sizes = [];
-    balloons = [];
-    popped = [];
-    softUntil = [];
     pendingBlasts = [];
     rockBody = null;
     events = [];
@@ -615,15 +545,9 @@ export function createPhysics(): Physics {
   };
 
   const fixedStep = () => {
-    flushStrings();
-    // A balloon lifts its goblin by exactly his weight, so he floats where he is tied.
-    goblins.forEach((body, i) => {
-      if (balloons[i]) body.force.y += body.mass * GRAVITY;
-    });
     plugins.forEach((p) => p.beforeStep?.());
     world.step(FIXED_STEP);
     plugins.forEach((p) => p.afterWorldStep?.());
-    flushStrings();
     for (const rope of ropeList) if (!rope.snapped) rope.last = rope.ends();
     time += FIXED_STEP;
     clock += FIXED_STEP;
@@ -639,8 +563,7 @@ export function createPhysics(): Physics {
       if (tag?.type === 'block') {
         blocks[tag.index] = null;
         dropRopesOf(tag.index);
-        // A balloon tied to a block that breaks loses its string.
-        balloons.forEach((b, i) => b && b.block === tag.index && popBalloon(i));
+        plugins.forEach((p) => p.blockGone?.(tag.index));
       }
     }
     removals = [];
@@ -650,16 +573,6 @@ export function createPhysics(): Physics {
       const flying = plugins.flatMap((p) => p.flyers?.() ?? []);
       if (rockBody) flying.unshift({ body: rockBody, r: rockRadius });
       for (const { body, r } of flying) {
-        balloons.forEach((b, i) => {
-          if (!b) return;
-          const g = goblins[i].position;
-          if (
-            Math.hypot(body.position.x - g.x, body.position.y - (g.y + BALLOON_UP)) <=
-            r + BALLOON_R
-          ) {
-            popBalloon(i);
-          }
-        });
         const { x: rx, y: ry } = body.position;
         ropeList.forEach((rope, i) => {
           if (rope.snapped) return;
@@ -752,14 +665,10 @@ export function createPhysics(): Physics {
     kingLeft: number[];
     lastKnock: number[];
     lastBoing: number[];
-    balloons: typeof balloons;
-    popped: boolean[];
-    softUntil: number[];
     pendingBlasts: { body: Body; at: number }[];
-    stringCuts: typeof stringCuts;
     events: PhysicsEvent[];
     removals: Body[];
-    counts: [number, number, number, number, number];
+    counts: [number, number, number, number];
     ropeStates: {
       snapped: boolean;
       last: { a: { x: number; y: number }; b: { x: number; y: number } };
@@ -806,14 +715,10 @@ export function createPhysics(): Physics {
       kingLeft: kingLeft.slice(),
       lastKnock: lastKnock.slice(),
       lastBoing: lastBoing.slice(),
-      balloons: balloons.slice(),
-      popped: popped.slice(),
-      softUntil: softUntil.slice(),
       pendingBlasts: pendingBlasts.map((p) => ({ ...p })),
-      stringCuts: stringCuts.slice(),
       events: events.slice(),
       removals: removals.slice(),
-      counts: [blastCount, helmetsLost, kingHitsTaken, balloonsPopped, ropeSnaps],
+      counts: [blastCount, helmetsLost, kingHitsTaken, ropeSnaps],
       ropeStates: ropeList.map((r) => ({ snapped: r.snapped, last: r.last })),
       rockBody,
       rockRadius,
@@ -864,14 +769,10 @@ export function createPhysics(): Physics {
     kingLeft = snap.kingLeft.slice();
     lastKnock = snap.lastKnock.slice();
     lastBoing = snap.lastBoing.slice();
-    balloons = snap.balloons.slice();
-    popped = snap.popped.slice();
-    softUntil = snap.softUntil.slice();
     pendingBlasts = snap.pendingBlasts.map((p) => ({ ...p }));
-    stringCuts = snap.stringCuts.slice();
     events = snap.events.slice();
     removals = snap.removals.slice();
-    [blastCount, helmetsLost, kingHitsTaken, balloonsPopped, ropeSnaps] = snap.counts;
+    [blastCount, helmetsLost, kingHitsTaken, ropeSnaps] = snap.counts;
     snap.ropeStates.forEach((st, i) => {
       ropeList[i].snapped = st.snapped;
       ropeList[i].last = st.last;
@@ -891,14 +792,18 @@ export function createPhysics(): Physics {
   return {
     snapshot: takeSnapshot,
     restore: restoreSnapshot,
-    progress: () => ({
-      goblinsOut: out.filter(Boolean).length,
-      helmetsOff: helmetsLost,
-      kingHits: kingHitsTaken,
-      balloonsPopped,
-      ropesSnapped: ropeSnaps,
-      blasts: blastCount,
-    }),
+    progress() {
+      const state: ProgressState = {
+        goblinsOut: out.filter(Boolean).length,
+        helmetsOff: helmetsLost,
+        kingHits: kingHitsTaken,
+        balloonsPopped: 0,
+        ropesSnapped: ropeSnaps,
+        blasts: blastCount,
+      };
+      for (const p of plugins) Object.assign(state, p.progress?.());
+      return state;
+    },
     build(fort, opts = {}) {
       const dropHeight = opts.dropHeight ?? 0;
       setSturdiness(opts.sturdiness ?? 1);
@@ -1020,8 +925,6 @@ export function createPhysics(): Physics {
         helmets.push(spec.kind === 'helmet');
         kingLeft.push(king ? KING_HITS : 0);
         lastKnock.push(-Infinity);
-        popped.push(false);
-        softUntil.push(-Infinity);
         const balloon = spec.kind === 'balloon';
         const body = new Body({
           mass: king ? KING_MASS : GOBLIN_MASS,
@@ -1040,29 +943,7 @@ export function createPhysics(): Physics {
         setup(body);
         goblins.push(body);
         out.push(false);
-        balloons.push(null);
-        if (balloon) {
-          // The balloon goblin never sleeps; a string ties him to the block under him (or the ground).
-          body.allowSleep = false;
-          body.linearDamping = BALLOON_LINEAR_DAMPING;
-          body.angularDamping = BALLOON_ANGULAR_DAMPING;
-          const tie = balloonTie(fort, spec);
-          let anchor: Body | null = null;
-          let other: Body;
-          if (tie.block >= 0) other = blocks[tie.block]!;
-          else {
-            anchor = new Body({ mass: 0, position: new Vec3(FORT_X + tie.x, 0, 0) });
-            world.addBody(anchor);
-            other = anchor;
-          }
-          const rope = new DistanceConstraint(
-            body,
-            other,
-            body.position.distanceTo(other.position),
-          );
-          world.addConstraint(rope);
-          balloons[index] = { rope, anchor, block: tie.block, x: tie.x };
-        }
+        plugins.forEach((p) => p.goblinAdded?.(fort, spec, index, body));
       });
       plugins.forEach((p) => p.built?.(fort));
       if (!dropping && (fort.links?.length ?? 0) > 0) {
@@ -1132,19 +1013,8 @@ export function createPhysics(): Physics {
     ramp: (i) => view('ramp')(i),
     helmetOn: (i) => !!helmets[i] && !out[i],
     kingHits: (i) => (out[i] ? 0 : (kingLeft[i] ?? 0)),
-    balloonOn: (i) => !!balloons[i] && !out[i],
-    balloonTie(i) {
-      const b = balloons[i];
-      if (!b || out[i]) return null;
-      if (b.block < 0 || !blocks[b.block]) return { x: FORT_X + b.x, y: 0 };
-      const body = blocks[b.block]!;
-      const pose = poseOf(body);
-      const half = body.shapes[0] instanceof Box ? (body.shapes[0] as Box).halfExtents.y : 0;
-      const dx = FORT_X + b.x - pose.x;
-      const c = Math.cos(pose.angle);
-      const sn = Math.sin(pose.angle);
-      return { x: pose.x + dx * c - half * sn, y: pose.y + dx * sn + half * c };
-    },
+    balloonOn: (i) => view('balloonOn')(i),
+    balloonTie: (i) => view('balloonTie')(i),
     ropes: () =>
       ropeList.map((r) => {
         const { a, b } = r.snapped ? r.last : r.ends();

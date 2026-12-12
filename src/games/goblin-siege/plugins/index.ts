@@ -6,6 +6,7 @@
  * their ids in this order.
  */
 import type { ElementDef } from '../elements';
+import { balloonsElement } from './balloons';
 import { beltsElement } from './belts';
 import { bouldersElement } from './boulders';
 import { breakablesElement } from './breakables';
@@ -17,6 +18,7 @@ import { zonesElement } from './zones';
 
 export const ELEMENTS: ElementDef[] = [
   shieldsElement,
+  balloonsElement,
   zonesElement,
   beltsElement,
   moversElement,
