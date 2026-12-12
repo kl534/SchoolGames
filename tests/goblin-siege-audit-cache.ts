@@ -38,8 +38,9 @@ export interface SavedAudit {
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
 /**
- * Game-local modules a file imports (`from './x'`, or `'../x'` from a plug-in), forts-*.ts and
- * world-forts.ts data files left out.
+ * Game-local modules a file imports (`from './x'`, or `'../x'` from a plug-in), the forts-*.ts,
+ * world-forts.ts and worlds.ts data files left out (a world's sturdiness is part of each of its
+ * forts' fingerprints, so a new world or a new look does not make the old forts stale).
  */
 function localImports(file: string): string[] {
   const text = readFileSync(file, 'utf8');
@@ -49,7 +50,7 @@ function localImports(file: string): string[] {
     if (!existsSync(path)) continue;
     const dir = dirname(path);
     if (dir !== gameDir && dir !== pluginDir) continue;
-    if (/\/(forts-[^/]+|world-forts)\.ts$/.test(path)) continue;
+    if (/\/(forts-[^/]+|world-forts|worlds)\.ts$/.test(path)) continue;
     found.push(path);
   }
   return found;
