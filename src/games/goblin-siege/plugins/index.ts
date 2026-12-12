@@ -6,7 +6,8 @@
  * their ids in this order.
  */
 import type { ElementDef } from '../elements';
+import { shieldsElement } from './shields';
 import { padsElement } from './pads';
 import { zonesElement } from './zones';
 
-export const ELEMENTS: ElementDef[] = [zonesElement, padsElement];
+export const ELEMENTS: ElementDef[] = [shieldsElement, zonesElement, padsElement];
