@@ -1,3 +1,4 @@
+import { reachedAfter, startFortIn, worldsOpen } from '../src/games/goblin-siege/start';
 import { describe, expect, it } from 'vitest';
 import {
   balloonTie,
@@ -1511,5 +1512,22 @@ describe('manifest', () => {
     expect(manifest.id).toBe('goblin-siege');
     expect(manifest.title).toBe('Goblin Siege');
     expect('scoring' in manifest).toBe(false);
+  });
+});
+
+describe('the world picker', () => {
+  it('opens every world reached in the picker and starts a world on the saved fort or its first', () => {
+    expect(worldsOpen(0)).toBe(1);
+    expect(worldsOpen(9)).toBe(1);
+    expect(worldsOpen(10)).toBe(2);
+    expect(worldsOpen(37)).toBe(4);
+    expect(worldsOpen(FORTS.length + 5)).toBe(WORLDS.length);
+    expect(startFortIn(3, 37)).toBe(37);
+    expect(startFortIn(1, 37)).toBe(10);
+    expect(startFortIn(0, 37)).toBe(0);
+    expect(reachedAfter(37, 12, 13)).toBe(37);
+    expect(reachedAfter(37, 37, 38)).toBe(38);
+    // The grand finish loops to fort 1 and keeps every world open.
+    expect(reachedAfter(129, 129, 0)).toBe(129);
   });
 });
