@@ -144,6 +144,18 @@ export const AUDIT_BASELINE: Record<number, number> = {
   127: 10,
   128: 9.333,
   129: 10,
+  // Underwater Reef (forts 131 to 140): no old baseline, what the first full audit measured
+  // (2026-12-13, sturdiness 3.55, tuned).
+  130: 14.333,
+  131: 12.0,
+  132: 11.333,
+  133: 8.0,
+  134: 13.0,
+  135: 11.667,
+  136: 12.0,
+  137: 12.333,
+  138: 12.0,
+  139: 9.667,
 };
 
 /**

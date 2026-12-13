@@ -1300,6 +1300,106 @@
         "2": { "cleared": true, "shots": 6, "stuckAt": null },
         "3": { "cleared": true, "shots": 9, "stuckAt": null }
       }
+    },
+    {
+      "index": 130,
+      "name": "Coral Hut",
+      "fort": "a20be3e7d50fa06b718488745dfba25058b0fb9f29868130f2d0c132fee9ceda",
+      "seeds": {
+        "1": { "cleared": true, "shots": 14, "stuckAt": null },
+        "2": { "cleared": true, "shots": 10, "stuckAt": null },
+        "3": { "cleared": true, "shots": 19, "stuckAt": null }
+      }
+    },
+    {
+      "index": 131,
+      "name": "Bubble Lift",
+      "fort": "4c8aee62bc5dd337351c5148bcdd3d3a2347a164b536bbe7881b4de9d72767ee",
+      "seeds": {
+        "1": { "cleared": true, "shots": 13, "stuckAt": null },
+        "2": { "cleared": true, "shots": 14, "stuckAt": null },
+        "3": { "cleared": true, "shots": 9, "stuckAt": null }
+      }
+    },
+    {
+      "index": 132,
+      "name": "Kelp Towers",
+      "fort": "75390fd5f2a6894a01d97d5e846b2897e096261e06102cb4023a375c1d0314d4",
+      "seeds": {
+        "1": { "cleared": true, "shots": 12, "stuckAt": null },
+        "2": { "cleared": true, "shots": 6, "stuckAt": null },
+        "3": { "cleared": true, "shots": 16, "stuckAt": null }
+      }
+    },
+    {
+      "index": 133,
+      "name": "Clam Bridge",
+      "fort": "5cfb43fb321c83844009edd5e5001535881014dfab3498b95ad9225ef0805ff0",
+      "seeds": {
+        "1": { "cleared": true, "shots": 10, "stuckAt": null },
+        "2": { "cleared": true, "shots": 9, "stuckAt": null },
+        "3": { "cleared": true, "shots": 5, "stuckAt": null }
+      }
+    },
+    {
+      "index": 134,
+      "name": "Shipwreck Hull",
+      "fort": "293e8139d80c4ac901871dfcb14a86f66ee56009cdb5b1e307f5d42d29680b66",
+      "seeds": {
+        "1": { "cleared": true, "shots": 13, "stuckAt": null },
+        "2": { "cleared": true, "shots": 14, "stuckAt": null },
+        "3": { "cleared": true, "shots": 12, "stuckAt": null }
+      }
+    },
+    {
+      "index": 135,
+      "name": "Sea Glass Grotto",
+      "fort": "0f7d3a853d7dcb2874fe9ba99471d233c817c986d8377e6b24577d6f92d1cb3a",
+      "seeds": {
+        "1": { "cleared": true, "shots": 10, "stuckAt": null },
+        "2": { "cleared": true, "shots": 14, "stuckAt": null },
+        "3": { "cleared": true, "shots": 11, "stuckAt": null }
+      }
+    },
+    {
+      "index": 136,
+      "name": "Current Slide",
+      "fort": "1b6b2f5d149f26de24a6fba48f607c8254dbd6f118603da82ca1681cc38e8d59",
+      "seeds": {
+        "1": { "cleared": true, "shots": 21, "stuckAt": null },
+        "2": { "cleared": true, "shots": 9, "stuckAt": null },
+        "3": { "cleared": true, "shots": 6, "stuckAt": null }
+      }
+    },
+    {
+      "index": 137,
+      "name": "Jellyfish Drift",
+      "fort": "6b6e97cda98327abd24c322f15754aac2d1cc382bc4f2b7ce156d2268a0f2a30",
+      "seeds": {
+        "1": { "cleared": true, "shots": 11, "stuckAt": null },
+        "2": { "cleared": true, "shots": 13, "stuckAt": null },
+        "3": { "cleared": true, "shots": 13, "stuckAt": null }
+      }
+    },
+    {
+      "index": 138,
+      "name": "Trench Gate",
+      "fort": "ae3c9f84277f1301a9585996bdb151597b5c94ccdaee91b9ae1131b3e46dfd4f",
+      "seeds": {
+        "1": { "cleared": true, "shots": 12, "stuckAt": null },
+        "2": { "cleared": true, "shots": 17, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
+    },
+    {
+      "index": 139,
+      "name": "Mer-King's Coral Palace",
+      "fort": "08cfa44874e81e237dea12f40035d49d73d450f0a439287982985975566fd8e3",
+      "seeds": {
+        "1": { "cleared": true, "shots": 10, "stuckAt": null },
+        "2": { "cleared": true, "shots": 10, "stuckAt": null },
+        "3": { "cleared": true, "shots": 9, "stuckAt": null }
+      }
     }
   ]
 }

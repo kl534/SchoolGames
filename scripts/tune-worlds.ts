@@ -9,6 +9,7 @@ import { buildMoonForts, TUNING as MOON } from '../src/games/goblin-siege/forts-
 import { buildJungleForts, TUNING as JUNGLE } from '../src/games/goblin-siege/forts-jungle';
 import { buildHauntedForts, TUNING as HAUNTED } from '../src/games/goblin-siege/forts-haunted';
 import { buildFactoryForts, TUNING as FACTORY } from '../src/games/goblin-siege/forts-factory';
+import { buildReefForts, TUNING as REEF } from '../src/games/goblin-siege/forts-reef';
 
 export interface TunableWorld {
   world: number;
@@ -23,4 +24,5 @@ export const TUNABLE: TunableWorld[] = [
   { world: 11, file: 'forts-jungle.ts', tuning: JUNGLE, build: buildJungleForts },
   { world: 12, file: 'forts-haunted.ts', tuning: HAUNTED, build: buildHauntedForts },
   { world: 13, file: 'forts-factory.ts', tuning: FACTORY, build: buildFactoryForts },
+  { world: 14, file: 'forts-reef.ts', tuning: REEF, build: buildReefForts },
 ];

@@ -19,4 +19,5 @@ export const THEMES: Omit<WorldTheme, 'scenery'>[] = [
   { name: 'Jungle Temple', sky: 0xa8e6ff, ground: 0x5b8c3a, dirt: 0x7a5a3a, hills: [0x3f7a2e, 0x356b27, 0x4c8a36], stoneTint: 0x8f9a7a, kingCape: 0x2e7d32, kingTrim: 0xffc107, kingGear: 'feathers', sturdiness: 3 },
   { name: 'Haunted Castle', sky: 0x2a1f4f, ground: 0x4a5a3a, dirt: 0x3e3328, hills: [0x2f3d2a, 0x283424, 0x37472f], stoneTint: 0x7d7f8c, kingCape: 0x5e35b1, kingTrim: 0xc6ff00, kingGear: 'ghost', sturdiness: 3.2 },
   { name: 'Robot Factory', sky: 0x37474f, ground: 0x607d8b, dirt: 0x546e7a, hills: [0x455a64, 0x3d5059, 0x4f6570], stoneTint: 0x90a4ae, kingCape: 0xff7043, kingTrim: 0xffeb3b, kingGear: 'robot', sturdiness: 3.4 },
+  { name: 'Underwater Reef', sky: 0x0e6f8f, ground: 0xe3cf98, dirt: 0xc9b07a, hills: [0x1b8a8f, 0x167a80, 0x22979c], stoneTint: 0xb0bec5, kingCape: 0x00bfa5, kingTrim: 0xffd54f, kingGear: 'diver', sturdiness: 3.55 },
 ];

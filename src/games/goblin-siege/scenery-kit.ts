@@ -32,6 +32,7 @@ import { buildHaunted } from './haunted';
 import { buildJungle } from './jungle';
 import { buildMoon } from './moon';
 import { buildPirate } from './pirate';
+import { buildReef } from './reef';
 import type { SceneryPart } from './scenery-parts';
 
 /** The same everywhere (hills, lights): what a world's parts change and `reset` puts back. */
@@ -520,6 +521,10 @@ const BUILDERS: Builders = {
   factory: () => {
     const m = buildFactory();
     return { group: m.group, update: (_d, e) => m.update(e) };
+  },
+  reef: () => {
+    const m = buildReef();
+    return { group: m.group, update: (d, e) => m.update(e, d) };
   },
   ...PROPS,
 };
