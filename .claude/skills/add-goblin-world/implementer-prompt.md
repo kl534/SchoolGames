@@ -13,12 +13,9 @@ and list it in your report.
   `tests/goblin-siege-frozen.json` guards the data. Never touch `forts-*.ts` of earlier worlds.
 - **Never loosen the audit** (`shotBudget`, the floors, the difficulty rule, the thresholds in the
   test tables). If a fort or world misses its numbers, change the new world's forts or sturdiness.
-- Use Node 22 (`.nvmrc`; Node 20 breaks jsdom). **Audit results are recorded on x64 like CI**: on an ARM
-  machine (`uname -m` is `arm64`, e.g. an Apple Silicon Mac) the physics rounds differently, so tune
-  locally but record the final results with the `Goblin Siege audit (x64)` job: push a commit whose
-  message holds `[x64-audit --fort <the world's indexes>]`, wait for it (`gh run watch`), then
-  `gh run download <id> -n goblin-siege-audit-results -D /tmp/<WORLD_ID>/audit` and commit that JSON.
-  Check the difficulty rule against those numbers. On ARM the honesty sample fails for x64 forts: not a flake. Run long jobs with `run_in_background`. Never use broad `pkill`; kill
+- Use Node 22 (`.nvmrc`; Node 20 breaks jsdom). Audit and tune on this machine. CI only checks that a
+  replay still clears a fort, because another machine can take a different number of rocks, so a fort
+  that is barely finishable (it gets stuck under small tuning changes) is a risk: make it clearly finishable. Run long jobs with `run_in_background`. Never use broad `pkill`; kill
   specific PIDs only. Keep scratch files outside the repo (`/tmp/...`); leave no stray files in it.
 - Never `cat` a whole test file; use `grep -n` and `Read` with `offset`/`limit`.
 - Commits: `Goblin Siege: <what changed, in plain words>`, each ending with the Co-Authored-By
