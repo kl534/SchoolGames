@@ -1,0 +1,62 @@
+name: Goblin Siege audit (x64)
+
+# The Goblin Siege audit's saved results must be recorded on the same platform as CI (Linux x64,
+# Node from .nvmrc): the physics is chaotic, and an ARM machine (an Apple Silicon Mac) rounds some
+# maths functions differently in the last bits, so its shot counts differ. Run the audit here and
+# commit the JSON this job uploads.
+#
+# Start it with a commit whose message holds `[x64-audit <npm run audit arguments>]`, e.g.
+# `[x64-audit --fort 130,131,132]` or `[x64-audit]` (stale forts only), on any branch but main, or
+# from the Actions tab (workflow_dispatch). Then:
+#   gh run download <run id> -n goblin-siege-audit-results -D /tmp/audit
+#   cp /tmp/audit/goblin-siege-audit-results.json tests/
+on:
+  push:
+    branches-ignore:
+      - main
+      - production
+  workflow_dispatch:
+    inputs:
+      args:
+        description: 'npm run audit arguments, e.g. --fort 130,131 (empty: stale forts only)'
+        required: false
+        default: ''
+
+jobs:
+  audit:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[x64-audit')
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Read the audit arguments
+        id: args
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+          INPUT: ${{ inputs.args }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            a="$INPUT"
+          else
+            a=$(printf '%s\n' "$MSG" | sed -n 's/.*\[x64-audit\([^]]*\)\].*/\1/p' | head -n 1)
+          fi
+          if ! printf '%s' "$a" | grep -Eq '^[ a-z0-9,-]*$'; then
+            echo "Refusing audit arguments: $a"
+            exit 1
+          fi
+          echo "args=$a" >> "$GITHUB_OUTPUT"
+      - name: Audit
+        env:
+          ARGS: ${{ steps.args.outputs.args }}
+        # Word splitting of $ARGS is wanted (checked above: only letters, digits, commas, dashes).
+        run: npm run audit -- $ARGS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: goblin-siege-audit-results
+          path: tests/goblin-siege-audit-results.json

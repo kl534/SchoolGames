@@ -20,7 +20,7 @@ const wall = (x: number, n: number) =>
 export const TUNING: Tuning[] = [
   { shift: 0.2, raise: 0 },
   { shift: -0.6, raise: 0.6 },
-  { shift: -0.6, raise: 0.3 },
+  { shift: -0.4, raise: 0.3 },
   { shift: -0.6, raise: 0.6 },
   { shift: 1, raise: 1.2 },
   { shift: -1, raise: 0.6 },
