@@ -119,7 +119,7 @@ describe('the saved fort audit', () => {
     }
   });
 
-  // Full (CI): 4 random forts x 1 seed, quick: 1 fort. AUDIT_SAMPLE=3,40 pins the forts and
+  // The finishable sample. Full (CI): 4 random forts x 1 seed, quick: 1 fort. AUDIT_SAMPLE=3,40 pins the forts and
   // AUDIT_ALL=1 (with FULL_TESTS=1) re-plays every fort and seed.
   const pinned = (process.env.AUDIT_SAMPLE ?? '')
     .split(',')
@@ -137,19 +137,30 @@ describe('the saved fort audit', () => {
     seeds.map((seed) => [i, FORTS[i].name, seed] as const),
   );
   console.log(
-    `Audit honesty sample: AUDIT_SAMPLE=${[...new Set(sample)].join(',')} (seeds ${seeds.join(',')})`,
+    `Audit finishable sample: AUDIT_SAMPLE=${[...new Set(sample)].join(',')} (seeds ${seeds.join(',')})`,
   );
 
+  // Finishable here too, not the same shot counts: the physics is chaotic and a different machine
+  // (an ARM Mac against CI's Linux x64) rounds some maths a little differently, so a replay can take
+  // another number of rocks. A fresh run must clear the fort within its rocks; if this seed gets
+  // stuck or runs out, the other two seeds must both clear (the owner accepted this looser check,
+  // 2026-12-13, so the audit can be recorded on any machine). The fingerprints above still catch
+  // saved results that are out of date.
   it.each(cases)(
-    'is honest: fort %i (%s), seed %i, replays to the saved result',
+    'is finishable: fort %i (%s), seed %i, clears again on this machine',
     { timeout: 900_000 },
     (i, _name, seed) => {
-      const now = auditFort(FORTS[i], seed, i);
-      const was = saved?.forts.find((f) => f.index === i)?.seeds[seed];
+      const budget = shotBudget(FORTS[i], i);
+      const clears = (s: number) => {
+        const r = auditFort(FORTS[i], s, i);
+        return r.cleared && r.stuckAt === null && r.shots <= budget;
+      };
+      if (clears(seed)) return;
+      const others = AUDIT_SEEDS.filter((s) => s !== seed);
       expect(
-        { cleared: now.cleared, shots: now.shots, stuckAt: now.stuckAt },
-        `Saved audit result for fort ${i} seed ${seed} does not match a fresh run; run \`npm run audit --all\`.`,
-      ).toEqual(was);
+        others.map((s) => [s, clears(s)]),
+        `Fort ${i} (${FORTS[i].name}) did not clear with seed ${seed} on this machine, and needs both other seeds to.`,
+      ).toEqual(others.map((s) => [s, true]));
     },
   );
 });
