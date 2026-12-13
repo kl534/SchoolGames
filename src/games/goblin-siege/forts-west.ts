@@ -23,10 +23,10 @@ export const TUNING: Tuning[] = [
   { shift: 0.6, raise: 0 },
   { shift: 1, raise: 1.2 },
   { shift: 0, raise: 0 },
-  { shift: 0.4, raise: 0 },
+  { shift: -0.9, raise: 0 },
   { shift: -0.1, raise: -1.2 },
-  { shift: 0.2, raise: 1.2 },
-  { shift: 0, raise: 0 },
+  { shift: -1, raise: 0.6 },
+  { shift: 0.2, raise: -0.9 },
   { shift: -0.6, raise: 0.6 },
 ];
 
