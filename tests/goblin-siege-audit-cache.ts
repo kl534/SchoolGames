@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fortFeatures, FORTS } from '../src/games/goblin-siege/forts';
+import { fortFeatures } from '../src/games/goblin-siege/fort-features';
+import { FORTS } from '../src/games/goblin-siege/forts';
 import { ELEMENTS } from '../src/games/goblin-siege/plugins';
 import { WORLDS, worldOf } from '../src/games/goblin-siege/worlds';
 

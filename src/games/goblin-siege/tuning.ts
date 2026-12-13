@@ -5,6 +5,7 @@
  * (`scripts/tune.ts`) finds the values and rewrites the `TUNING` array in the world's file.
  */
 import type { Fort } from './forts';
+import './pendulums';
 
 export interface Tuning {
   /** Sideways nudge of the whole fort (m), -1 to 1 in steps of 0.1. */
@@ -33,6 +34,14 @@ export const shifted = (fort: Fort, dx: number): Fort => {
     ...(fort.zones ? { zones: fort.zones.map(mv) } : {}),
     ...(fort.portals ? { portals: fort.portals.map((p) => ({ a: mv(p.a), b: mv(p.b) })) } : {}),
     ...(fort.belts ? { belts: fort.belts.map(mv) } : {}),
+    ...(fort.pendulums
+      ? {
+          pendulums: fort.pendulums.map((p) => ({
+            ...p,
+            pivot: { ...p.pivot, x: round(p.pivot.x + dx) },
+          })),
+        }
+      : {}),
   };
 };
 

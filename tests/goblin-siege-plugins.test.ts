@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fortFeatures, FORTS } from '../src/games/goblin-siege/forts';
+import { fortFeatures } from '../src/games/goblin-siege/fort-features';
+import { FORTS } from '../src/games/goblin-siege/forts';
 import { ELEMENTS } from '../src/games/goblin-siege/plugins';
 import {
   fingerprintFiles,

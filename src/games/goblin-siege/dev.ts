@@ -24,6 +24,7 @@
  * - `?portal=1`: the first fling's rock is aimed by itself into the first portal's ring a.
  * - `?belt=1`: the first fling's rock is aimed by itself at the stop block of the fort's first belt.
  * - `?boulder=1`: the first fling's rock is aimed by itself at the fort's first rolling boulder.
+ * - `?pendulum=1`: the first fling's rock is aimed by itself at the middle of the fort's first pendulum's rope.
  * - `?mega=1`: every rock is the Mega Boulder.
  * - `?rope=1`: the first fling's rock is aimed by itself at the middle of the fort's first rope.
  * - `?jeer=1`: after the intro, the first turn plays the jeer and reveal as if timed out.
@@ -41,6 +42,7 @@ import {
   type Fort,
 } from './forts';
 import { createPhysics, FIXED_STEP, SETTLE_MAX } from './physics';
+import { takePendulumApi } from './plugins/pendulums';
 import { beltStop } from './belts';
 import { startingRiders } from './movers';
 import { inZone } from './zones';
@@ -387,6 +389,36 @@ export function ropeAim(fort: Fort, sturdiness = 1): Aim | null {
     for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
       physics.step(FIXED_STEP);
       for (const e of physics.takeEvents()) if (e.type === 'ropeSnap' && e.index === 0) return aim;
+    }
+  }
+  return null;
+}
+
+export function devPendulum(): boolean {
+  return import.meta.env.DEV && params().get('pendulum') === '1';
+}
+
+/**
+ * An aim that cuts the fort's first pendulum's rope: the flight is solved to pass just under the
+ * hook (where the rope hardly sways) at a few launch angles, and each is tried in the physics until
+ * the rope really snaps. Nothing happens on a fort with no pendulum.
+ */
+export function pendulumAim(fort: Fort, sturdiness = 1): Aim | null {
+  const spec = fort.pendulums?.[0];
+  if (!spec) return null;
+  const x = FORT_X + spec.pivot.x;
+  for (const dy of [0.5, 0.8, 0.3]) {
+    for (const angle of [30, 20, 40, 25, 35, 45, 50, 55, 60, 65, 15, 70]) {
+      const aim = aimThrough(x, spec.pivot.y - dy, angle);
+      if (!aim) continue;
+      const physics = createPhysics();
+      const api = takePendulumApi();
+      physics.build(fort, { sturdiness });
+      physics.launch(aim);
+      for (let i = 0; i < SETTLE_MAX / FIXED_STEP; i++) {
+        physics.step(FIXED_STEP);
+        if (api.snapped(0)) return aim;
+      }
     }
   }
   return null;

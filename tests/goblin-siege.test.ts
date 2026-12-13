@@ -1,3 +1,4 @@
+import { fortFeatures } from '../src/games/goblin-siege/fort-features';
 import { reachedAfter, startFortIn, worldsOpen } from '../src/games/goblin-siege/start';
 import { describe, expect, it } from 'vitest';
 import {
@@ -5,7 +6,6 @@ import {
   FORT_X,
   FORTS,
   WORLD_FORTS,
-  fortFeatures,
   GOBLIN_H,
   GOBLIN_W,
   KING_H,
@@ -536,6 +536,7 @@ describe('fort contents', () => {
       ['ramps', 100],
       ['portals', 110],
       ['belts', 120],
+      ['pendulums', 150],
     ];
     for (const [k, from] of brought) {
       FORTS.slice(0, from).forEach((f) => expect(fortFeatures(f)[k], `${f.name}: ${k}`).toBe(0));
