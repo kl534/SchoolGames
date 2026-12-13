@@ -8,6 +8,14 @@ import { frame, keep, perch, sturdyFrame, tower } from './forts-moon';
 
 const stone: BlockKind = 'stone';
 
+/** A thin stone wall of `n` metres, 0.5 m wide. */
+const wall = (x: number, n: number) =>
+  column(
+    x,
+    0.5,
+    Array.from({ length: n }, (): [BlockKind, number] => [stone, 1]),
+  );
+
 /** Each fort's tuning, found with `npm run tune` (a fort's layout is chaotic: a hand's breadth either way decides how many rocks the sloppy player needs). */
 export const TUNING: Tuning[] = [
   { shift: 0.2, raise: 0 },
@@ -26,13 +34,7 @@ export const TUNING: Tuning[] = [
 const drawn = (): Fort[] => {
   // 131: a warm-up: a coral hut of stone and wood, five goblins.
   const hut = new FactoryParts();
-  hut.add(
-    column(-5.8, 0.5, [
-      [stone, 1],
-      [stone, 1],
-      [stone, 1],
-    ]),
-  );
+  hut.add(wall(-5.8, 3));
   hut.add(tower(-4.0, 2.0, [1.8, 1.8], stone, 'wood'));
   hut.add(perch(-1.0, 2.6, 1.8, stone, 'wood'));
   hut.add(perch(2.0, 3.6, 1.8, stone, 'wood'));
@@ -78,13 +80,7 @@ const drawn = (): Fort[] => {
     ],
     (p) => {
       const f = p as FactoryParts;
-      f.add(
-        column(-5.9, 0.5, [
-          [stone, 1],
-          [stone, 1],
-          [stone, 1],
-        ]),
-      );
+      f.add(wall(-5.9, 3));
       f.zone(0, 6.4, 2.5);
     },
     () => new FactoryParts(),
@@ -148,13 +144,7 @@ const drawn = (): Fort[] => {
   palace.add(column(1.5, 0.4, [['jelly', 1.8]]));
   palace.add(sturdyFrame(0, 4.2, 2.0, 1.8, 'ice', stone));
   palace.add(sturdyFrame(0, 2.2, 4.0, 1.8, 'glass', 'wood'));
-  palace.add(
-    column(-5.6, 0.5, [
-      [stone, 1],
-      [stone, 1],
-      [stone, 1],
-    ]),
-  );
+  palace.add(wall(-5.6, 3));
   palace.add(column(-4.4, 1, [['tnt', 1]]));
   palace.add(perch(4.6, 2.6, 1.6, stone, 'wood'));
   palace.zone(3.2, 8.4, 2.4);
@@ -166,6 +156,8 @@ const drawn = (): Fort[] => {
       { x: 2.0, kind: 'shield' },
       { x: 4.4, kind: 'shield' },
       { x: -2.8, kind: 'balloon', y: 6.0 },
+      { x: 3.2, kind: 'balloon', y: 7.4 },
+      { x: 0.5, kind: 'balloon', y: 8.0 },
     ]),
     lift.fort('Bubble Lift', [
       { x: -4.5, kind: 'helmet' },

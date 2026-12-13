@@ -555,7 +555,7 @@ export const FORT_SPECS: FortSpec[] = [
     exactly: { goblins: 7, king: 1 },
     kingOnTop: 'standing',
   },
-  { name: 'Coral Hut', needs: {}, exactly: { goblins: 5 } },
+  { name: 'Coral Hut', needs: {}, exactly: { goblins: 7 } },
   { name: 'Bubble Lift', needs: { zones: 1, balloon: 1 } },
   { name: 'Kelp Towers', needs: { height: 10, helmet: 2 } },
   { name: 'Clam Bridge', needs: { links: 1, jelly: 1 } },
