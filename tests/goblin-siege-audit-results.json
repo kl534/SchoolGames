@@ -1400,6 +1400,106 @@
         "2": { "cleared": true, "shots": 10, "stuckAt": null },
         "3": { "cleared": true, "shots": 9, "stuckAt": null }
       }
+    },
+    {
+      "index": 140,
+      "name": "Hitching Post",
+      "fort": "0dd13793ec0460b07ac60136d107f2b2c09e9e04f15ed3bea5fe8762ab69e452",
+      "seeds": {
+        "1": { "cleared": true, "shots": 16, "stuckAt": null },
+        "2": { "cleared": true, "shots": 9, "stuckAt": null },
+        "3": { "cleared": true, "shots": 4, "stuckAt": null }
+      }
+    },
+    {
+      "index": 141,
+      "name": "General Store",
+      "fort": "b718e1e866b07f96f330daca3510943e9f8872283cee6940fc76faa6cf7baf2c",
+      "seeds": {
+        "1": { "cleared": true, "shots": 8, "stuckAt": null },
+        "2": { "cleared": true, "shots": 14, "stuckAt": null },
+        "3": { "cleared": true, "shots": 8, "stuckAt": null }
+      }
+    },
+    {
+      "index": 142,
+      "name": "Water Tower",
+      "fort": "5464dfc5622a88a8303e27f1b4b69c1c2578bc00fc89c4ee06038ea0dc4c0140",
+      "seeds": {
+        "1": { "cleared": true, "shots": 12, "stuckAt": null },
+        "2": { "cleared": true, "shots": 25, "stuckAt": null },
+        "3": { "cleared": true, "shots": 8, "stuckAt": null }
+      }
+    },
+    {
+      "index": 143,
+      "name": "Mine Cart Track",
+      "fort": "8bf1777c03d65bf9af50feb11165f49689b5a32a2ffcd36d09225b69f0879385",
+      "seeds": {
+        "1": { "cleared": true, "shots": 13, "stuckAt": null },
+        "2": { "cleared": true, "shots": 7, "stuckAt": null },
+        "3": { "cleared": true, "shots": 8, "stuckAt": null }
+      }
+    },
+    {
+      "index": 144,
+      "name": "Canyon Bridge",
+      "fort": "14b938cd5243e3e3e698ad091f02db7a0b4db96a5caeeef599b4275e4c46dbae",
+      "seeds": {
+        "1": { "cleared": true, "shots": 10, "stuckAt": null },
+        "2": { "cleared": true, "shots": 10, "stuckAt": null },
+        "3": { "cleared": true, "shots": 8, "stuckAt": null }
+      }
+    },
+    {
+      "index": 145,
+      "name": "Dynamite Shack",
+      "fort": "643e90b3461790eee44f0034ecabbc85a53d028d466071a56bd754b003682199",
+      "seeds": {
+        "1": { "cleared": true, "shots": 10, "stuckAt": null },
+        "2": { "cleared": true, "shots": 10, "stuckAt": null },
+        "3": { "cleared": true, "shots": 9, "stuckAt": null }
+      }
+    },
+    {
+      "index": 146,
+      "name": "Sheriff's Jail",
+      "fort": "b59f0bf8c21eb17ed0ffbcaeaa60a2e8c097dce32f7d7a0990bd7349ea89f054",
+      "seeds": {
+        "1": { "cleared": true, "shots": 12, "stuckAt": null },
+        "2": { "cleared": true, "shots": 9, "stuckAt": null },
+        "3": { "cleared": true, "shots": 9, "stuckAt": null }
+      }
+    },
+    {
+      "index": 147,
+      "name": "Mesa Rockslide",
+      "fort": "2bf32eafb5664e8f1fea92390ae6d53d40955d422eff5b71f9f91d194ab55f91",
+      "seeds": {
+        "1": { "cleared": true, "shots": 13, "stuckAt": null },
+        "2": { "cleared": true, "shots": 4, "stuckAt": null },
+        "3": { "cleared": true, "shots": 9, "stuckAt": null }
+      }
+    },
+    {
+      "index": 148,
+      "name": "Ghost Town Gate",
+      "fort": "bc07693e9b4875b5a4311d28c83222d113bab1f68bcc1648f15b6a341ac146f8",
+      "seeds": {
+        "1": { "cleared": true, "shots": 12, "stuckAt": null },
+        "2": { "cleared": true, "shots": 7, "stuckAt": null },
+        "3": { "cleared": true, "shots": 15, "stuckAt": null }
+      }
+    },
+    {
+      "index": 149,
+      "name": "Outlaw King's Saloon",
+      "fort": "1dcf051875967f352770338a8ba0620d2de7ea9cfb10f208706bd0132172da23",
+      "seeds": {
+        "1": { "cleared": true, "shots": 12, "stuckAt": null },
+        "2": { "cleared": true, "shots": 10, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
     }
   ]
 }
