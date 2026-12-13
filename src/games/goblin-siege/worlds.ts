@@ -29,7 +29,8 @@ export interface WorldTheme {
     | 'space'
     | 'feathers'
     | 'ghost'
-    | 'robot';
+    | 'robot'
+    | 'diver';
   /** The colour of stone blocks here (a dark obsidian in the Volcano). */
   stoneTint: number;
   /** How sturdy the forts here are: 1 in the Meadow, more in each later world (see `physics.build`). */
@@ -286,6 +287,24 @@ export const WORLDS: WorldTheme[] = [
     kingGear: 'robot',
     stoneTint: 0x90a4ae,
     sturdiness: 3.4,
+  },
+  {
+    name: 'Underwater Reef',
+    sky: 0x0e6f8f,
+    ground: 0xe3cf98,
+    dirt: 0xc9b07a,
+    hills: [0x1b8a8f, 0x167a80, 0x22979c],
+    scenery: [
+      { part: 'lighting', hemi: 0xb8f0e6, hemiIntensity: 1.25, sun: 0xc8ffee, sunIntensity: 1.3 },
+      { part: 'no-sky' },
+      { part: 'fog', color: 0x0e6f8f, near: 30, far: 130 },
+      { part: 'reef' },
+    ],
+    kingCape: 0x00bfa5,
+    kingTrim: 0xffd54f,
+    kingGear: 'diver',
+    stoneTint: 0xb0bec5,
+    sturdiness: 3.55,
   },
 ];
 

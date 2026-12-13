@@ -1,8 +1,8 @@
 /**
  * Dev-only hooks for checking every state by eye. They compile away in production builds.
  *
- * - `?fort=<0-129>`: the round starts on that fort (later forts follow `nextFort`; no world picker).
- * - `?reached=<0-129>`: the world picker opens as if the player had reached that fort.
+ * - `?fort=<0-139>`: the round starts on that fort (later forts follow `nextFort`; no world picker).
+ * - `?reached=<0-139>`: the world picker opens as if the player had reached that fort.
  * - `?fling=1`: the first turn skips its question and opens straight on the fling (nothing recorded).
  * - `?aim=<deg>,<power>`: in the fling phase, hold the catapult wound to that aim with its arc shown.
  * - `?shot=<deg>,<power>`: every fling fires by itself with that aim 0.5 s after it opens.

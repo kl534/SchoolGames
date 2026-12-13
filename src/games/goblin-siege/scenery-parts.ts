@@ -52,4 +52,5 @@ export type SceneryPart =
   | { part: 'moon' }
   | { part: 'jungle' }
   | { part: 'haunted' }
-  | { part: 'factory' };
+  | { part: 'factory' }
+  | { part: 'reef' };

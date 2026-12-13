@@ -402,6 +402,32 @@ export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WOR
       blinker = new MeshBasicMaterial({ color: 0xff5252 });
       head.add(ball(blinker, [0.05, 0.05, 0.05], [0, 0.9, 0]));
     }
+    if (theme.kingGear === 'diver') {
+      // A round brass diving helmet over his head and crown with a glass face plate (his face
+      // shows through it), a ring at the neck and a bent snorkel tube up one side.
+      const brass = new MeshStandardMaterial({ color: 0xc9a227, metalness: 0.7, roughness: 0.35 });
+      head.add(ball(brass, [0.5, 0.48, 0.46], [0, 0.12, -0.04]));
+      const plate = new MeshStandardMaterial({
+        color: 0xbfeeff,
+        transparent: true,
+        opacity: 0.35,
+        roughness: 0.05,
+      });
+      head.add(ball(plate, [0.3, 0.24, 0.08], [0, 0.04, 0.38]));
+      const rim = new Mesh(new TorusGeometry(0.22, 0.035, 6, 16), brass);
+      rim.position.set(0, 0.04, 0.4);
+      rim.scale.set(1.2, 1, 1);
+      head.add(rim);
+      const collar = new Mesh(new TorusGeometry(0.34, 0.05, 6, 18), brass);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.set(0, -0.22, 0);
+      head.add(collar);
+      const tube = new Mesh(new CylinderGeometry(0.03, 0.03, 0.55, 6), brass);
+      tube.position.set(0.36, 0.45, 0);
+      tube.rotation.z = -0.25;
+      head.add(tube);
+      head.add(ball(brass, [0.07, 0.05, 0.07], [0.44, 0.74, 0]));
+    }
     if (theme.kingGear === 'wings') {
       // Two small white feathered wings on his back, hinged at the shoulder.
       const feather = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });

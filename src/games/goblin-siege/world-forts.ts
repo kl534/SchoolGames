@@ -16,6 +16,7 @@ import { MOON_FORTS } from './forts-moon';
 import { JUNGLE_FORTS } from './forts-jungle';
 import { HAUNTED_FORTS } from './forts-haunted';
 import { FACTORY_FORTS } from './forts-factory';
+import { REEF_FORTS } from './forts-reef';
 
 /** One array of forts per world, in the order of `WORLDS`. */
 export const WORLD_FORTS: Fort[][] = [
@@ -32,6 +33,7 @@ export const WORLD_FORTS: Fort[][] = [
   JUNGLE_FORTS,
   HAUNTED_FORTS,
   FACTORY_FORTS,
+  REEF_FORTS,
 ];
 
 /** Every fort in order. */
