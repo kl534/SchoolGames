@@ -1800,6 +1800,106 @@
         "2": { "cleared": true, "shots": 7, "stuckAt": null },
         "3": { "cleared": true, "shots": 7, "stuckAt": null }
       }
+    },
+    {
+      "index": 180,
+      "name": "Gold Pile",
+      "fort": "bc115a4edfd10c69154d378ef9cd343f5168e88201b20cfd632376f6a4bcb574",
+      "seeds": {
+        "1": { "cleared": true, "shots": 7, "stuckAt": null },
+        "2": { "cleared": true, "shots": 8, "stuckAt": null },
+        "3": { "cleared": true, "shots": 8, "stuckAt": null }
+      }
+    },
+    {
+      "index": 181,
+      "name": "Treasure Tower",
+      "fort": "d4032a8471536ddc11798d517cceac8fa25751b31edd39d3eff81282d3e804c4",
+      "seeds": {
+        "1": { "cleared": true, "shots": 8, "stuckAt": null },
+        "2": { "cleared": true, "shots": 9, "stuckAt": null },
+        "3": { "cleared": true, "shots": 8, "stuckAt": null }
+      }
+    },
+    {
+      "index": 182,
+      "name": "Dragon Egg Vault",
+      "fort": "4d09e99e2d9e775e2f149385f6fea49d4776b2183423bd9eca224c2439ad869d",
+      "seeds": {
+        "1": { "cleared": true, "shots": 7, "stuckAt": null },
+        "2": { "cleared": true, "shots": 9, "stuckAt": null },
+        "3": { "cleared": true, "shots": 3, "stuckAt": null }
+      }
+    },
+    {
+      "index": 183,
+      "name": "Chain Bridge",
+      "fort": "2c426cdaddbf33c48804fd05fc52ea6b98020157a504b3746a46b1a433e917b3",
+      "seeds": {
+        "1": { "cleared": true, "shots": 7, "stuckAt": null },
+        "2": { "cleared": true, "shots": 7, "stuckAt": null },
+        "3": { "cleared": true, "shots": 10, "stuckAt": null }
+      }
+    },
+    {
+      "index": 184,
+      "name": "Torch Hall",
+      "fort": "d127d253a2e188f894a94faa84a34b31d601b9210c57007560b2fee1c481edf0",
+      "seeds": {
+        "1": { "cleared": true, "shots": 8, "stuckAt": null },
+        "2": { "cleared": true, "shots": 14, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
+    },
+    {
+      "index": 185,
+      "name": "Gem Chute",
+      "fort": "181657b6a7acc421b0d3b22b88cf10f7dc4d00453cbff68c9a43f4c6cc991ece",
+      "seeds": {
+        "1": { "cleared": true, "shots": 5, "stuckAt": null },
+        "2": { "cleared": true, "shots": 7, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
+    },
+    {
+      "index": 186,
+      "name": "Bat Roost",
+      "fort": "293dbd52ef3c30f0371acc97164ed96855116a2faeb7a085a58a4076e8871b54",
+      "seeds": {
+        "1": { "cleared": true, "shots": 8, "stuckAt": null },
+        "2": { "cleared": true, "shots": 7, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
+    },
+    {
+      "index": 187,
+      "name": "Knight's Graveyard",
+      "fort": "e2d4def24ba3888484682aadbe414b5a3c136f24507236b9c8e677a204555424",
+      "seeds": {
+        "1": { "cleared": true, "shots": 8, "stuckAt": null },
+        "2": { "cleared": true, "shots": 9, "stuckAt": null },
+        "3": { "cleared": true, "shots": 9, "stuckAt": null }
+      }
+    },
+    {
+      "index": 188,
+      "name": "Dragon's Gate",
+      "fort": "c14d37cf51fbbbdb3d4bfa0aca64e7ecd27ff4f97ff583dda217fb7ecec47fa1",
+      "seeds": {
+        "1": { "cleared": true, "shots": 8, "stuckAt": null },
+        "2": { "cleared": true, "shots": 13, "stuckAt": null },
+        "3": { "cleared": true, "shots": 3, "stuckAt": null }
+      }
+    },
+    {
+      "index": 189,
+      "name": "Dragon King's Hoard",
+      "fort": "8c2bfd1c43b9836dc9760e842874db168a77452578c1ab0c9cf6568763e912ca",
+      "seeds": {
+        "1": { "cleared": true, "shots": 7, "stuckAt": null },
+        "2": { "cleared": true, "shots": 16, "stuckAt": null },
+        "3": { "cleared": true, "shots": 9, "stuckAt": null }
+      }
     }
   ]
 }
