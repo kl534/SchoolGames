@@ -31,7 +31,8 @@ export interface WorldTheme {
     | 'ghost'
     | 'robot'
     | 'diver'
-    | 'cowboy';
+    | 'cowboy'
+    | 'ninja';
   /** The colour of stone blocks here (a dark obsidian in the Volcano). */
   stoneTint: number;
   /** How sturdy the forts here are: 1 in the Meadow, more in each later world (see `physics.build`). */
@@ -334,6 +335,23 @@ export const WORLDS: WorldTheme[] = [
     kingGear: 'cowboy',
     stoneTint: 0xd7a77a,
     sturdiness: 3.7,
+  },
+  {
+    name: 'Ninja Dojo',
+    sky: 0x5c4b8a,
+    ground: 0x7cb342,
+    dirt: 0x6d4c41,
+    hills: [0x4a6b3a, 0x40603a, 0x557a44],
+    scenery: [
+      { part: 'cloud-tint', a: 0xf4a6c0, b: 0xffc0cb },
+      { part: 'sun-disc', scale: 3, x: 6, y: 3, color: 0xffd9a8 },
+      { part: 'dojo' },
+    ],
+    kingCape: 0x212121,
+    kingTrim: 0xd32f2f,
+    kingGear: 'ninja',
+    stoneTint: 0xbcaaa4,
+    sturdiness: 3.85,
   },
 ];
 

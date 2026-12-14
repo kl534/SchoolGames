@@ -169,3 +169,16 @@ export function nearestOnSegment(
   const y = a.y + dy * t;
   return { d: Math.hypot(px - x, py - y), x, y };
 }
+
+/** The box (fort-local) that holds a pendulum's hook and its whole swing, for the camera. */
+export function pendulumBox(s: PendulumSpec): { minX: number; maxX: number; maxY: number } {
+  let minX = s.pivot.x;
+  let maxX = s.pivot.x;
+  for (let k = 0; k <= 16; k++) {
+    for (const c of logCorners(s, (-1 + k / 8) * s.amp)) {
+      minX = Math.min(minX, c.x);
+      maxX = Math.max(maxX, c.x);
+    }
+  }
+  return { minX, maxX, maxY: s.pivot.y + 0.3 };
+}
