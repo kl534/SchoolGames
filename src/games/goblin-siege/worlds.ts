@@ -34,7 +34,8 @@ export interface WorldTheme {
     | 'cowboy'
     | 'ninja'
     | 'caveman'
-    | 'ringmaster';
+    | 'ringmaster'
+    | 'dragon';
   /** The colour of stone blocks here (a dark obsidian in the Volcano). */
   stoneTint: number;
   /** How sturdy the forts here are: 1 in the Meadow, more in each later world (see `physics.build`). */
@@ -389,6 +390,24 @@ export const WORLDS: WorldTheme[] = [
     kingGear: 'ringmaster',
     stoneTint: 0xffe0b2,
     sturdiness: 4.15,
+  },
+  {
+    name: "Dragon's Lair",
+    sky: 0x1a1020,
+    ground: 0x4e342e,
+    dirt: 0x3e2723,
+    hills: [0x3b2a2a, 0x332424, 0x443030],
+    scenery: [
+      { part: 'lighting', hemi: 0xffb878, hemiIntensity: 1.1, sun: 0xff9f55, sunIntensity: 1.1 },
+      { part: 'no-sky' },
+      { part: 'dragon' },
+      { part: 'embers', count: 40 },
+    ],
+    kingCape: 0x1b5e20,
+    kingTrim: 0xffc107,
+    kingGear: 'dragon',
+    stoneTint: 0x8d6e63,
+    sturdiness: 4.3,
   },
 ];
 

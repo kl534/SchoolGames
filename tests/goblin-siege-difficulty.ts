@@ -36,4 +36,5 @@ export const DIFFICULTY: WorldDifficulty[] = [
   { world: 16, minAverage: 8.0, minFort: 4.5 },
   { world: 17, minAverage: 8.0, minFort: 4.5 },
   { world: 18, minAverage: 8.0, minFort: 4.5 },
+  { world: 19, minAverage: 8.0, minFort: 4.5 },
 ];

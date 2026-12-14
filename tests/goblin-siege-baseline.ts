@@ -204,6 +204,18 @@ export const AUDIT_BASELINE: Record<number, number> = {
   177: 8.0,
   178: 7.333,
   179: 6.667,
+  // Dragon's Lair (forts 181 to 190): no old baseline, what the audit measured
+  // (2026-12-14, sturdiness 4.3, tuned).
+  180: 7.667,
+  181: 8.333,
+  182: 6.333,
+  183: 8.0,
+  184: 9.667,
+  185: 6.333,
+  186: 7.333,
+  187: 8.667,
+  188: 8.0,
+  189: 10.667,
 };
 
 /**

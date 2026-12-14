@@ -21,6 +21,7 @@ import { WEST_FORTS } from './forts-west';
 import { DOJO_FORTS } from './forts-dojo';
 import { DINO_FORTS } from './forts-dino';
 import { CIRCUS_FORTS } from './forts-circus';
+import { DRAGON_FORTS } from './forts-dragon';
 
 /** One array of forts per world, in the order of `WORLDS`. */
 export const WORLD_FORTS: Fort[][] = [
@@ -42,6 +43,7 @@ export const WORLD_FORTS: Fort[][] = [
   DOJO_FORTS,
   DINO_FORTS,
   CIRCUS_FORTS,
+  DRAGON_FORTS,
 ];
 
 /** Every fort in order. */

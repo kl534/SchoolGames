@@ -36,6 +36,7 @@ import { buildReef } from './reef';
 import { buildDojo } from './dojo';
 import { buildCircus } from './circus';
 import { buildDino } from './dino';
+import { buildDragon } from './dragon';
 import { buildWestern } from './western';
 import type { SceneryPart } from './scenery-parts';
 
@@ -544,6 +545,10 @@ const BUILDERS: Builders = {
   },
   circus: () => {
     const m = buildCircus();
+    return { group: m.group, update: (d, e) => m.update(e, d) };
+  },
+  dragon: () => {
+    const m = buildDragon();
     return { group: m.group, update: (d, e) => m.update(e, d) };
   },
   ...PROPS,

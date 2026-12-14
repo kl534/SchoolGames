@@ -24,4 +24,5 @@ export const THEMES: Omit<WorldTheme, 'scenery'>[] = [
   { name: 'Ninja Dojo', sky: 0x5c4b8a, ground: 0x7cb342, dirt: 0x6d4c41, hills: [0x4a6b3a, 0x40603a, 0x557a44], stoneTint: 0xbcaaa4, kingCape: 0x212121, kingTrim: 0xd32f2f, kingGear: 'ninja', sturdiness: 3.85 },
   { name: 'Dino Valley', sky: 0x9ccc65, ground: 0x689f38, dirt: 0x795548, hills: [0x558b2f, 0x4e7f2b, 0x619b35], stoneTint: 0xa1887f, kingCape: 0xa1887f, kingTrim: 0xf5f5f5, kingGear: 'caveman', sturdiness: 4.0 },
   { name: 'Circus Big Top', sky: 0x3a1f5c, ground: 0xc62828, dirt: 0x8e2424, hills: [0x6a1b9a, 0x5e1789, 0x7b23ab], stoneTint: 0xffe0b2, kingCape: 0xd50000, kingTrim: 0xffd700, kingGear: 'ringmaster', sturdiness: 4.15 },
+  { name: "Dragon's Lair", sky: 0x1a1020, ground: 0x4e342e, dirt: 0x3e2723, hills: [0x3b2a2a, 0x332424, 0x443030], stoneTint: 0x8d6e63, kingCape: 0x1b5e20, kingTrim: 0xffc107, kingGear: 'dragon', sturdiness: 4.3 },
 ];

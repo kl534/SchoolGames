@@ -513,6 +513,34 @@ export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WOR
         visual.add(ball(gold, [0.035, 0.035, 0.03], [0, -half + y, 0.25]));
       }
     }
+    if (theme.kingGear === 'dragon') {
+      // Green dragon-scale armour on his chest and shoulders (rows of little gold-edged scales),
+      // and a pair of small curved cream horns on his crown.
+      const scale = new MeshStandardMaterial({ color: 0x2e8b3d, roughness: 0.5, metalness: 0.2 });
+      const edge = new MeshStandardMaterial({ color: 0x1b5e20, roughness: 0.6 });
+      const horn = new MeshStandardMaterial({ color: 0xfff3d6, roughness: 0.5 });
+      visual.add(ball(scale, [0.28, 0.3, 0.25], [0, -half + 0.52, 0.01]));
+      for (const side of [-1, 1]) {
+        visual.add(ball(scale, [0.13, 0.1, 0.13], [side * 0.27, -half + 0.66, 0]));
+        const spike = new Mesh(new ConeGeometry(0.04, 0.12, 4), edge);
+        spike.position.set(side * 0.3, -half + 0.76, 0);
+        spike.rotation.z = -side * 0.4;
+        visual.add(spike);
+        const h = new Mesh(new ConeGeometry(0.06, 0.24, 6), horn);
+        h.position.set(side * 0.2, 0.36, 0.02);
+        h.rotation.z = -side * 0.45;
+        head.add(h);
+      }
+      for (const [x, y] of [
+        [-0.08, 0.62],
+        [0.08, 0.62],
+        [0, 0.5],
+        [-0.1, 0.4],
+        [0.1, 0.4],
+      ]) {
+        visual.add(ball(edge, [0.06, 0.05, 0.03], [x, -half + y, 0.25]));
+      }
+    }
     if (theme.kingGear === 'diver') {
       // A round brass diving helmet over his head and crown with a glass face plate (his face
       // shows through it), a ring at the neck and a bent snorkel tube up one side.

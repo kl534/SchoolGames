@@ -14,6 +14,7 @@ import { buildWestForts, TUNING as WEST } from '../src/games/goblin-siege/forts-
 import { buildDojoForts, TUNING as DOJO } from '../src/games/goblin-siege/forts-dojo';
 import { buildDinoForts, TUNING as DINO } from '../src/games/goblin-siege/forts-dino';
 import { buildCircusForts, TUNING as CIRCUS } from '../src/games/goblin-siege/forts-circus';
+import { buildDragonForts, TUNING as DRAGON } from '../src/games/goblin-siege/forts-dragon';
 
 export interface TunableWorld {
   world: number;
@@ -33,4 +34,5 @@ export const TUNABLE: TunableWorld[] = [
   { world: 16, file: 'forts-dojo.ts', tuning: DOJO, build: buildDojoForts },
   { world: 17, file: 'forts-dino.ts', tuning: DINO, build: buildDinoForts },
   { world: 18, file: 'forts-circus.ts', tuning: CIRCUS, build: buildCircusForts },
+  { world: 19, file: 'forts-dragon.ts', tuning: DRAGON, build: buildDragonForts },
 ];
