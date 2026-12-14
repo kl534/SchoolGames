@@ -20,15 +20,15 @@ const wall = (x: number, n: number) =>
 /** Each fort's tuning, found with `npm run tune` (a fort's layout is chaotic: a hand's breadth either way decides how many rocks the sloppy player needs). */
 export const TUNING: Tuning[] = [
   { shift: 0, raise: 0 },
+  { shift: 0.2, raise: 0 },
+  { shift: -0.6, raise: 1.2 },
+  { shift: 0.7, raise: 0 },
+  { shift: -1, raise: -0.6 },
+  { shift: 0.6, raise: 0.6 },
   { shift: 0, raise: 0 },
+  { shift: -0.2, raise: 0 },
   { shift: 0, raise: 0 },
-  { shift: 0, raise: 0 },
-  { shift: 0, raise: 0 },
-  { shift: 0, raise: 0 },
-  { shift: 0, raise: 0 },
-  { shift: 0, raise: 0 },
-  { shift: 0, raise: 0 },
-  { shift: 0, raise: 0 },
+  { shift: 0.6, raise: -1.2 },
 ];
 
 /** The forts as drawn, before their tuning. */
@@ -41,6 +41,7 @@ const drawn = (): Fort[] => {
   booth.add(perch(2.0, 4.8, 1.8, jelly, 'wood'));
   booth.add(perch(4.6, 3.6, 1.6, jelly, 'wood'));
   booth.add(column(-2.5, 1, [['tnt', 1]]));
+  booth.add(wall(-1.7, 3));
 
   // 172: the trapeze: two bars swing out of step over a keep, TNT crates and perches.
   const trapeze = new DojoParts();
@@ -62,6 +63,7 @@ const drawn = (): Fort[] => {
   trampoline.add(perch(3.6, 3.8, 1.4, stone, 'wood'));
   trampoline.add(perch(5.6, 3.0, 1.0, stone, 'wood'));
   trampoline.add(column(-0.1, 1, [['tnt', 1]]));
+  trampoline.add(column(2.45, 0.4, [[stone, 2.4]]));
 
   // 174: the tightrope: a rope bridge between two towers, goblins along it.
   const rope = bridge(
@@ -98,6 +100,8 @@ const drawn = (): Fort[] => {
   juggle.add(keep(-0.8, 1.4, [2.0, 2.0, 2.0, 2.0, 2.0], stone, 'wood'));
   juggle.add(column(-2.0, 0.4, [[jelly, 1.2]]));
   juggle.add(perch(1.0, 3.4, 1.2, stone, 'wood'));
+  juggle.add(perch(3.2, 4.0, 1.4, stone, 'wood'));
+  juggle.add(perch(5.2, 3.0, 1.0, stone, 'wood'));
 
   // 176: the human cannonball: a ring to fly through, a TNT crate and perches.
   const cannon = new DojoParts();
@@ -107,6 +111,7 @@ const drawn = (): Fort[] => {
   cannon.add(perch(3.8, 3.8, 1.4, stone, 'wood'));
   cannon.add(perch(5.4, 3.0, 0.8, stone, 'wood'));
   cannon.add(wall(-5.6, 3));
+  cannon.add(column(0.6, 0.4, [[stone, 2.2]]));
   cannon.portal(-7.4, 7.6, -4.0, 10.0);
 
   // 177: the merry-go-round: two sliding boards carry goblins to and fro over the perches.
@@ -134,6 +139,7 @@ const drawn = (): Fort[] => {
   ring.add(perch(-3.0, 3.6, 1.6, stone, 'wood'));
   ring.add(perch(-1.0, 3.0, 1.4, stone, 'wood'));
   ring.add(column(0.3, 1, [['tnt', 1]]));
+  ring.add(column(-1.95, 0.4, [[stone, 2.4]]));
   ring.add(perch(1.4, 4.4, 1.2, stone, 'wood'));
   ring.belt(4.8, 3.2, 2.6, 'right', [{ goblin: 'plain' }, { goblin: 'helmet' }]);
   ring.pendulum(-0.6, 11.9, 2.0, 0.35, 3.2);
@@ -184,8 +190,9 @@ const drawn = (): Fort[] => {
       { x: -4.2, kind: 'balloon', y: 6.4 },
       { x: -0.8, kind: 'shield' },
       { x: 1.0, kind: 'helmet' },
-      { x: 4.4, kind: 'balloon', y: 7.6 },
-      { x: 6.0, kind: 'balloon', y: 7.0 },
+      { x: 3.2, kind: 'helmet' },
+      { x: 5.2, kind: 'helmet' },
+      { x: 4.4, kind: 'balloon', y: 7.8 },
       { x: -2.4, kind: 'balloon', y: 8.4 },
       { x: 2.2, kind: 'balloon', y: 8.6 },
     ]),
@@ -223,6 +230,7 @@ const drawn = (): Fort[] => {
       { x: 1.4, kind: 'helmet' },
       { x: -2.0, kind: 'balloon', y: 7.4 },
       { x: 2.6, kind: 'balloon', y: 8.4 },
+      { x: 4.6, kind: 'balloon', y: 7.8 },
     ]),
     king.fort("Ringmaster King's Big Top", [
       { x: 0, kind: 'king' },

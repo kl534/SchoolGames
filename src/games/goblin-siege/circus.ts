@@ -21,9 +21,9 @@ import {
   DoubleSide,
 } from 'three';
 
-export const TENT_AT: [number, number] = [28, -60];
-export const TENT_RADIUS = 80;
-export const TENT_HEIGHT = 56;
+export const TENT_AT: [number, number] = [28, -65];
+export const TENT_RADIUS = 115;
+export const TENT_HEIGHT = 70;
 export const STRIPES = 24;
 export const SPOTLIGHTS = 3;
 export const SPOT_SWING = 0.45;
@@ -32,7 +32,9 @@ export const BALLOONS = 8;
 export const BALLOON_TOP = 30;
 export const SEAT_ROWS = 3;
 export const SEATS_PER_ROW = 44;
-const BALLOON_COLOURS = [0xff5252, 0xffd740, 0x40c4ff, 0x69f0ae, 0xff80ab, 0xb388ff, 0xffab40, 0x64ffda];
+const BALLOON_COLOURS = [
+  0xff5252, 0xffd740, 0x40c4ff, 0x69f0ae, 0xff80ab, 0xb388ff, 0xffab40, 0x64ffda,
+];
 const FLAG_COLOURS = [0xff5252, 0xffd740, 0x40c4ff, 0x69f0ae, 0xff80ab, 0xb388ff];
 
 export interface Circus {
@@ -107,7 +109,7 @@ function seats(): Group {
   const seatMats = [lambert(0x7b1fa2), lambert(0xad1457), lambert(0x4527a0)];
   const crowd = [0xffcc80, 0xf8bbd0, 0x90caf9, 0xa5d6a7, 0xfff59d, 0xce93d8].map(lambert);
   for (let row = 0; row < SEAT_ROWS; row++) {
-    const r = 70 + row * 3.4;
+    const r = 75 + row * 3.4;
     const y = 2 + row * 2.2;
     for (let i = 0; i < SEATS_PER_ROW; i++) {
       const a = Math.PI + 0.12 + (i / (SEATS_PER_ROW - 1)) * (Math.PI - 0.24);
@@ -158,7 +160,7 @@ export function buildCircus(): Circus {
   // Spotlights: a pale cone of light from the top of the tent, swinging slowly to and fro.
   const beams = Array.from({ length: SPOTLIGHTS }, (_, i) => {
     const pivot = new Group();
-    pivot.position.set(TENT_AT[0] - 30 + i * 30, TENT_HEIGHT - 6, -44);
+    pivot.position.set(TENT_AT[0] - 30 + i * 30, 38, -80);
     const cone = new Mesh(
       new ConeGeometry(7, 42, 16, 1, true),
       new MeshBasicMaterial({
@@ -184,7 +186,13 @@ export function buildCircus(): Circus {
   const floaters = Array.from({ length: BALLOONS }, (_, i) => {
     const mesh = balloon(BALLOON_COLOURS[i]);
     group.add(mesh);
-    return { mesh, x: 2 + i * 7.5, z: -14 - (i % 3) * 5, y0: (i * 4.1) % BALLOON_TOP, sway: i * 1.9 };
+    return {
+      mesh,
+      x: 2 + i * 7.5,
+      z: -14 - (i % 3) * 5,
+      y0: (i * 4.1) % BALLOON_TOP,
+      sway: i * 1.9,
+    };
   });
 
   const stand = pedestal();
