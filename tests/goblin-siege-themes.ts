@@ -23,4 +23,5 @@ export const THEMES: Omit<WorldTheme, 'scenery'>[] = [
   { name: 'Wild West Town', sky: 0xffa36c, ground: 0xd9a066, dirt: 0xb07a45, hills: [0xc4683a, 0xb35c32, 0xd27a48], stoneTint: 0xd7a77a, kingCape: 0x8d6e63, kingTrim: 0xffd54f, kingGear: 'cowboy', sturdiness: 3.7 },
   { name: 'Ninja Dojo', sky: 0x5c4b8a, ground: 0x7cb342, dirt: 0x6d4c41, hills: [0x4a6b3a, 0x40603a, 0x557a44], stoneTint: 0xbcaaa4, kingCape: 0x212121, kingTrim: 0xd32f2f, kingGear: 'ninja', sturdiness: 3.85 },
   { name: 'Dino Valley', sky: 0x9ccc65, ground: 0x689f38, dirt: 0x795548, hills: [0x558b2f, 0x4e7f2b, 0x619b35], stoneTint: 0xa1887f, kingCape: 0xa1887f, kingTrim: 0xf5f5f5, kingGear: 'caveman', sturdiness: 4.0 },
+  { name: 'Circus Big Top', sky: 0x3a1f5c, ground: 0xc62828, dirt: 0x8e2424, hills: [0x6a1b9a, 0x5e1789, 0x7b23ab], stoneTint: 0xffe0b2, kingCape: 0xd50000, kingTrim: 0xffd700, kingGear: 'ringmaster', sturdiness: 4.15 },
 ];

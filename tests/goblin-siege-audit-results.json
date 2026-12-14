@@ -1700,6 +1700,106 @@
         "2": { "cleared": true, "shots": 3, "stuckAt": null },
         "3": { "cleared": true, "shots": 9, "stuckAt": null }
       }
+    },
+    {
+      "index": 170,
+      "name": "Ticket Booth",
+      "fort": "2c92c75f5dd429ae644fc92b320799ce281734a21816ddf9d9dd693cfac4994b",
+      "seeds": {
+        "1": { "cleared": true, "shots": 7, "stuckAt": null },
+        "2": { "cleared": true, "shots": 8, "stuckAt": null },
+        "3": { "cleared": true, "shots": 8, "stuckAt": null }
+      }
+    },
+    {
+      "index": 171,
+      "name": "Trapeze",
+      "fort": "b8370f0d3ada2669268d9cb5483149dc769847fd9c53611c36627e72b02aba4a",
+      "seeds": {
+        "1": { "cleared": true, "shots": 7, "stuckAt": null },
+        "2": { "cleared": true, "shots": 5, "stuckAt": null },
+        "3": { "cleared": true, "shots": 18, "stuckAt": null }
+      }
+    },
+    {
+      "index": 172,
+      "name": "Trampoline Act",
+      "fort": "6197bc2ab8c5e1059c12c8f0a1f885ec12d009e75a6a7208bea3f956095efb7d",
+      "seeds": {
+        "1": { "cleared": true, "shots": 7, "stuckAt": null },
+        "2": { "cleared": true, "shots": 17, "stuckAt": null },
+        "3": { "cleared": true, "shots": 4, "stuckAt": null }
+      }
+    },
+    {
+      "index": 173,
+      "name": "Tightrope",
+      "fort": "e07264ebaa27da28fc9676e9f9a4774125656f098de13aecdb91626b60733e4f",
+      "seeds": {
+        "1": { "cleared": true, "shots": 7, "stuckAt": null },
+        "2": { "cleared": true, "shots": 5, "stuckAt": null },
+        "3": { "cleared": true, "shots": 9, "stuckAt": null }
+      }
+    },
+    {
+      "index": 174,
+      "name": "Juggling Tower",
+      "fort": "78b138305e5995c49e8d685d37b2dcff05a3f872f18a15c3a955a2d7cea031e5",
+      "seeds": {
+        "1": { "cleared": true, "shots": 6, "stuckAt": null },
+        "2": { "cleared": true, "shots": 8, "stuckAt": null },
+        "3": { "cleared": true, "shots": 24, "stuckAt": null }
+      }
+    },
+    {
+      "index": 175,
+      "name": "Human Cannonball",
+      "fort": "1ca1c045f4f74931508ecd25b7892e71361dc37e0124230b36930f13481eb115",
+      "seeds": {
+        "1": { "cleared": true, "shots": 9, "stuckAt": null },
+        "2": { "cleared": true, "shots": 6, "stuckAt": null },
+        "3": { "cleared": true, "shots": 4, "stuckAt": null }
+      }
+    },
+    {
+      "index": 176,
+      "name": "Merry-Go-Round",
+      "fort": "5da887e84b1a7437cebd3a5ee612d5d35361aa21e7e1b5d87c301ea819679a73",
+      "seeds": {
+        "1": { "cleared": true, "shots": 13, "stuckAt": null },
+        "2": { "cleared": true, "shots": 6, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
+    },
+    {
+      "index": 177,
+      "name": "Hall of Mirrors",
+      "fort": "f7339fb7b2d3381f2255bc13bb235c5de64fc0c2f94ea7adeddd14f876789f0a",
+      "seeds": {
+        "1": { "cleared": true, "shots": 7, "stuckAt": null },
+        "2": { "cleared": true, "shots": 7, "stuckAt": null },
+        "3": { "cleared": true, "shots": 10, "stuckAt": null }
+      }
+    },
+    {
+      "index": 178,
+      "name": "Center Ring",
+      "fort": "95e09f677813a3bac0ca19dc004d7cc3ab17e9796b83b4352619e0b361f04b94",
+      "seeds": {
+        "1": { "cleared": true, "shots": 10, "stuckAt": null },
+        "2": { "cleared": true, "shots": 7, "stuckAt": null },
+        "3": { "cleared": true, "shots": 5, "stuckAt": null }
+      }
+    },
+    {
+      "index": 179,
+      "name": "Ringmaster King's Big Top",
+      "fort": "2e86f591b73a7a1aa52588bf4d764e89926661f4e0b5a94eaba4d13db3314db8",
+      "seeds": {
+        "1": { "cleared": true, "shots": 6, "stuckAt": null },
+        "2": { "cleared": true, "shots": 7, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
     }
   ]
 }

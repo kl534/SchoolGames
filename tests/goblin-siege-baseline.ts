@@ -192,6 +192,18 @@ export const AUDIT_BASELINE: Record<number, number> = {
   167: 8.667,
   168: 6.667,
   169: 6.0,
+  // Circus Big Top (forts 171 to 180): no old baseline, what the audit measured
+  // (2026-12-14, sturdiness 4.15, tuned).
+  170: 7.667,
+  171: 10.0,
+  172: 9.333,
+  173: 7.0,
+  174: 12.667,
+  175: 6.333,
+  176: 8.667,
+  177: 8.0,
+  178: 7.333,
+  179: 6.667,
 };
 
 /**
