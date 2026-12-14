@@ -32,4 +32,6 @@ export const DIFFICULTY: WorldDifficulty[] = [
   // no difficulty any more (block friction is capped at 0.7), so a climb of 0.2 a world stalled.
   { world: 14, minAverage: 10.0, minFort: 4.5 },
   { world: 15, minAverage: 10.0, minFort: 4.5 },
+  // The owner set 8.0 for the pendulum worlds (16 to 19) on 2026-12-14.
+  { world: 16, minAverage: 8.0, minFort: 4.5 },
 ];

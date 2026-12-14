@@ -54,4 +54,5 @@ export type SceneryPart =
   | { part: 'haunted' }
   | { part: 'factory' }
   | { part: 'reef' }
-  | { part: 'western' };
+  | { part: 'western' }
+  | { part: 'dojo' };

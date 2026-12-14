@@ -28,6 +28,18 @@ import {
 import { BOULDER_R, CHOCK, RAMP_FLAT, RAMP_MAX_SLOPE, rampSlope, rampTopAt } from './boulders';
 import { beltProblems, beltStop, blocksOnBelt, BELT_H, goblinsOnBelt } from './belts';
 import { PORTAL_R, PORTAL_X_MIN } from './portals';
+import {
+  logCorners,
+  PENDULUM_AMP_MAX,
+  PENDULUM_CLEAR,
+  PENDULUM_LEN_MAX,
+  PENDULUM_LEN_MIN,
+  PENDULUM_PERIOD_MAX,
+  PENDULUM_PERIOD_MIN,
+  PENDULUM_PIVOT_MAX_Y,
+  PENDULUM_X_MIN,
+  type PendulumSpec,
+} from './pendulums';
 import { ROCK_R } from './physics';
 import { startingRiders } from './movers';
 import { ZONE_R_MAX, ZONE_R_MIN, ZONE_X_MIN } from './zones';
@@ -690,6 +702,147 @@ export function beltLayoutProblems(f: Fort): string[] {
   return out;
 }
 
+type Pt = { x: number; y: number };
+type Box4 = { x0: number; x1: number; y0: number; y1: number };
+
+/** Whether a convex polygon (the log) and an axis-aligned box overlap (separating axis test). */
+function polyHitsBox(poly: Pt[], box: Box4): boolean {
+  const boxPts = [
+    { x: box.x0, y: box.y0 },
+    { x: box.x1, y: box.y0 },
+    { x: box.x1, y: box.y1 },
+    { x: box.x0, y: box.y1 },
+  ];
+  const axes: Pt[] = [
+    { x: 1, y: 0 },
+    { x: 0, y: 1 },
+    ...[0, 1].map((k) => {
+      const a = poly[k];
+      const b = poly[k + 1];
+      return { x: -(b.y - a.y), y: b.x - a.x };
+    }),
+  ];
+  return axes.every((ax) => {
+    const range = (pts: Pt[]) => {
+      const d = pts.map((p) => p.x * ax.x + p.y * ax.y);
+      return [Math.min(...d), Math.max(...d)] as const;
+    };
+    const [a0, a1] = range(poly);
+    const [b0, b1] = range(boxPts);
+    return a1 > b0 && b1 > a0;
+  });
+}
+
+/** Everything a swinging log must keep clear of, as boxes grown by `PENDULUM_CLEAR`. */
+function pendulumObstacles(f: Fort): { what: string; box: Box4 }[] {
+  const g = PENDULUM_CLEAR;
+  const grow = (what: string, x0: number, x1: number, y0: number, y1: number) => ({
+    what,
+    box: { x0: x0 - g, x1: x1 + g, y0: y0 - g, y1: y1 + g },
+  });
+  const out: { what: string; box: Box4 }[] = [];
+  f.blocks.forEach((b, i) => {
+    const m = f.movers?.find((k) => k.block === i);
+    const rx = m?.axis === 'x' ? m.range : 0;
+    const ry = m?.axis === 'y' ? m.range : 0;
+    out.push(
+      grow(
+        `block ${i}`,
+        b.x - b.w / 2 - rx,
+        b.x + b.w / 2 + rx,
+        b.y - b.h / 2 - ry,
+        b.y + b.h / 2 + ry,
+      ),
+    );
+  });
+  f.goblins.forEach((gb, i) => {
+    const size = goblinSize(gb);
+    const y = goblinY(f, gb);
+    const [left, right] = goblinSpan(gb);
+    const top = gb.kind === 'balloon' ? y + BALLOON_UP + BALLOON_R : y + size.h / 2;
+    out.push(grow(`goblin ${i}`, left, right, y - size.h / 2, top));
+  });
+  (f.pads ?? []).forEach((p, i) =>
+    out.push(grow(`pad ${i}`, p.x - PAD_W / 2, p.x + PAD_W / 2, 0, PAD_H)),
+  );
+  (f.ramps ?? []).forEach((r, i) =>
+    out.push(grow(`ramp ${i}`, r.x - r.w / 2, r.x + r.w / 2, r.y, r.y + r.h)),
+  );
+  (f.boulders ?? []).forEach((b, i) =>
+    out.push(
+      grow(`boulder ${i}`, b.x - BOULDER_R, b.x + BOULDER_R, b.y - BOULDER_R, b.y + BOULDER_R),
+    ),
+  );
+  (f.belts ?? []).forEach((b, i) =>
+    out.push(grow(`belt ${i}`, b.x - b.w / 2, b.x + b.w / 2, b.y - BELT_H, b.y)),
+  );
+  (f.portals ?? []).forEach((p, i) =>
+    [p.a, p.b].forEach((c) =>
+      out.push(grow(`portal ${i}`, c.x - PORTAL_R, c.x + PORTAL_R, c.y - PORTAL_R, c.y + PORTAL_R)),
+    ),
+  );
+  return out;
+}
+
+/**
+ * Swinging logs: valid numbers, the pivot in reach, and over the whole swing (32 angles) the log
+ * clears every block, goblin, pad, ramp, boulder, belt, portal ring, the ground and the other logs
+ * by `PENDULUM_CLEAR`, and stays inside the 12 m box.
+ */
+export function pendulumProblems(f: Fort): string[] {
+  const { out, bad } = collector();
+  const list: PendulumSpec[] = f.pendulums ?? [];
+  const obstacles = list.length > 0 ? pendulumObstacles(f) : [];
+  const angles = (s: PendulumSpec) => Array.from({ length: 33 }, (_, k) => (-1 + k / 16) * s.amp);
+  list.forEach((s, n) => {
+    const label = `${f.name} pendulum ${n}`;
+    bad(s.length < PENDULUM_LEN_MIN || s.length > PENDULUM_LEN_MAX, `${label}: rope length`);
+    bad(!(s.amp > 0) || s.amp > PENDULUM_AMP_MAX, `${label}: amplitude`);
+    bad(s.period < PENDULUM_PERIOD_MIN || s.period > PENDULUM_PERIOD_MAX, `${label}: period`);
+    bad(s.pivot.x < PENDULUM_X_MIN, `${label}: pivot too far forward`);
+    bad(s.pivot.y > PENDULUM_PIVOT_MAX_Y, `${label}: pivot too high`);
+    bad((s.phase ?? 0) < 0 || (s.phase ?? 0) >= 1, `${label}: phase`);
+    const reported = new Set<string>();
+    for (const a of angles(s)) {
+      const poly = logCorners(s, a);
+      bad(
+        poly.some((p) => p.y < PENDULUM_CLEAR) && !reported.has('ground'),
+        `${label}: touches the ground`,
+      );
+      if (poly.some((p) => p.y < PENDULUM_CLEAR)) reported.add('ground');
+      for (const o of obstacles) {
+        if (reported.has(o.what) || !polyHitsBox(poly, o.box)) continue;
+        reported.add(o.what);
+        out.push(`${label}: hits ${o.what}`);
+      }
+      bad(
+        poly.some((p) => p.y > MAX_FORT_H + 2) && !reported.has('top'),
+        `${label}: above the box`,
+      );
+    }
+  });
+  // Two logs never meet (any two angles).
+  list.forEach((s, i) =>
+    list.slice(i + 1).forEach((u, k) => {
+      const hit = angles(s).some((a) =>
+        angles(u).some((b) => {
+          const pa = logCorners(s, a);
+          const pb = logCorners(u, b);
+          const box = {
+            x0: Math.min(...pb.map((p) => p.x)) - PENDULUM_CLEAR,
+            x1: Math.max(...pb.map((p) => p.x)) + PENDULUM_CLEAR,
+            y0: Math.min(...pb.map((p) => p.y)) - PENDULUM_CLEAR,
+            y1: Math.max(...pb.map((p) => p.y)) + PENDULUM_CLEAR,
+          };
+          return polyHitsBox(pa, box);
+        }),
+      );
+      bad(hit, `${f.name}: pendulums ${i} and ${i + 1 + k} can meet`);
+    }),
+  );
+  return out;
+}
+
 /** Every layout check, by name. */
 export const LAYOUT_CHECKS: Record<string, (fort: Fort) => string[]> = {
   thickness: thicknessProblems,
@@ -705,6 +858,7 @@ export const LAYOUT_CHECKS: Record<string, (fort: Fort) => string[]> = {
   zones: zoneProblems,
   portals: portalProblems,
   belts: beltLayoutProblems,
+  pendulums: pendulumProblems,
 };
 
 /** Everything wrong with a fort's layout (empty when it passes every check). */

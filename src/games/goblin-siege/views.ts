@@ -1,5 +1,6 @@
 /** Camera fitting for Goblin Siege (pure): where the camera must stand to show a box of the world. */
 import { FORT_X, fortBounds, type Fort } from './forts';
+import { pendulumBox } from './pendulums';
 
 export const CAMERA_FOV = 40; // vertical degrees
 
@@ -63,7 +64,14 @@ export function lerpView(a: View, b: View, t: number): View {
 
 /** The fort's box in the world: its bounds shifted by FORT_X plus 1.5 m on each side and above. */
 export function fortBox(fort: Fort): Box {
-  const b = fortBounds(fort);
+  const b = { ...fortBounds(fort) };
+  // A pendulum's hook and its whole swing are part of the fort (`fortBounds` is core and leaves them out).
+  for (const p of fort.pendulums ?? []) {
+    const pb = pendulumBox(p);
+    b.minX = Math.min(b.minX, pb.minX);
+    b.maxX = Math.max(b.maxX, pb.maxX);
+    b.maxY = Math.max(b.maxY, pb.maxY);
+  }
   return { minX: b.minX + FORT_X - 1.5, maxX: b.maxX + FORT_X + 1.5, minY: 0, maxY: b.maxY + 1.5 };
 }
 

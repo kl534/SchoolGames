@@ -429,6 +429,31 @@ export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WOR
       star.position.set(0.1, -half + 0.34, 0.22);
       visual.add(star);
     }
+    if (theme.kingGear === 'ninja') {
+      // A black ninja hood and mask over his whole head with only his eyes showing, and a red
+      // headband knotted at the back with two long tails (his crown sits on top of it all).
+      const black = new MeshStandardMaterial({ color: 0x1b1b1f, roughness: 0.85 });
+      head.add(ball(black, [0.285, 0.26, 0.25], [0, -0.005, -0.005]));
+      const slit = new MeshStandardMaterial({ color: 0xe0b48a, roughness: 0.8 });
+      head.add(ball(slit, [0.2, 0.05, 0.05], [0, 0.07, 0.2]));
+      const white = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+      for (const x of [-0.09, 0.09]) {
+        head.add(ball(white, [0.05, 0.035, 0.02], [x, 0.07, 0.245]));
+        head.add(ball(black, [0.02, 0.025, 0.02], [x, 0.07, 0.262]));
+      }
+      const red = new MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.7 });
+      const headband = new Mesh(new TorusGeometry(0.275, 0.04, 6, 20), red);
+      headband.rotation.x = Math.PI / 2;
+      headband.position.set(0, 0.14, 0);
+      head.add(headband);
+      head.add(ball(red, [0.06, 0.06, 0.05], [0, 0.14, -0.28]));
+      for (const side of [-1, 1]) {
+        const tail = new Mesh(new BoxGeometry(0.07, 0.4, 0.02), red);
+        tail.position.set(side * 0.09, -0.03, -0.35);
+        tail.rotation.set(0.25, 0, side * 0.3);
+        head.add(tail);
+      }
+    }
     if (theme.kingGear === 'diver') {
       // A round brass diving helmet over his head and crown with a glass face plate (his face
       // shows through it), a ring at the neck and a bent snorkel tube up one side.

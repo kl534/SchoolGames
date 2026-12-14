@@ -1500,6 +1500,106 @@
         "2": { "cleared": true, "shots": 10, "stuckAt": null },
         "3": { "cleared": true, "shots": 7, "stuckAt": null }
       }
+    },
+    {
+      "index": 150,
+      "name": "Bamboo Hut",
+      "fort": "2ee1dca490a4013262bd40b516cf71f5464a2dabb5da49582c352bc63f8cbcb8",
+      "seeds": {
+        "1": { "cleared": true, "shots": 16, "stuckAt": null },
+        "2": { "cleared": true, "shots": 9, "stuckAt": null },
+        "3": { "cleared": true, "shots": 4, "stuckAt": null }
+      }
+    },
+    {
+      "index": 151,
+      "name": "Swinging Log",
+      "fort": "eb2573ed3b59f396ee199f82f237166031fcc33089c3bb7a6ab5b501d38a93a4",
+      "seeds": {
+        "1": { "cleared": true, "shots": 6, "stuckAt": null },
+        "2": { "cleared": true, "shots": 10, "stuckAt": null },
+        "3": { "cleared": true, "shots": 6, "stuckAt": null }
+      }
+    },
+    {
+      "index": 152,
+      "name": "Pagoda Tower",
+      "fort": "15737d3388d63d063d38bfcf4603c23b23491fde7c24749b92efea7620e97aba",
+      "seeds": {
+        "1": { "cleared": true, "shots": 12, "stuckAt": null },
+        "2": { "cleared": true, "shots": 25, "stuckAt": null },
+        "3": { "cleared": true, "shots": 8, "stuckAt": null }
+      }
+    },
+    {
+      "index": 153,
+      "name": "Twin Logs",
+      "fort": "d4191303a528da426c08a402ad37b87fd80c7baebf0d5e2c446e3a27339e7e54",
+      "seeds": {
+        "1": { "cleared": true, "shots": 8, "stuckAt": null },
+        "2": { "cleared": true, "shots": 3, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
+    },
+    {
+      "index": 154,
+      "name": "Paper Wall",
+      "fort": "5c3875cfcc4d9ca9669ed05d837522cd7453538fccb91694d2c800adf31eec81",
+      "seeds": {
+        "1": { "cleared": true, "shots": 10, "stuckAt": null },
+        "2": { "cleared": true, "shots": 9, "stuckAt": null },
+        "3": { "cleared": true, "shots": 5, "stuckAt": null }
+      }
+    },
+    {
+      "index": 155,
+      "name": "Rope Bridge Pass",
+      "fort": "7631f7b26b9d238366fe37dda4d7177847e0bb34a7fd5899d395a5e41b52d91a",
+      "seeds": {
+        "1": { "cleared": true, "shots": 10, "stuckAt": null },
+        "2": { "cleared": true, "shots": 9, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
+    },
+    {
+      "index": 156,
+      "name": "Lantern Garden",
+      "fort": "850ab84081a266db49c88241113e7015cfe5c9655fe2d3cc29b1df66fe9eb2a2",
+      "seeds": {
+        "1": { "cleared": true, "shots": 10, "stuckAt": null },
+        "2": { "cleared": true, "shots": 7, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
+    },
+    {
+      "index": 157,
+      "name": "Training Yard",
+      "fort": "91880a27f8a47b534bda41593a9c18d1f48985cbd7f87d53357deb3df34dbfcb",
+      "seeds": {
+        "1": { "cleared": true, "shots": 10, "stuckAt": null },
+        "2": { "cleared": true, "shots": 9, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
+    },
+    {
+      "index": 158,
+      "name": "Shadow Gate",
+      "fort": "daaac446c14efa16f621a8af0a3e4bd4b7db25421ad1e8bfa814a240a1a33169",
+      "seeds": {
+        "1": { "cleared": true, "shots": 15, "stuckAt": null },
+        "2": { "cleared": true, "shots": 6, "stuckAt": null },
+        "3": { "cleared": true, "shots": 5, "stuckAt": null }
+      }
+    },
+    {
+      "index": 159,
+      "name": "Shogun King's Pagoda",
+      "fort": "e6bdff73c06dfb3232e6b1e5cb17a88d3da455121a00ddfb0b77eb5cd4b43b29",
+      "seeds": {
+        "1": { "cleared": true, "shots": 10, "stuckAt": null },
+        "2": { "cleared": true, "shots": 8, "stuckAt": null },
+        "3": { "cleared": true, "shots": 9, "stuckAt": null }
+      }
     }
   ]
 }

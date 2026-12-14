@@ -168,6 +168,18 @@ export const AUDIT_BASELINE: Record<number, number> = {
   147: 8.0,
   148: 10.333,
   149: 9.667,
+  // Ninja Dojo (forts 151 to 160): no old baseline, what the audit measured
+  // (2026-12-14, sturdiness 3.85, tuned).
+  150: 9.667,
+  151: 7.333,
+  152: 15.0,
+  153: 6.0,
+  154: 8.0,
+  155: 8.667,
+  156: 8.0,
+  157: 8.667,
+  158: 8.667,
+  159: 9.0,
 };
 
 /**

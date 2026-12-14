@@ -39,10 +39,12 @@ import {
   devZone,
   devPortal,
   devBelt,
+  devPendulum,
   beltAim,
   portalAim,
   zoneAim,
   ropeAim,
+  pendulumAim,
   devBlast,
   devCleared,
   devFling,
@@ -60,7 +62,9 @@ import {
 import { FORT_X, FORTS, type Fort } from './forts';
 import { progressScore } from './audit';
 import { createZoneView } from './zone-view';
+import { createPendulumView } from './pendulum-view';
 import { createPortalView } from './portal-view';
+import { takePendulumApi } from './plugins/pendulums';
 import { createBeltView } from './belt-view';
 import { inZone } from './zones';
 import { createPhysics, MEGA_R, SETTLE_MAX, type ProgressState } from './physics';
@@ -163,6 +167,7 @@ function run(session: GameSession): void {
   const zoneView = createZoneView(scene);
   const portalView = createPortalView(scene);
   const beltView = createBeltView(scene);
+  const pendulumView = createPendulumView(scene);
   const fireworks = createFireworks(scene, () => sfx.firework());
   const rockMesh = createRock();
   rockMesh.visible = false;
@@ -170,6 +175,7 @@ function run(session: GameSession): void {
   const megaRock = createMegaRock(scene);
   scene.add(megaRock.mesh);
   const physics = createPhysics();
+  const pendulumApi = takePendulumApi();
 
   // The dotted arc: 12 small white dots.
   const dotGeometry = new SphereGeometry(1, 8, 6);
@@ -265,6 +271,7 @@ function run(session: GameSession): void {
   let devZonePending = devZone();
   let devPortalPending = devPortal();
   let devBeltPending = devBelt();
+  let devPendulumPending = devPendulum();
   /** Whether this shot has shown its Whoosh! banner (the rock went through a portal). */
   let whooshShown = false;
   /** The zones the rock has already puffed in this shot (one puff per zone per shot). */
@@ -416,6 +423,7 @@ function run(session: GameSession): void {
     zoneView.build(spec.zones);
     portalView.build(spec.portals);
     beltView.build(spec.belts);
+    pendulumView.build(spec.pendulums);
     zonesPuffed = new Set();
     alive = spec.goblins.length;
     renderChips();
@@ -691,6 +699,9 @@ function run(session: GameSession): void {
     // `?boulder=1` aims the first fling at the fort's first boulder, to knock it loose.
     const boulder = devBoulderPending ? boulderAim(playedFort, playedSturdy) : null;
     devBoulderPending = false;
+    // `?pendulum=1` aims the first fling at the rope of the fort's first swinging log.
+    const pendulum = devPendulumPending ? pendulumAim(playedFort, playedSturdy) : null;
+    devPendulumPending = false;
     const shot =
       devShot() ??
       blast ??
@@ -704,7 +715,8 @@ function run(session: GameSession): void {
       zone ??
       portal ??
       belt ??
-      boulder;
+      boulder ??
+      pendulum;
     if (shot) {
       const thisTurn = turn;
       after(0.5, () => {
@@ -986,6 +998,12 @@ function run(session: GameSession): void {
         renderChips();
       }
     }
+    pendulumView.sync(pendulumApi.poses());
+    for (const snap of pendulumApi.takeSnaps()) {
+      sfx.slap();
+      showBanner(SNAP_BANNER, '', 'good');
+      fortView.fray(snap.x, snap.y);
+    }
     fortView.update(delta, elapsed);
     zoneView.update(delta, elapsed);
     portalView.update(delta, elapsed);
@@ -1078,6 +1096,7 @@ function run(session: GameSession): void {
     zoneView.dispose();
     portalView.dispose();
     beltView.dispose();
+    pendulumView.dispose();
     megaRock.dispose();
     fireworks.dispose();
     ctx.dispose();
