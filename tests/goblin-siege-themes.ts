@@ -22,4 +22,5 @@ export const THEMES: Omit<WorldTheme, 'scenery'>[] = [
   { name: 'Underwater Reef', sky: 0x0e6f8f, ground: 0xe3cf98, dirt: 0xc9b07a, hills: [0x1b8a8f, 0x167a80, 0x22979c], stoneTint: 0xb0bec5, kingCape: 0x00bfa5, kingTrim: 0xffd54f, kingGear: 'diver', sturdiness: 3.55 },
   { name: 'Wild West Town', sky: 0xffa36c, ground: 0xd9a066, dirt: 0xb07a45, hills: [0xc4683a, 0xb35c32, 0xd27a48], stoneTint: 0xd7a77a, kingCape: 0x8d6e63, kingTrim: 0xffd54f, kingGear: 'cowboy', sturdiness: 3.7 },
   { name: 'Ninja Dojo', sky: 0x5c4b8a, ground: 0x7cb342, dirt: 0x6d4c41, hills: [0x4a6b3a, 0x40603a, 0x557a44], stoneTint: 0xbcaaa4, kingCape: 0x212121, kingTrim: 0xd32f2f, kingGear: 'ninja', sturdiness: 3.85 },
+  { name: 'Dino Valley', sky: 0x9ccc65, ground: 0x689f38, dirt: 0x795548, hills: [0x558b2f, 0x4e7f2b, 0x619b35], stoneTint: 0xa1887f, kingCape: 0xa1887f, kingTrim: 0xf5f5f5, kingGear: 'caveman', sturdiness: 4.0 },
 ];

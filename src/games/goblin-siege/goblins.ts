@@ -454,6 +454,37 @@ export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WOR
         head.add(tail);
       }
     }
+    if (theme.kingGear === 'caveman') {
+      // A spotted orange leopard-print pelt over one shoulder, a big bone through his crown and a
+      // bone club held at his side.
+      const fur = new MeshStandardMaterial({ color: 0xf08a24, roughness: 1 });
+      const spot = new MeshStandardMaterial({ color: 0x4e2a12, roughness: 1 });
+      const boneMat = new MeshStandardMaterial({ color: 0xf5efdc, roughness: 0.6 });
+      const pelt = new Mesh(new BoxGeometry(0.4, 0.13, 0.36), fur);
+      pelt.position.set(-0.17, -half + 0.52, -0.02);
+      pelt.rotation.z = 0.5;
+      visual.add(pelt);
+      for (const [x, y, z] of [
+        [-0.26, 0.5, 0.17],
+        [-0.14, 0.42, 0.18],
+        [-0.04, 0.34, 0.18],
+        [-0.22, 0.38, -0.18],
+      ]) {
+        visual.add(ball(spot, [0.045, 0.045, 0.03], [x, -half + y, z]));
+      }
+      const shaft = new Mesh(new CylinderGeometry(0.035, 0.035, 0.62, 6), boneMat);
+      shaft.rotation.z = Math.PI / 2;
+      shaft.position.set(0, 0.34, 0);
+      head.add(shaft);
+      for (const x of [-0.31, 0.31]) {
+        for (const z of [-0.05, 0.05]) head.add(ball(boneMat, [0.065, 0.065, 0.065], [x, 0.34, z]));
+      }
+      const club = new Mesh(new CylinderGeometry(0.035, 0.03, 0.44, 6), boneMat);
+      club.position.set(0.3, -half + 0.4, 0.14);
+      club.rotation.z = -0.35;
+      visual.add(club);
+      visual.add(ball(boneMat, [0.09, 0.09, 0.09], [0.37, -half + 0.62, 0.14]));
+    }
     if (theme.kingGear === 'diver') {
       // A round brass diving helmet over his head and crown with a glass face plate (his face
       // shows through it), a ring at the neck and a bent snorkel tube up one side.

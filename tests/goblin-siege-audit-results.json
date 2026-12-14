@@ -1600,6 +1600,106 @@
         "2": { "cleared": true, "shots": 8, "stuckAt": null },
         "3": { "cleared": true, "shots": 9, "stuckAt": null }
       }
+    },
+    {
+      "index": 160,
+      "name": "Cave Shelter",
+      "fort": "52b525c74aeb58c1a2bc386f9665ae587ac61941f1701e63d29f93a10596deb0",
+      "seeds": {
+        "1": { "cleared": true, "shots": 7, "stuckAt": null },
+        "2": { "cleared": true, "shots": 6, "stuckAt": null },
+        "3": { "cleared": true, "shots": 6, "stuckAt": null }
+      }
+    },
+    {
+      "index": 161,
+      "name": "Bone Hut",
+      "fort": "18b569217f49ec190625f51ce2e4cf38542fd1a1dc0346c4eba46fc64d78dfc9",
+      "seeds": {
+        "1": { "cleared": true, "shots": 7, "stuckAt": null },
+        "2": { "cleared": true, "shots": 6, "stuckAt": null },
+        "3": { "cleared": true, "shots": 9, "stuckAt": null }
+      }
+    },
+    {
+      "index": 162,
+      "name": "Tar Pit",
+      "fort": "a71ffb98e99b29478e00336b6e3c1b44d22369400e74afe106262aadc39b511e",
+      "seeds": {
+        "1": { "cleared": true, "shots": 8, "stuckAt": null },
+        "2": { "cleared": true, "shots": 5, "stuckAt": null },
+        "3": { "cleared": true, "shots": 13, "stuckAt": null }
+      }
+    },
+    {
+      "index": 163,
+      "name": "Boulder Rush",
+      "fort": "5c662f4fddd26c935c704ec8c6d2e98e359523a4dc5dd88c3cec0b3e6ec00de6",
+      "seeds": {
+        "1": { "cleared": true, "shots": 7, "stuckAt": null },
+        "2": { "cleared": true, "shots": 24, "stuckAt": null },
+        "3": { "cleared": true, "shots": 3, "stuckAt": null }
+      }
+    },
+    {
+      "index": 164,
+      "name": "Vine Swing",
+      "fort": "c685f437adf55f5b6f0210813195f50d696f584c0b47c068e48c1ec8e99ed956",
+      "seeds": {
+        "1": { "cleared": true, "shots": 12, "stuckAt": null },
+        "2": { "cleared": true, "shots": 2, "stuckAt": null },
+        "3": { "cleared": true, "shots": 14, "stuckAt": null }
+      }
+    },
+    {
+      "index": 165,
+      "name": "Nest Tower",
+      "fort": "ebd7db6597ed3281a772910b8651f1386bcb70d0ee3ad437ce7bc064f8e795d0",
+      "seeds": {
+        "1": { "cleared": true, "shots": 7, "stuckAt": null },
+        "2": { "cleared": true, "shots": 11, "stuckAt": null },
+        "3": { "cleared": true, "shots": 6, "stuckAt": null }
+      }
+    },
+    {
+      "index": 166,
+      "name": "Geyser Springs",
+      "fort": "e55c15e1d4acd11827fff26100f149243d8f3183ebfcfc80638c8520ac5f1ed0",
+      "seeds": {
+        "1": { "cleared": true, "shots": 15, "stuckAt": null },
+        "2": { "cleared": true, "shots": 3, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
+    },
+    {
+      "index": 167,
+      "name": "Stampede",
+      "fort": "a67171a1f7feb55de7faabea803f1f9eda1d597c2ac779df0e1546fae98903e0",
+      "seeds": {
+        "1": { "cleared": true, "shots": 13, "stuckAt": null },
+        "2": { "cleared": true, "shots": 6, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
+    },
+    {
+      "index": 168,
+      "name": "Meteor Gate",
+      "fort": "997bb40a9c8c6bdc548b940f53f8b36daad6f81513ec009e088188f64d949534",
+      "seeds": {
+        "1": { "cleared": true, "shots": 6, "stuckAt": null },
+        "2": { "cleared": true, "shots": 7, "stuckAt": null },
+        "3": { "cleared": true, "shots": 7, "stuckAt": null }
+      }
+    },
+    {
+      "index": 169,
+      "name": "Caveman King's Rock Fortress",
+      "fort": "d4516559f031b6184463207b013d4ef6eb617feb1d68050da7a24ea49d40a0e1",
+      "seeds": {
+        "1": { "cleared": true, "shots": 6, "stuckAt": null },
+        "2": { "cleared": true, "shots": 3, "stuckAt": null },
+        "3": { "cleared": true, "shots": 9, "stuckAt": null }
+      }
     }
   ]
 }
