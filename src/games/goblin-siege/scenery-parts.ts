@@ -55,4 +55,5 @@ export type SceneryPart =
   | { part: 'factory' }
   | { part: 'reef' }
   | { part: 'western' }
-  | { part: 'dojo' };
+  | { part: 'dojo' }
+  | { part: 'dino' };

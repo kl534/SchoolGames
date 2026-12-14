@@ -180,6 +180,18 @@ export const AUDIT_BASELINE: Record<number, number> = {
   157: 8.667,
   158: 8.667,
   159: 9.0,
+  // Dino Valley (forts 161 to 170): no old baseline, what the audit measured
+  // (2026-12-14, sturdiness 4.0, tuned).
+  160: 6.333,
+  161: 7.333,
+  162: 8.667,
+  163: 11.333,
+  164: 9.333,
+  165: 8.0,
+  166: 8.333,
+  167: 8.667,
+  168: 6.667,
+  169: 6.0,
 };
 
 /**

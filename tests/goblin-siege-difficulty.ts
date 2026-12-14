@@ -34,4 +34,5 @@ export const DIFFICULTY: WorldDifficulty[] = [
   { world: 15, minAverage: 10.0, minFort: 4.5 },
   // The owner set 8.0 for the pendulum worlds (16 to 19) on 2026-12-14.
   { world: 16, minAverage: 8.0, minFort: 4.5 },
+  { world: 17, minAverage: 8.0, minFort: 4.5 },
 ];

@@ -32,7 +32,8 @@ export interface WorldTheme {
     | 'robot'
     | 'diver'
     | 'cowboy'
-    | 'ninja';
+    | 'ninja'
+    | 'caveman';
   /** The colour of stone blocks here (a dark obsidian in the Volcano). */
   stoneTint: number;
   /** How sturdy the forts here are: 1 in the Meadow, more in each later world (see `physics.build`). */
@@ -352,6 +353,24 @@ export const WORLDS: WorldTheme[] = [
     kingGear: 'ninja',
     stoneTint: 0xbcaaa4,
     sturdiness: 3.85,
+  },
+  {
+    name: 'Dino Valley',
+    sky: 0x9ccc65,
+    ground: 0x689f38,
+    dirt: 0x795548,
+    hills: [0x558b2f, 0x4e7f2b, 0x619b35],
+    scenery: [
+      { part: 'cloud-tint', a: 0xfff3c4, b: 0xffe9a8 },
+      { part: 'volcano' },
+      { part: 'embers', count: 12 },
+      { part: 'dino' },
+    ],
+    kingCape: 0xa1887f,
+    kingTrim: 0xf5f5f5,
+    kingGear: 'caveman',
+    stoneTint: 0xa1887f,
+    sturdiness: 4.0,
   },
 ];
 
