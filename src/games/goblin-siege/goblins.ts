@@ -485,6 +485,34 @@ export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WOR
       visual.add(club);
       visual.add(ball(boneMat, [0.09, 0.09, 0.09], [0.37, -half + 0.62, 0.14]));
     }
+    if (theme.kingGear === 'ringmaster') {
+      // A tall black top hat with a gold band (his crown points sit on the band), and a red
+      // tailcoat with two long tails behind and a row of gold buttons down the front.
+      const black = new MeshStandardMaterial({ color: 0x1b1b1f, roughness: 0.6 });
+      const red = new MeshStandardMaterial({ color: 0xc62828, roughness: 0.75 });
+      head.add(ball(black, [0.4, 0.04, 0.38], [0, 0.2, 0]));
+      const crownHat = new Mesh(new CylinderGeometry(0.24, 0.26, 0.5, 12), black);
+      crownHat.position.set(0, 0.46, 0);
+      head.add(crownHat);
+      const hatBand = new Mesh(new CylinderGeometry(0.265, 0.27, 0.1, 12), gold);
+      hatBand.position.set(0, 0.28, 0);
+      head.add(hatBand);
+      for (const x of [-0.12, 0, 0.12]) {
+        const point = new Mesh(new ConeGeometry(0.05, 0.12, 4), gold);
+        point.position.set(x, 0.36, 0.22 - Math.abs(x) * 0.5);
+        head.add(point);
+      }
+      visual.add(ball(red, [0.27, 0.3, 0.24], [0, -half + 0.52, 0.01]));
+      for (const x of [-0.12, 0.12]) {
+        const tail = new Mesh(new BoxGeometry(0.16, 0.38, 0.05), red);
+        tail.position.set(x, -half + 0.3, -0.2);
+        tail.rotation.x = 0.2;
+        visual.add(tail);
+      }
+      for (const y of [0.62, 0.5, 0.38]) {
+        visual.add(ball(gold, [0.035, 0.035, 0.03], [0, -half + y, 0.25]));
+      }
+    }
     if (theme.kingGear === 'diver') {
       // A round brass diving helmet over his head and crown with a glass face plate (his face
       // shows through it), a ring at the neck and a bent snorkel tube up one side.

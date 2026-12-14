@@ -33,7 +33,8 @@ export interface WorldTheme {
     | 'diver'
     | 'cowboy'
     | 'ninja'
-    | 'caveman';
+    | 'caveman'
+    | 'ringmaster';
   /** The colour of stone blocks here (a dark obsidian in the Volcano). */
   stoneTint: number;
   /** How sturdy the forts here are: 1 in the Meadow, more in each later world (see `physics.build`). */
@@ -371,6 +372,23 @@ export const WORLDS: WorldTheme[] = [
     kingGear: 'caveman',
     stoneTint: 0xa1887f,
     sturdiness: 4.0,
+  },
+  {
+    name: 'Circus Big Top',
+    sky: 0x3a1f5c,
+    ground: 0xc62828,
+    dirt: 0x8e2424,
+    hills: [0x6a1b9a, 0x5e1789, 0x7b23ab],
+    scenery: [
+      { part: 'lighting', hemi: 0xffe0b8, hemiIntensity: 1.3, sun: 0xffd9a0, sunIntensity: 1.3 },
+      { part: 'no-sky' },
+      { part: 'circus' },
+    ],
+    kingCape: 0xd50000,
+    kingTrim: 0xffd700,
+    kingGear: 'ringmaster',
+    stoneTint: 0xffe0b2,
+    sturdiness: 4.15,
   },
 ];
 
