@@ -30,7 +30,8 @@ export interface WorldTheme {
     | 'feathers'
     | 'ghost'
     | 'robot'
-    | 'diver';
+    | 'diver'
+    | 'cowboy';
   /** The colour of stone blocks here (a dark obsidian in the Volcano). */
   stoneTint: number;
   /** How sturdy the forts here are: 1 in the Meadow, more in each later world (see `physics.build`). */
@@ -305,6 +306,34 @@ export const WORLDS: WorldTheme[] = [
     kingGear: 'diver',
     stoneTint: 0xb0bec5,
     sturdiness: 3.55,
+  },
+  {
+    name: 'Wild West Town',
+    sky: 0xffa36c,
+    ground: 0xd9a066,
+    dirt: 0xb07a45,
+    hills: [0xc4683a, 0xb35c32, 0xd27a48],
+    scenery: [
+      { part: 'cloud-tint', a: 0xffc2a0, b: 0xffd9b0 },
+      { part: 'sun-disc', scale: 4, x: 8, y: 7, color: 0xff6a2a },
+      {
+        part: 'cacti',
+        at: [
+          [-14, -8, 1.2],
+          [-6, -12, 1],
+          [16, -9, 1.4],
+          [30, -12, 1.1],
+          [46, -8, 1.3],
+          [60, -11, 1],
+        ],
+      },
+      { part: 'western' },
+    ],
+    kingCape: 0x8d6e63,
+    kingTrim: 0xffd54f,
+    kingGear: 'cowboy',
+    stoneTint: 0xd7a77a,
+    sturdiness: 3.7,
   },
 ];
 

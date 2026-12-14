@@ -31,4 +31,5 @@ export const DIFFICULTY: WorldDifficulty[] = [
   // From World 14 on the owner chose to hold steady at 10.0 (2026-12-13): sturdiness above 3 adds
   // no difficulty any more (block friction is capped at 0.7), so a climb of 0.2 a world stalled.
   { world: 14, minAverage: 10.0, minFort: 4.5 },
+  { world: 15, minAverage: 10.0, minFort: 4.5 },
 ];

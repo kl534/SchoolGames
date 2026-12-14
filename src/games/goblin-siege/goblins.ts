@@ -402,6 +402,33 @@ export function createGoblin(kind: GoblinKind = 'plain', theme: WorldTheme = WOR
       blinker = new MeshBasicMaterial({ color: 0xff5252 });
       head.add(ball(blinker, [0.05, 0.05, 0.05], [0, 0.9, 0]));
     }
+    if (theme.kingGear === 'cowboy') {
+      // A wide brown cowboy hat over his crown (a flat brim, a dented crown, a darker band), a red
+      // bandana knotted at his neck and a gold sheriff's star pinned on his chest.
+      const felt = new MeshStandardMaterial({ color: 0x7a4e2a, roughness: 0.9 });
+      const band = new MeshStandardMaterial({ color: 0x4a2c14, roughness: 0.9 });
+      head.add(ball(felt, [0.62, 0.05, 0.5], [0, 0.2, 0]));
+      const hatTop = new Mesh(new CylinderGeometry(0.2, 0.26, 0.26, 12), felt);
+      hatTop.position.set(0, 0.34, 0);
+      head.add(hatTop);
+      head.add(ball(felt, [0.2, 0.05, 0.2], [0, 0.47, 0]));
+      const hatBand = new Mesh(new CylinderGeometry(0.265, 0.27, 0.07, 12), band);
+      hatBand.position.set(0, 0.26, 0);
+      head.add(hatBand);
+      const bandana = new MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.8 });
+      const wrap = new Mesh(new TorusGeometry(0.24, 0.07, 6, 16), bandana);
+      wrap.rotation.x = Math.PI / 2;
+      wrap.position.set(0, -0.2, 0);
+      head.add(wrap);
+      const point = new Mesh(new ConeGeometry(0.13, 0.26, 4), bandana);
+      point.rotation.x = Math.PI;
+      point.position.set(0, -0.34, 0.2);
+      head.add(point);
+      const star = new Mesh(new CylinderGeometry(0.1, 0.1, 0.03, 5), gold);
+      star.rotation.x = Math.PI / 2;
+      star.position.set(0.1, -half + 0.34, 0.22);
+      visual.add(star);
+    }
     if (theme.kingGear === 'diver') {
       // A round brass diving helmet over his head and crown with a glass face plate (his face
       // shows through it), a ring at the neck and a bent snorkel tube up one side.

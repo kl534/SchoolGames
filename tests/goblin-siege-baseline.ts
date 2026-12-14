@@ -156,6 +156,18 @@ export const AUDIT_BASELINE: Record<number, number> = {
   137: 13.0,
   138: 12.0,
   139: 9.667,
+  // Wild West Town (forts 141 to 150): no old baseline, what the audit measured
+  // (2026-12-13, sturdiness 3.7, tuned).
+  140: 9.667,
+  141: 10.0,
+  142: 15.0,
+  143: 9.333,
+  144: 9.333,
+  145: 11.667,
+  146: 10.0,
+  147: 8.0,
+  148: 10.333,
+  149: 9.667,
 };
 
 /**
