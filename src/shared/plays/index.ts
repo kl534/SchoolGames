@@ -1,4 +1,5 @@
 import './plays.css';
+import { drawBody } from '../body';
 import type { TapCard } from '../tapmarks';
 import type { MissPicture } from '../pictures';
 import type { Fact } from '../topics';
@@ -95,18 +96,24 @@ export function createPlayMissCardElement(fact: Fact): TapCard | null {
   const card = document.createElement('div');
   card.className = 'sg-wc-card is-play';
   card.setAttribute('role', 'note');
-  if (play.diagram) card.appendChild(drawDiamond(play.diagram, 'answer', 'sg-play-mini'));
+  const body = !play.diagram && play.body;
+  const drawn = play.diagram
+    ? drawDiamond(play.diagram, 'answer', 'sg-play-mini')
+    : body
+      ? drawBody(body.layer, { right: body.parts }, 'whole', 'sg-play-mini is-body')
+      : null;
+  if (drawn) card.appendChild(drawn);
   const why = document.createElement('p');
   why.className = 'sg-play-why';
   why.textContent = play.why;
   card.appendChild(why);
-  if (!play.diagram) card.classList.add('is-whyonly');
+  if (!drawn) card.classList.add('is-whyonly');
   return {
     element: card,
     fit(maxWidth, maxHeight) {
       const width = Math.min(Math.max(maxWidth, MIN_WIDTH), PLAY_CARD_MAX_WIDTH);
       card.style.width = `${width}px`;
-      const stacked = width < STACK_BELOW && !!play.diagram;
+      const stacked = width < STACK_BELOW && !!drawn;
       card.classList.toggle('is-stacked', stacked);
       const shares = stacked ? [78, 64, 50, 40] : SHARES;
       for (const share of shares) {
