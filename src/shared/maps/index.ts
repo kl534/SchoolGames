@@ -127,8 +127,10 @@ function runZoom(setZoom: (t: number) => void, zoomAt: number | undefined): void
     return;
   }
   setZoom(0);
-  const start = performance.now();
+  let start: number | undefined;
   const step = (now: number): void => {
+    // Timed from the first frame, on the frame clock itself.
+    start ??= now;
     const t = Math.min(1, Math.max(0, (now - start - ZOOM_HOLD_MS) / ZOOM_MS));
     setZoom(t);
     zoomFrame = t < 1 ? requestAnimationFrame(step) : 0;
