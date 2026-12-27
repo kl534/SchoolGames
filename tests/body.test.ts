@@ -181,6 +181,10 @@ describe('the drawing', () => {
       r.getAttribute('data-part'),
     );
     expect(rings).toContain('patella');
+    // Thin forearm bones get a ring too (RING_MAX), so a miss on them can be found.
+    const forearm = drawBody('bones', { right: ['radius'], wrong: 'ulna' }, 'whole', 'x');
+    const forearmRings = [...forearm.querySelectorAll('.sg-body-ring')];
+    expect(forearmRings.map((r) => r.getAttribute('data-part')).sort()).toEqual(['radius', 'ulna']);
     expect(svg.classList.contains('is-far')).toBe(true);
     expect(
       drawBody('bones', { lit: 'femur' }, 'leg', 'x').querySelector('.sg-body-ring'),

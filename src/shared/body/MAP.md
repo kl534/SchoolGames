@@ -5,8 +5,8 @@ The cartoon kid the four Science topics are asked on (`src/shared/topics/body/`)
 ## Files
 
 - `body-data.ts`: the finished drawing data. `BODY_VIEWS` (nine square close-ups), `BODY_SHAPES` (each part: layer, view, outline `d`, detail `line`, `hole`, and the `ring` [cx, cy, r]), `EXTRA_BONES` (fingers and toes, drawn never asked) and `KID` (limbs, torso, hands, feet, head, ears, hair, shorts). Never redraw by hand.
-- `draw.ts`: `drawBody(layer, marks, view, className)` (the kid, the layer's parts with marked ones last, rings on the whole kid), `drawBodyInset` (silhouette, a frame on the view, a dot per marked part), `bodyMissView(right, wrong)`, `bodyPartByName(layer, name)`, `BODY_INSETS` (the clear corner per view) and `RING_MAX`.
-- `body.css`: colours and outlines, `sg-body-*` classes. Every outline has `vector-effect: non-scaling-stroke`; the svg has `is-far` on the whole kid, where a marked outline is thinner.
+- `draw.ts`: `drawBody(layer, marks, view, className)` (the kid, the layer's parts with marked ones last, rings on the whole kid), `drawBodyInset` (silhouette, a frame on the view, a dot per marked part), `bodyMissView(right, wrong)`, `bodyPartByName(layer, name)`, `BODY_INSETS` (the clear corner per view) and `RING_MAX` (34: a ring on the whole kid for a lit part always, for a right or wrong part up to this radius).
+- `body.css`: colours and outlines, `sg-body-*` classes. Every outline has `vector-effect: non-scaling-stroke`; the svg has `is-far` on the whole kid, where a marked outline is 0.6 px, and 0.8 px in the small pictures (preview chips, results, the play miss card), so thin bones stay coloured.
 - `index.ts`: re-exports.
 - `lab.html`, `lab.ts`: dev-only lab.
 

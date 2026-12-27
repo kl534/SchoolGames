@@ -1001,3 +1001,14 @@
     display: none;
   }
 }
+
+/* A body card (src/shared/body/) is a square the question bar must not cover: on a short landscape screen it goes to the free right side. */
+@media (orientation: landscape) and (max-height: 460px) {
+  body .sg-factmap.is-body {
+    left: auto;
+    right: 2px;
+    top: 92px;
+    transform: none;
+    width: 138px;
+  }
+}

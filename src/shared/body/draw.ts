@@ -18,7 +18,7 @@ export interface BodyMarks {
 }
 
 /** Rings only help on a part this small (ring radius in the 400 x 400 space). */
-export const RING_MAX = 26;
+export const RING_MAX = 34;
 
 /** The corner of the card for the small whole kid: the one clear of every part asked in that view. */
 export const BODY_INSETS: Record<BodyViewId, 'top-left' | 'bottom-left'> = {

@@ -83,7 +83,14 @@
 .sg-body.is-far .sg-body-part.is-lit .sg-body-fill,
 .sg-body.is-far .sg-body-part.is-right .sg-body-fill,
 .sg-body.is-far .sg-body-part.is-wrong .sg-body-fill {
-  stroke-width: 1px;
+  stroke-width: 0.6px;
+}
+/* Small pictures (preview chips, results, the play miss card): a thin outline, so thin parts stay coloured. */
+.sg-mapthumb-svg .sg-body-part.is-lit .sg-body-fill,
+.sg-mapthumb-svg .sg-body-part.is-right .sg-body-fill,
+.sg-mapthumb-svg .sg-body-part.is-wrong .sg-body-fill,
+.sg-play-mini.sg-body .sg-body-part.is-right .sg-body-fill {
+  stroke-width: 0.8px;
 }
 .sg-body-part.is-lit .sg-body-line {
   stroke: #7a5600;
