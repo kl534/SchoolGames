@@ -2,6 +2,7 @@ import { shuffle, type Random } from '../random';
 import { MATH_TOPICS } from './math';
 import { SOCIAL_STUDIES_TOPICS } from './social-studies';
 import { SIGHT_WORD_TOPICS } from './sight-words';
+import { SCIENCE_TOPICS } from './science';
 import { SPORTS_TOPICS } from './sports';
 import type { Fact, Topic } from './types';
 import { VOCABULARY_TOPICS } from './vocabulary';
@@ -27,6 +28,7 @@ export const TOPICS: Topic[] = [
   ...SOCIAL_STUDIES_TOPICS,
   ...SIGHT_WORD_TOPICS,
   ...VOCABULARY_TOPICS,
+  ...SCIENCE_TOPICS,
   ...SPORTS_TOPICS,
 ];
 

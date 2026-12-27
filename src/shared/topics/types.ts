@@ -23,6 +23,14 @@ export type FactMap =
       /** Key of `WORLD_SHAPES`, e.g. 'italy'. */
       country: string;
       continent: Continent;
+    }
+  | {
+      kind: 'body';
+      layer: 'organs' | 'bones';
+      /** Key of `BODY_SHAPES`, e.g. 'femur'. */
+      part: string;
+      /** The everyday name, shown under the real one in the preview: 'thigh bone'. */
+      everyday?: string;
     };
 
 /** A vocabulary word explained on the miss card (see `src/shared/wordcard/`). */
@@ -89,13 +97,15 @@ export interface PlayDiagram {
   };
 }
 
-/** A sports situation fact: shown on the centre card (src/shared/plays/). */
+/** A fact: a question asked in words, shown on the centre card (src/shared/plays/). */
 export interface FactPlay {
   /** The full question, shown on the card; also the fact's `spokenPrompt`. */
   question: string;
   /** One or two sentences of why, shown on the miss card and spoken after the statement. */
   why: string;
   diagram?: PlayDiagram;
+  /** Body facts: the kid drawn on the miss card with these parts green. Never on the question card. */
+  body?: { layer: 'organs' | 'bones'; parts: string[] };
 }
 
 /** One thing to learn: a prompt with a single correct answer. Answers are text, so words work too. */

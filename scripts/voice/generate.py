@@ -59,6 +59,7 @@ PRONUNCIATIONS = {
     "Raleigh": "ɹˈɔli",
     "Saint Louis": "sˈAnt lˈuɪs",
     "Santa Fe": "sˈæntə fˈA",
+    "vertebrae": "vˈɜɹTəbɹˌA",
 }
 
 ROOT = Path(__file__).resolve().parents[2]
