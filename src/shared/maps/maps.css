@@ -72,6 +72,14 @@
   visibility: visible;
   transition: opacity 0.2s;
 }
+.sg-factmap.is-body {
+  width: min(94vw, 560px, 62vh);
+  aspect-ratio: 1;
+}
+.sg-factmap.is-body .sg-factmap-inset {
+  width: 20%;
+  aspect-ratio: 1;
+}
 .sg-factmap-svg {
   display: block;
   width: 100%;
@@ -156,6 +164,10 @@
 }
 .sg-mapthumb-name {
   font-weight: 700;
+}
+.sg-mapthumb-note {
+  font-size: 0.8em;
+  opacity: 0.8;
 }
 
 /* Short landscape screens: smaller mini maps, so more chips fit before the grid scrolls. */

@@ -323,9 +323,10 @@ function run(session: GameSession): void {
     const thisTurn = ++turn;
     options = answerOptions(session.topic, current, CORNERS.length);
     chosen = -1;
+    // The card first: a body card narrows the labels (style.css), and `fillAnswers` fits to that.
+    showFactMap(current);
     fillAnswers(answers, options, 'pk-answer');
     problemText.textContent = current.prompt;
-    showFactMap(current);
     banner.hidden = true;
     phase = 'aiming';
     renderKicks();

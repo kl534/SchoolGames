@@ -238,3 +238,40 @@
     animation: none;
   }
 }
+
+/*
+ * A body card (src/shared/body/) is a square the answer labels must not cover, so on a phone it
+ * leaves the middle of the goal: below the labels in portrait, between the two label columns (with
+ * narrower labels) in landscape. US and world maps keep the shared layout.
+ */
+@media (max-width: 500px) and (orientation: portrait) {
+  body .sg-factmap.is-body {
+    top: auto;
+    bottom: 56px;
+    width: min(94vw, 280px);
+    transform: translateX(-50%);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 460px) {
+  body .sg-factmap.is-body {
+    width: 150px;
+  }
+  body:has(.sg-factmap.is-body.is-shown) .pk-answer {
+    max-width: 156px;
+    padding: 0 6px;
+    border-width: 3px;
+  }
+  /* A miss draws the picture in the middle, so the banner moves up and shrinks. */
+  body:has(.sg-factmap.is-body.is-shown) .pk-banner {
+    top: 20%;
+    gap: 2px;
+    padding: 8px 24px;
+  }
+  body:has(.sg-factmap.is-body.is-shown) .pk-banner-title {
+    font-size: 34px;
+  }
+  body:has(.sg-factmap.is-body.is-shown) .pk-banner-detail {
+    font-size: 20px;
+  }
+}

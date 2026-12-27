@@ -99,6 +99,13 @@
   height: auto;
   border-radius: 10px;
 }
+.sg-play-mini.is-body {
+  aspect-ratio: 1;
+}
+.sg-wc-card.is-stacked .sg-play-mini.is-body {
+  max-width: 220px;
+  align-self: center;
+}
 .sg-wc-card.is-stacked {
   flex-direction: column;
   gap: 6px;

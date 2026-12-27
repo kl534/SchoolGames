@@ -1,0 +1,173 @@
+/* The kid drawing (src/shared/body/): colours and outlines. Lines never scale with the view. */
+
+.sg-body {
+  display: block;
+}
+.sg-body-edge {
+  fill: #4d6bb0;
+  stroke: #4d6bb0;
+}
+.sg-body-skin {
+  fill: #8fb0e8;
+  stroke: #8fb0e8;
+}
+.sg-body-shorts {
+  fill: #5570c4;
+}
+.sg-body-head {
+  fill: #8fb0e8;
+  stroke: #4d6bb0;
+  stroke-width: 2;
+}
+.sg-body-hair {
+  fill: #5b3a29;
+}
+.sg-body-face {
+  fill: #16204a;
+}
+.sg-body-smile {
+  fill: none;
+  stroke: #16204a;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+.sg-body-cheek {
+  fill: #f58fa6;
+  opacity: 0.7;
+}
+
+.sg-body-fill {
+  fill: #c98a94;
+  stroke: #7a3f52;
+  stroke-width: 1.2px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.sg-body-line {
+  fill: none;
+  stroke: #7a3f52;
+  stroke-width: 1.4px;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.sg-body-hole {
+  fill: #2a3358;
+}
+.sg-body.is-bones .sg-body-fill,
+.sg-body-bone-d {
+  fill: #c3c9dc;
+  stroke: #5d6690;
+  stroke-width: 1.2px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.sg-body.is-bones .sg-body-line {
+  stroke: #5d6690;
+}
+
+.sg-body-part.is-lit .sg-body-fill {
+  fill: #ffd23f;
+}
+.sg-body-part.is-right .sg-body-fill {
+  fill: #5cf2b0;
+}
+.sg-body-part.is-wrong .sg-body-fill {
+  fill: #ff5c6c;
+}
+.sg-body-part.is-lit .sg-body-fill,
+.sg-body-part.is-right .sg-body-fill,
+.sg-body-part.is-wrong .sg-body-fill {
+  stroke: #fff;
+  stroke-width: 2.4px;
+}
+.sg-body.is-far .sg-body-part.is-lit .sg-body-fill,
+.sg-body.is-far .sg-body-part.is-right .sg-body-fill,
+.sg-body.is-far .sg-body-part.is-wrong .sg-body-fill {
+  stroke-width: 0.6px;
+}
+/* Small pictures (preview chips, results, the play miss card): a thin outline, so thin parts stay coloured. */
+.sg-mapthumb-svg .sg-body-part.is-lit .sg-body-fill,
+.sg-mapthumb-svg .sg-body-part.is-right .sg-body-fill,
+.sg-mapthumb-svg .sg-body-part.is-wrong .sg-body-fill,
+.sg-play-mini.sg-body .sg-body-part.is-right .sg-body-fill {
+  stroke-width: 0.8px;
+}
+.sg-body-part.is-lit .sg-body-line {
+  stroke: #7a5600;
+}
+.sg-body-part.is-right .sg-body-line {
+  stroke: #0b6b48;
+}
+.sg-body-part.is-wrong .sg-body-line {
+  stroke: #7a1020;
+}
+.sg-body-part.is-lit .sg-body-hole {
+  fill: #7a5600;
+}
+.sg-body-part.is-right .sg-body-hole {
+  fill: #0b6b48;
+}
+.sg-body-part.is-wrong .sg-body-hole {
+  fill: #7a1020;
+}
+
+.sg-body-ring {
+  fill: none;
+  stroke-width: 3px;
+  vector-effect: non-scaling-stroke;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sg-body-pulse 1.2s ease-in-out infinite;
+}
+.sg-body-ring.is-lit {
+  stroke: #ffd23f;
+}
+.sg-body-ring.is-right {
+  stroke: #5cf2b0;
+}
+.sg-body-ring.is-wrong {
+  stroke: #ff5c6c;
+}
+.sg-body-ring.is-gone {
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+@keyframes sg-body-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.3);
+  }
+}
+
+/* The small whole kid in a corner of the card. */
+.sg-body-inset .sg-body-skin {
+  fill: #4a5378;
+  stroke: #4a5378;
+}
+.sg-body-inset .sg-body-edge {
+  fill: #4a5378;
+  stroke: #4a5378;
+}
+.sg-body-inset-frame {
+  fill: none;
+  stroke: #ffd23f;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+.sg-body-inset-dot {
+  stroke: #fff;
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.sg-body-inset-dot.is-lit {
+  fill: #ffd23f;
+}
+.sg-body-inset-dot.is-right {
+  fill: #5cf2b0;
+}
+.sg-body-inset-dot.is-wrong {
+  fill: #ff5c6c;
+}

@@ -229,6 +229,7 @@ describe('built-in topics', () => {
       'Sight Words',
       'Synonyms',
       'Antonyms',
+      'Science',
       'Sports',
     ]);
     const ids = (subject: string) =>
@@ -446,15 +447,16 @@ describe('state capitals', () => {
     expect(DIVISION_REGION[fourth.division]).toBe('northeast');
   });
 
-  it('has Social Studies, then Sight Words, before the Synonyms and Antonyms groups, and Sports last', () => {
+  it('has Social Studies, then Sight Words, before the Synonyms and Antonyms groups, then Science, and Sports last', () => {
     const groups = groupBySubject();
-    expect(groups.at(-5)).toEqual({
+    expect(groups.at(-6)).toEqual({
       subject: 'Social Studies',
       topics: [stateLocations, countryLocations, stateCapitals],
     });
-    expect(groups.at(-4)?.subject).toBe('Sight Words');
-    expect(groups.at(-3)?.subject).toBe('Synonyms');
-    expect(groups.at(-2)?.subject).toBe('Antonyms');
+    expect(groups.at(-5)?.subject).toBe('Sight Words');
+    expect(groups.at(-4)?.subject).toBe('Synonyms');
+    expect(groups.at(-3)?.subject).toBe('Antonyms');
+    expect(groups.at(-2)?.subject).toBe('Science');
     expect(groups.at(-1)?.subject).toBe('Sports');
   });
 });

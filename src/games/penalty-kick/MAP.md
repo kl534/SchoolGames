@@ -17,6 +17,7 @@ None.
 - Pitch or goal size: `field.ts` (`GOAL_WIDTH`, `GOAL_HEIGHT`, `NET_DEPTH`).
 - Goalie look or dive behaviour: `goalie.ts`.
 - Kick feel, scoring or flow: `main.ts`.
+- Body cards (Science topics): `style.css` moves the square below the labels on a phone in portrait, and between narrower labels in landscape (`showFactMap` is called before `fillAnswers` so the labels are fitted to that). Batter Up, Strike Zone and Hitting Handballs move it to the free right side on a short landscape screen, in their own `style.css`.
 - This is the template other games are copied from: keep it small and simple.
 
 ## Tests
